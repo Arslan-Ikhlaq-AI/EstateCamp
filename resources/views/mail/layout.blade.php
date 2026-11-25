@@ -17,10 +17,16 @@
             .ec-card { width: 100% !important; border-radius: 0 !important; }
             .ec-pad { padding-left: 24px !important; padding-right: 24px !important; }
             .ec-headline { font-size: 26px !important; }
-            .ec-stack { display: block !important; width: 100% !important; text-align: left !important; padding: 0 !important; }
-            .ec-stack-gap { padding-top: 6px !important; }
+            .ec-stack { display: block !important; width: 100% !important; box-sizing: border-box; text-align: left !important; padding: 11px 0 0 !important; }
+            .ec-label { width: 84px !important; padding-left: 16px !important; }
+            .ec-value { padding-right: 14px !important; font-size: 14px !important; }
+            .ec-stack-gap { border-top: 0 !important; padding: 1px 0 11px !important; }
         }
         a { color: #0b72a8; }
+        .ec-button:hover { opacity: 0.88 !important; }
+        .ec-person:hover { border-color: #1cb5e0 !important; box-shadow: 0 10px 24px -14px rgba(0, 8, 81, 0.45) !important; }
+        .ec-copy { -webkit-user-select: all; user-select: all; cursor: pointer; }
+        .ec-copy:hover { background-color: #eefaff !important; }
     </style>
 </head>
 <body style="margin: 0; padding: 0; background-color: #eef2f8; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">

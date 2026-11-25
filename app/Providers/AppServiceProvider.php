@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -47,9 +49,22 @@ class AppServiceProvider extends ServiceProvider
         Vite::prefetch(concurrency: 3);
 
         // Signing up checks each field as it is filled in, but a company (and its emails) can be created only a few times an hour.
+        // Each is counted under its own key, or filling in the form would use up the launches.
         RateLimiter::for('onboarding', fn (Request $request) => $request->isAttemptingPrecognition()
-            ? Limit::perMinute(120)->by($request->ip())
-            : Limit::perHour(10)->by($request->ip()));
+            ? Limit::perMinute(120)->by("check:{$request->ip()}")
+            : Limit::perHour(10)->by("launch:{$request->ip()}"));
+
+        // A code can be sent again after a minute; a send that failed does not count. Nobody's inbox can be flooded.
+        RateLimiter::for('onboarding-email-code', function (Request $request): array {
+            $email = Str::lower(trim((string) $request->string('email')));
+            $wasSent = fn (Response $response): bool => $response->isSuccessful();
+
+            return [
+                Limit::perMinute(1)->by("wait:{$request->session()->token()}:{$email}")->after($wasSent),
+                Limit::perHour(6)->by("email:{$email}")->after($wasSent),
+                Limit::perHour(20)->by("ip:{$request->ip()}"),
+            ];
+        });
 
         // Every permission in config/permissions.php is an ability of its own, so `can('rooms.create')` works anywhere.
         Gate::before(fn (User $user, string $ability): ?bool => in_array($ability, User::allPermissions(), true) ? $user->hasPermission($ability) : null);

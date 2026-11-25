@@ -9,13 +9,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'name',
     'legal_name',
     'short_name',
     'slug',
-    'business_type',
     'trade_license_number',
     'tax_registration_number',
     'email',
@@ -44,19 +44,6 @@ class Company extends Model
 {
     /** @use HasFactory<CompanyFactory> */
     use HasFactory, SoftDeletes;
-
-    /**
-     * What the company does, chosen when it signs up, with how it is named.
-     *
-     * @var array<string, string>
-     */
-    public const BUSINESS_TYPES = [
-        'staff_accommodation' => 'Staff accommodation',
-        'property_management' => 'Property management',
-        'facilities_management' => 'Facilities management',
-        'real_estate' => 'Real estate & brokerage',
-        'owner_landlord' => 'Owner / landlord',
-    ];
 
     /**
      * The Terms of Service in force: their effective date. Change it with
@@ -118,6 +105,23 @@ class Company extends Model
     public function localNow(): CarbonImmutable
     {
         return CarbonImmutable::now($this->timezone ?: config('app.timezone'));
+    }
+
+    /**
+     * A free workspace address made from a company's name, numbered when the
+     * plain one is taken. Removed companies keep theirs, so old links never
+     * open another company.
+     */
+    public static function availableSlug(string $name): string
+    {
+        $base = rtrim(Str::substr(Str::slug($name), 0, 34), '-') ?: 'company';
+        $slug = $base;
+
+        for ($suffix = 2; in_array($slug, self::RESERVED_SLUGS, true) || self::withTrashed()->where('slug', $slug)->exists(); $suffix++) {
+            $slug = "{$base}-{$suffix}";
+        }
+
+        return $slug;
     }
 
     /**

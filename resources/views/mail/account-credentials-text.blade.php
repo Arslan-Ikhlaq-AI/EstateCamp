@@ -6,7 +6,7 @@ Hi {{ $user->name }},
 
 Workspace: {{ $company->workspaceUrl() }}
 Email: {{ $user->email }}
-{{ $isGenerated ? 'Temporary password' : 'Password' }}: {{ $password }}
+{{ $isGenerated ? 'Temporary password' : 'Password' }}: {!! $password !!}
 Role: {{ $role->name }}, {{ Str::lcfirst($role->description) }}
 
 @if ($isGenerated)

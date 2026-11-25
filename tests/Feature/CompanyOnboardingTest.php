@@ -14,8 +14,11 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
+// Proving the company's email has its own tests, in OnboardingEmailCodeTest.
+beforeEach(fn () => config(['onboarding.require_email_code' => false]));
+
 /**
- * A complete sign-up: the company, its workspace, a super admin and two teammates.
+ * A complete sign-up: the company, its workspace, a super admin and two staff members.
  *
  * @return array<string, mixed>
  */
@@ -34,13 +37,10 @@ function onboardingInput(array $overrides = []): array
         'country_code' => 'ae',
         'city' => 'Dubai',
         'address_line_1' => 'Office 801, Marina Plaza',
-        'business_type' => 'staff_accommodation',
-        'slug' => 'atlas-living',
         'default_currency' => 'aed',
         'timezone' => 'Asia/Dubai',
         'admin_name' => 'Layla Haddad',
         'admin_email' => 'layla@atlasliving.test',
-        'admin_phone' => '+971 50 555 0102',
         'admin_password' => 'Layla-Passw0rd',
         'admin_password_confirmation' => 'Layla-Passw0rd',
         'team' => [
@@ -55,16 +55,16 @@ function onboardingInput(array $overrides = []): array
 }
 
 /**
- * One teammate for the sign-up's team.
+ * One staff member for the sign-up's team.
  *
  * @return array{name: string, email: string, role: string}
  */
-function teammate(array $overrides = []): array
+function staffMember(array $overrides = []): array
 {
     return ['name' => 'Ravi Menon', 'email' => 'ravi@atlasliving.test', 'role' => UserRole::OFFICE_ADMIN, ...$overrides];
 }
 
-test('shows the sign-up steps with the roles and kinds of business on offer', function () {
+test('shows the sign-up steps with the roles on offer', function () {
     $this->get(route('onboarding.create'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -72,7 +72,6 @@ test('shows the sign-up steps with the roles and kinds of business on offer', fu
             ->where('completed', null)
             ->has('roles', count(UserRole::BUILT_IN))
             ->where('roles.0.value', UserRole::SUPER_ADMIN)
-            ->has('businessTypes', count(Company::BUSINESS_TYPES))
             ->where('maxTeam', CompanyOnboardingRequest::MAX_TEAM)
             ->where('termsVersion', Company::TERMS_VERSION)
             // Every country is offered, each with its currency and its main time zone first.
@@ -81,7 +80,9 @@ test('shows the sign-up steps with the roles and kinds of business on offer', fu
 
                 return count($countries) > 200 && $unitedStates['currency'] === 'USD' && $unitedStates['timezones'][0] === 'America/New_York';
             })
-            ->where('timezones', fn ($timezones) => collect($timezones)->contains('Pacific/Auckland'))
+            // The currency and time zone are set by the country, so there are no lists to choose them from.
+            ->missing('currencies')
+            ->missing('timezones')
         );
 });
 
@@ -106,13 +107,31 @@ test('sets up a company from any country, with its own tax number format', funct
     ]);
 });
 
+test('gives each company a sign-in address of its own from its name', function (string $name, string $slug) {
+    Mail::fake();
+    Storage::fake('public');
+    Company::factory()->create(['slug' => 'atlas-living']);
+    // A removed company keeps its address, so its old link never opens another company.
+    Company::factory()->create(['slug' => 'atlas-living-2'])->delete();
+
+    $this->post(route('onboarding.store'), onboardingInput(['name' => $name]))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('onboarding.workspaceUrl', route('workspace', $slug));
+})->with([
+    'a name nobody else has' => ['Crescent Homes', 'crescent-homes'],
+    'a name already in use' => ['Atlas Living', 'atlas-living-3'],
+    'a name kept for the platform' => ['Admin', 'admin-2'],
+    'a name with no letters or digits' => ['***', 'company'],
+    'a name longer than an address' => [str_repeat('Northwind ', 10), 'northwind-northwind-northwind-nort'],
+]);
+
 test('publishes the Terms of Service a company accepts', function () {
     $this->get(route('terms'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('Legal/Terms')->where('version', Company::TERMS_VERSION));
 });
 
-test('sets up the company with its logo, super admin and teammates, and emails each of them', function () {
+test('sets up the company with its logo, super admin and staff members, and emails each of them', function () {
     Mail::fake();
     Storage::fake('public');
 
@@ -122,8 +141,7 @@ test('sets up the company with its logo, super admin and teammates, and emails e
 
     $company = Company::where('slug', 'atlas-living')->sole();
 
-    expect($company->only(['business_type', 'email', 'website', 'country_code', 'default_currency', 'status', 'contact_person_name', 'contact_person_email']))->toBe([
-        'business_type' => 'staff_accommodation',
+    expect($company->only(['email', 'website', 'country_code', 'default_currency', 'status', 'contact_person_name', 'contact_person_email']))->toBe([
         'email' => 'hello@atlasliving.test',
         'website' => 'https://atlasliving.test',
         'country_code' => 'AE',
@@ -149,7 +167,8 @@ test('sets up the company with its logo, super admin and teammates, and emails e
     ]);
 
     Mail::assertQueuedCount(4);
-    Mail::assertQueued(WorkspaceReady::class, fn (WorkspaceReady $mail) => $mail->hasTo('hello@atlasliving.test') && $mail->company->is($company));
+    // Nobody proved the company's email here, so it is not sent everyone's passwords.
+    Mail::assertQueued(WorkspaceReady::class, fn (WorkspaceReady $mail) => $mail->hasTo('hello@atlasliving.test') && $mail->company->is($company) && $mail->passwords === []);
 
     $credentials = fn (string $email) => Mail::queued(AccountCredentials::class, fn (AccountCredentials $mail) => $mail->hasTo($email))->sole();
 
@@ -168,7 +187,7 @@ test('sets up the company with its logo, super admin and teammates, and emails e
 test('turns away a sign-up that cannot be set up, creating nothing', function (array $overrides, string $field) {
     Mail::fake();
     Storage::fake('public');
-    Company::factory()->create(['slug' => 'taken-name', 'tax_registration_number' => '100999888700003']);
+    Company::factory()->create(['tax_registration_number' => '100999888700003']);
     User::factory()->create(['email' => 'existing@atlasliving.test']);
 
     // Nothing typed is flashed back, so no password is stored in the session.
@@ -186,41 +205,53 @@ test('turns away a sign-up that cannot be set up, creating nothing', function (a
     'an SVG logo, which could carry script' => [fn () => ['logo' => UploadedFile::fake()->create('logo.svg', 10, 'image/svg+xml')], 'logo'],
     'a logo over 2 MB' => [fn () => ['logo' => UploadedFile::fake()->image('logo.png', 512, 512)->size(2049)], 'logo'],
     'a logo under 64 pixels' => [fn () => ['logo' => UploadedFile::fake()->image('logo.png', 48, 48)], 'logo'],
-    'a workspace address in use' => [['slug' => 'Taken-Name'], 'slug'],
-    'a reserved workspace address' => [['slug' => 'admin'], 'slug'],
-    'a workspace address with spaces' => [['slug' => 'atlas living'], 'slug'],
+    'no currency' => [['default_currency' => ''], 'default_currency'],
+    'an unknown time zone' => [['timezone' => 'Asia/Atlantis'], 'timezone'],
     'a tax number already registered' => [['tax_registration_number' => '100999888700003'], 'tax_registration_number'],
     'a malformed tax number' => [['tax_registration_number' => 'VAT#1234!'], 'tax_registration_number'],
     'a super admin who already has an account' => [['admin_email' => 'Existing@AtlasLiving.test'], 'admin_email'],
-    'a teammate who already has an account' => [['team' => [teammate(['email' => 'existing@atlasliving.test'])]], 'team.0.email'],
-    'a teammate with the super admin’s email' => [['team' => [teammate(['email' => 'layla@atlasliving.test'])]], 'team.0.email'],
-    'two teammates with one email' => [['team' => [teammate(), teammate(['email' => 'RAVI@atlasliving.test'])]], 'team.1.email'],
-    'a role that is not offered' => [['team' => [teammate(['role' => 'owner'])]], 'team.0.role'],
+    'a staff member who already has an account' => [['team' => [staffMember(['email' => 'existing@atlasliving.test'])]], 'team.0.email'],
+    'a staff member with the super admin’s email' => [['team' => [staffMember(['email' => 'layla@atlasliving.test'])]], 'team.0.email'],
+    'two staff members with one email' => [['team' => [staffMember(), staffMember(['email' => 'RAVI@atlasliving.test'])]], 'team.1.email'],
+    'a role that is not offered' => [['team' => [staffMember(['role' => 'owner'])]], 'team.0.role'],
     'no password for the super admin' => [['admin_password' => '', 'admin_password_confirmation' => ''], 'admin_password'],
     'a super admin password that is too short' => [['admin_password' => 'short', 'admin_password_confirmation' => 'short'], 'admin_password'],
     'passwords that do not match' => [['admin_password_confirmation' => 'Another-Passw0rd'], 'admin_password_confirmation'],
-    'a teammate password that is too short' => [['team' => [teammate(['password' => 'short'])]], 'team.0.password'],
-    'more teammates than allowed' => [['team' => array_map(fn (int $number) => teammate(['email' => "member{$number}@atlasliving.test"]), range(1, CompanyOnboardingRequest::MAX_TEAM + 1))], 'team'],
+    'a staff member password that is too short' => [['team' => [staffMember(['password' => 'short'])]], 'team.0.password'],
+    'more staff members than allowed' => [['team' => array_map(fn (int $number) => staffMember(['email' => "member{$number}@atlasliving.test"]), range(1, CompanyOnboardingRequest::MAX_TEAM + 1))], 'team'],
     'the terms not accepted' => [['terms' => false], 'terms'],
     'terms older than the ones in force' => [['terms_version' => '2020-01-01'], 'terms_version'],
     'the hidden field filled in' => [['fax' => '+971 4 000 0000'], 'fax'],
 ]);
 
 test('checks one step at a time without setting anything up', function () {
-    Company::factory()->create(['slug' => 'taken-name']);
+    Company::factory()->create(['tax_registration_number' => '100999888700003']);
     User::factory()->create(['email' => 'existing@atlasliving.test']);
 
-    $this->withHeaders(['Precognition' => 'true', 'Precognition-Validate-Only' => 'business_type,slug'])
-        ->post(route('onboarding.store'), ['business_type' => 'real_estate', 'slug' => 'atlas-living'])
+    $this->withHeaders(['Precognition' => 'true', 'Precognition-Validate-Only' => 'default_currency,timezone'])
+        ->post(route('onboarding.store'), ['default_currency' => 'aed', 'timezone' => 'Asia/Dubai'])
         ->assertSuccessfulPrecognition();
 
-    // Only the fields asked about are checked: the teammate's missing name is not reported.
-    $this->withHeaders(['Precognition' => 'true', 'Precognition-Validate-Only' => 'slug,team.*.email'])
-        ->postJson(route('onboarding.store'), ['slug' => 'taken-name', 'team' => [['email' => 'existing@atlasliving.test']]])
+    // Only the fields asked about are checked: the staff member's missing name is not reported.
+    $this->withHeaders(['Precognition' => 'true', 'Precognition-Validate-Only' => 'tax_registration_number,team.*.email'])
+        ->postJson(route('onboarding.store'), ['tax_registration_number' => '100999888700003', 'team' => [['email' => 'existing@atlasliving.test']]])
         ->assertUnprocessable()
-        ->assertOnlyJsonValidationErrors(['slug', 'team.0.email']);
+        ->assertOnlyJsonValidationErrors(['tax_registration_number', 'team.0.email']);
 
     expect(Company::count())->toBe(1);
+});
+
+test('does not count checking the form as sending it', function () {
+    Mail::fake();
+    Storage::fake('public');
+
+    foreach (range(1, 20) as $check) {
+        $this->withHeaders(['Precognition' => 'true', 'Precognition-Validate-Only' => 'timezone'])
+            ->post(route('onboarding.store'), ['timezone' => 'Asia/Dubai'])
+            ->assertSuccessfulPrecognition();
+    }
+
+    $this->flushHeaders()->post(route('onboarding.store'), onboardingInput())->assertSessionHasNoErrors()->assertRedirect(route('onboarding.create'));
 });
 
 test('limits how many sign-ups one visitor can send in an hour', function () {
@@ -268,9 +299,13 @@ test('emails a user their workspace, role and password, encrypted while it waits
         ->assertSeeInHtml('Ravi-Passw0rd')
         ->assertDontSeeInHtml('Temporary password');
 
+    // Until its email is proved, the company sees who can sign in but no password.
     (new WorkspaceReady($company))
-        ->assertSeeInHtml('Version '.Company::TERMS_VERSION)
-        ->assertSeeInHtml($user->name)
+        ->assertHasSubject('Thank you for registering with '.config('app.name').', Atlas Living')
+        ->assertSeeInOrderInHtml(['Thank you for registering', 'Company details', 'Atlas Living', $company->email, $company->phone, '1 user has been created', $user->name, $user->email])
+        ->assertSeeInHtml('version '.Company::TERMS_VERSION)
         ->assertSeeInHtml('Office Admin')
+        ->assertSeeInHtml('Sent to their own email')
+        ->assertDontSeeInHtml('Keep this email private')
         ->assertSeeInText($company->workspaceUrl());
 });

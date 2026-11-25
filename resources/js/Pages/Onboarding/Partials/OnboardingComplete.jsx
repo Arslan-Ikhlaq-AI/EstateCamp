@@ -1,9 +1,8 @@
 import { Button } from '@/components/ui/button';
 import { getInitials } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { Link } from '@inertiajs/react';
-import { ArrowRightIcon, Building2Icon, CheckIcon, CopyIcon, KeyRoundIcon, MailCheckIcon, PlusIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ArrowRightIcon, Building2Icon, CheckIcon, MailCheckIcon } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 // Sparkles around the success badge: position, size and delay.
 const SPARKLES = [
@@ -15,48 +14,20 @@ const SPARKLES = [
 ];
 
 /**
- * The workspace address with a button that copies it.
- */
-function WorkspaceLink({ url }) {
-    const [isCopied, setIsCopied] = useState(false);
-
-    const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(url);
-            setIsCopied(true);
-            setTimeout(() => setIsCopied(false), 2000);
-        } catch {
-            setIsCopied(false);
-        }
-    };
-
-    return (
-        <div className="flex items-center gap-2 rounded-2xl border bg-white p-2 ps-4 shadow-xs">
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-brand-navy">{url.replace(/^https?:\/\//, '')}</span>
-            <Button type="button" variant="outline" size="sm" onClick={copy} aria-live="polite">
-                {isCopied ? <CheckIcon data-icon="inline-start" className="text-success" /> : <CopyIcon data-icon="inline-start" />}
-                {isCopied ? 'Copied' : 'Copy link'}
-            </Button>
-        </div>
-    );
-}
-
-/**
- * Shown once the company is set up: its address and who was emailed what.
+ * Shown once the company is set up: who was emailed what, and the way in.
  */
 export default function OnboardingComplete({ completed }) {
     const headingRef = useRef(null);
 
     useEffect(() => headingRef.current?.focus(), []);
 
-    const hasGeneratedPasswords = completed.users.some((user) => user.isGenerated);
     const recipients = [
-        { key: 'company', name: completed.company, email: completed.companyEmail, note: 'Workspace summary', icon: Building2Icon, isCompany: true },
-        ...completed.users.map((user) => ({ key: user.email, name: user.name, email: user.email, note: `${user.role} sign-in`, icon: KeyRoundIcon })),
+        { key: 'company', name: completed.company, email: completed.companyEmail, note: completed.sendsAllAccounts ? 'All accounts' : 'Summary', isCompany: true },
+        ...completed.users.map((user) => ({ key: user.email, name: user.name, email: user.email, note: user.role })),
     ];
 
     return (
-        <div className="flex flex-col gap-9 motion-safe:animate-enter">
+        <div className="my-auto flex flex-col gap-8 pb-8 motion-safe:animate-enter">
             <div className="flex flex-col items-start gap-7">
                 <div className="relative">
                     <span aria-hidden="true" className="absolute inset-0 rounded-full bg-brand-cyan/30 motion-safe:animate-ping-soft" />
@@ -74,7 +45,6 @@ export default function OnboardingComplete({ completed }) {
                 </div>
 
                 <div className="flex flex-col gap-3">
-                    <p className="text-xs font-bold tracking-[0.16em] text-brand-ink uppercase">All set</p>
                     <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-semibold tracking-tight outline-none sm:text-[2.5rem]">
                         {completed.company} is{' '}
                         <span className="relative isolate inline-block font-serif text-[1.12em] font-normal tracking-normal italic">
@@ -83,26 +53,18 @@ export default function OnboardingComplete({ completed }) {
                         </span>
                     </h1>
                     <p className="max-w-lg text-[0.9375rem] leading-relaxed text-muted-foreground">
-                        Your workspace is ready. We have emailed everyone their sign-in details; they can sign in as soon as the email arrives.
+                        Everyone has been emailed their sign-in details. Not there in a few minutes? Check the spam folder.
                     </p>
                 </div>
             </div>
 
-            <section aria-labelledby="link-heading" className="flex flex-col gap-2.5">
-                <h2 id="link-heading" className="text-sm font-bold">
-                    Your workspace address
-                </h2>
-                <WorkspaceLink url={completed.workspaceUrl} />
-                <p className="text-[0.8125rem] text-muted-foreground">Bookmark it, or share it with your team: it opens the sign-in page under your company’s name.</p>
-            </section>
-
             <section aria-labelledby="emails-heading" className="flex flex-col gap-3">
                 <h2 id="emails-heading" className="flex items-center gap-2 text-sm font-bold">
-                    <MailCheckIcon className="size-4 text-brand-ink" aria-hidden="true" /> Emails on their way
+                    <MailCheckIcon className="size-4 text-brand-ink" aria-hidden="true" /> Emails sent to
                 </h2>
-                <ul className="flex flex-col divide-y overflow-hidden rounded-2xl border bg-white shadow-xs">
-                    {recipients.map(({ key, name, email, note, icon: Icon, isCompany }, index) => (
-                        <li key={key} className="flex items-center gap-3 px-4 py-3 motion-safe:animate-enter" style={{ animationDelay: `${120 + index * 70}ms` }}>
+                <ul className="flex flex-col divide-y border-y">
+                    {recipients.map(({ key, name, email, note, isCompany }, index) => (
+                        <li key={key} className="flex items-center gap-3 py-3.5 motion-safe:animate-enter" style={{ animationDelay: `${120 + index * 70}ms` }}>
                             <span
                                 aria-hidden="true"
                                 className={cn(
@@ -122,29 +84,16 @@ export default function OnboardingComplete({ completed }) {
                                 <span className="truncate text-sm font-bold">{name}</span>
                                 <span className="truncate text-[0.8125rem] text-muted-foreground">{email}</span>
                             </div>
-                            <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:inline-flex">
-                                <Icon className="size-3.5" aria-hidden="true" /> {note}
-                            </span>
+                            <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:inline-flex">{note}</span>
                         </li>
                     ))}
                 </ul>
-                <p className="text-[0.8125rem] text-muted-foreground">
-                    Not there in a few minutes? Check the spam folder.{' '}
-                    {hasGeneratedPasswords
-                        ? 'Passwords created at launch are temporary, so ask those teammates to change theirs after they first sign in.'
-                        : 'Everyone signs in with the password set during sign-up.'}
-                </p>
             </section>
 
-            <div className="flex flex-col gap-3 sm:flex-row">
-                <Button variant="brand" size="lg" className="h-12 px-6 text-[0.95rem]" render={<a href={completed.workspaceUrl} />} nativeButton={false}>
-                    Go to sign in
-                    <ArrowRightIcon data-icon="inline-end" className="transition-transform group-hover/button:translate-x-0.5" />
-                </Button>
-                <Button variant="outline" size="lg" className="h-12 px-6" render={<Link href={route('onboarding.create')} />} nativeButton={false}>
-                    <PlusIcon data-icon="inline-start" /> Set up another company
-                </Button>
-            </div>
+            <Button variant="brand" size="lg" className="h-12 px-6 text-[0.95rem] sm:self-start" render={<a href={completed.workspaceUrl} />} nativeButton={false}>
+                Go to sign in
+                <ArrowRightIcon data-icon="inline-end" className="transition-transform group-hover/button:translate-x-0.5 rtl:rotate-180" />
+            </Button>
         </div>
     );
 }

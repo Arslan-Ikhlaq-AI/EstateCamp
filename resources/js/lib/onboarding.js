@@ -1,4 +1,4 @@
-import { Building2Icon, RocketIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
+import { Building2Icon, RocketIcon, UsersRoundIcon } from 'lucide-react';
 
 /**
  * The sign-up steps in order. `fields` are the server fields each step is
@@ -14,29 +14,19 @@ export const STEPS = [
         summary: 'Who you are and how to reach you',
         title: 'Tell us about your',
         highlight: 'company.',
-        description: 'These details appear on your invoices, receipts and contracts. You can change them any time in Configuration.',
-        fields: ['name', 'legal_name', 'trade_license_number', 'expiry_date', 'tax_registration_number', 'email', 'phone', 'website', 'country_code', 'city', 'address_line_1'],
+        description: 'Just the basics to get started. You can change everything later.',
+        fields: ['name', 'legal_name', 'trade_license_number', 'expiry_date', 'tax_registration_number', 'email', 'email_verified', 'phone', 'website', 'country_code', 'city', 'address_line_1', 'default_currency', 'timezone'],
         files: ['logo'],
-    },
-    {
-        key: 'workspace',
-        label: 'Workspace',
-        icon: SparklesIcon,
-        summary: 'Your address, currency and time zone',
-        title: 'Shape your',
-        highlight: 'workspace.',
-        description: 'Pick the address your team signs in at and the regional settings every amount and date will follow.',
-        fields: ['business_type', 'slug', 'default_currency', 'timezone'],
     },
     {
         key: 'team',
         label: 'Team',
         icon: UsersRoundIcon,
-        summary: 'Your super admin and teammates',
+        summary: 'Your super admin and staff members',
         title: 'Bring in your',
         highlight: 'team.',
-        description: 'Start with the super admin and their password, then add the people who will work alongside you. Everyone gets their sign-in by email.',
-        fields: ['admin_name', 'admin_email', 'admin_phone', 'admin_password', 'admin_password_confirmation', 'team', 'team.*.name', 'team.*.email', 'team.*.role', 'team.*.password'],
+        description: 'Add the super admin first. Everyone gets their sign-in by email.',
+        fields: ['admin_name', 'admin_email', 'admin_password', 'admin_password_confirmation', 'team', 'team.*.name', 'team.*.email', 'team.*.role', 'team.*.password'],
     },
     {
         key: 'review',
@@ -45,7 +35,7 @@ export const STEPS = [
         summary: 'Check everything and go live',
         title: 'Ready for',
         highlight: 'launch.',
-        description: 'Check the details below. Once you launch, your workspace is created and everyone receives their sign-in.',
+        description: 'Check your details, accept the terms and go live.',
         fields: ['terms', 'terms_version'],
     },
 ];
@@ -70,31 +60,7 @@ const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
 
 export const countryName = (code) => (code ? regionNames.of(code) : '');
 
-const currencyNames = new Intl.DisplayNames(['en'], { type: 'currency' });
-
-export const currencyName = (code) => (code ? currencyNames.of(code) : '');
-
 export const timezoneLabel = (zone) => zone.replaceAll('_', ' ');
-
-const zoneDetailsCache = new Map();
-
-/**
- * A time zone's offset from GMT and its time now, such as "GMT+4 · 14:05".
- */
-export function zoneDetails(zone) {
-    if (!zoneDetailsCache.has(zone)) {
-        try {
-            const parts = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', timeZoneName: 'shortOffset' }).formatToParts(new Date());
-            const part = (type) => parts.find((item) => item.type === type)?.value ?? '';
-
-            zoneDetailsCache.set(zone, `${part('timeZoneName')} · ${part('hour')}:${part('minute')}`);
-        } catch {
-            zoneDetailsCache.set(zone, '');
-        }
-    }
-
-    return zoneDetailsCache.get(zone);
-}
 
 /**
  * The visitor's own time zone, as their browser reports it.
@@ -106,30 +72,6 @@ export function browserTimeZone() {
         return '';
     }
 }
-
-// Legal endings that make a workspace address long without telling teams apart.
-const LEGAL_SUFFIXES = /\b(l\.?\s?l\.?\s?c|llc|fze|fzco|fz-llc|ltd|limited|inc|est|establishment|co|company|group|holding|holdings)\b\.?/gi;
-
-/**
- * A workspace address made of lower-case letters, digits and single hyphens.
- */
-export function slugify(value, { trim = true } = {}) {
-    const slug = value
-        .normalize('NFKD')
-        .replace(/[̀-ͯ]/g, '')
-        .toLowerCase()
-        .replace(/&/g, ' and ')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+/, '')
-        .slice(0, 40);
-
-    return trim ? slug.replace(/-+$/, '') : slug;
-}
-
-/**
- * The workspace address suggested for a company name, without its legal ending.
- */
-export const suggestSlug = (name) => slugify(name.replace(LEGAL_SUFFIXES, ' ')) || slugify(name);
 
 // The logo the server accepts (see CompanyOnboardingRequest); SVG is left out on purpose.
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];

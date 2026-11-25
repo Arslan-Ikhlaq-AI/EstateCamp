@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { formatFileSize, LOGO_TYPES } from '@/lib/onboarding';
 import { cn } from '@/lib/utils';
-import { CircleCheckIcon, ImageUpIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import { ImageUpIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 /**
@@ -37,33 +37,30 @@ export default function LogoUpload({ preview, info, error, onChoose, onRemove })
                 onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget) && setIsDragging(false)}
                 onDrop={drop}
                 className={cn(
-                    'group/logo relative flex flex-col items-center gap-5 rounded-2xl border-2 border-dashed bg-white p-5 text-center transition-[border-color,background-color,box-shadow] duration-200 sm:flex-row sm:text-start',
+                    'group/logo relative flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed bg-white p-4 text-center transition-[border-color,background-color,box-shadow] duration-200 sm:flex-row sm:text-start',
                     !preview && 'cursor-pointer hover:border-brand-cyan/60 hover:bg-brand-cyan/[0.025]',
-                    preview && 'border-solid border-border shadow-xs',
+                    preview && 'border border-solid border-border bg-white',
                     isDragging && 'border-brand-cyan bg-brand-cyan/[0.05] ring-4 ring-brand-cyan/10',
                     error && !isDragging && 'border-destructive/60 bg-destructive/[0.02]',
                 )}
             >
                 <span
                     className={cn(
-                        'relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-border',
+                        'relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-border',
                         preview
                             ? 'bg-[conic-gradient(#eef1f6_25%,#fff_0_50%,#eef1f6_0_75%,#fff_0)] bg-size-[14px_14px] motion-safe:animate-in motion-safe:zoom-in-95'
                             : 'bg-linear-to-br from-brand-cyan/10 to-brand-navy/5 text-brand-ink transition-transform duration-300 group-hover/logo:scale-105',
                     )}
                 >
-                    {preview ? <img src={preview} alt="Your company logo" className="size-full object-contain p-2.5" /> : <ImageUpIcon className="size-8" aria-hidden="true" />}
+                    {preview ? <img src={preview} alt="Your company logo" className="size-full object-contain p-1.5" /> : <ImageUpIcon className="size-6" aria-hidden="true" />}
                 </span>
 
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     {preview && info ? (
                         <>
                             <p className="truncate font-bold text-foreground">{info.name}</p>
                             <p className="text-[0.8125rem] text-muted-foreground tabular-nums">
                                 {formatFileSize(info.size)} · {info.width} × {info.height} px
-                            </p>
-                            <p className="mt-1 flex items-center justify-center gap-1.5 text-[0.8125rem] font-semibold text-success sm:justify-start">
-                                <CircleCheckIcon className="size-4" aria-hidden="true" /> Shown in your sidebar, on invoices and on your sign-in page.
                             </p>
                         </>
                     ) : (
@@ -77,8 +74,7 @@ export default function LogoUpload({ preview, info, error, onChoose, onRemove })
                                     </>
                                 )}
                             </p>
-                            <p className="text-[0.8125rem] text-muted-foreground">PNG, JPG or WEBP · up to 2 MB · at least 64 × 64 px</p>
-                            <p className="text-[0.8125rem] text-muted-foreground">A square logo on a transparent or white background looks best.</p>
+                            <p className="text-[0.8125rem] text-muted-foreground">PNG, JPG or WEBP, up to 2 MB</p>
                         </>
                     )}
                 </div>

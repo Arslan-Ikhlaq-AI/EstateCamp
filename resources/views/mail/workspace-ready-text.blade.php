@@ -1,24 +1,31 @@
-{{ $company->name }} is live on {{ config('app.name') }}
+{{-- Plain text, so nothing is escaped: "&" must not turn into "&amp;". --}}
+Thank you for registering, and welcome to {!! config('app.name') !!}!
 
-Welcome aboard. Your workspace for {{ $company->legal_name ?: $company->name }} is set up and ready to use.
+Hello {!! $company->name !!},
 
-Workspace: {{ $company->workspaceUrl() }}
-@if ($businessType)
-Business: {{ $businessType }}
+Your company is registered and your workspace is ready to use.
+
+COMPANY DETAILS
+Company name: {!! $company->name !!}
+Email: {!! $company->email !!}
+@if ($company->phone)
+Phone number: {!! $company->phone !!}
 @endif
-Currency: {{ $company->default_currency }}
-Time zone: {{ str_replace('_', ' ', $company->timezone) }}
-Super admin: {{ $company->contact_person_name }}
-@if ($company->terms_accepted_at)
-Terms of Service accepted: version {{ $company->terms_version }}, on {{ $company->terms_accepted_at->timezone($company->timezone)->format('j M Y, H:i') }} ({{ route('terms') }})
-@endif
 
-Who can sign in
-(Each person has their own email with their sign-in details. Passwords are never included in this summary.)
+SIGN-IN DETAILS
+{{ trans_choice('{1} 1 user has been created|[2,*] :count users have been created', $users->count()) }}. Sign in at {!! $company->workspaceUrl() !!}
 @foreach ($users as $person)
-- {{ $person['name'] }} <{{ $person['email'] }}>, {{ $person['role'] }}
+
+{{ $loop->iteration }}. {!! $person['name'] !!} ({!! $person['role'] !!})
+   Username: {!! $person['email'] !!}
+   {{ $person['isGenerated'] ? 'Temporary password' : 'Password' }}: {!! $person['password'] ?? 'Sent to their own email' !!}
 @endforeach
 
-Open your workspace: {{ $company->workspaceUrl() }}
+@if ($passwords)
+Keep this email private: anyone who has it can sign in as your team. Delete it once everyone has signed in and changed their password.
 
-You are receiving this because {{ $company->email }} was given as the company email for {{ $company->name }}.
+@endif
+You are receiving this because {!! $company->email !!} was given as the company email for {!! $company->name !!}.
+@if ($company->terms_accepted_at)
+Terms of Service version {{ $company->terms_version }} accepted on {{ $company->terms_accepted_at->timezone($company->timezone)->format('j M Y, H:i') }} ({!! route('terms') !!}).
+@endif

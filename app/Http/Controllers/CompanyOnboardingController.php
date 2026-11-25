@@ -11,6 +11,7 @@ use App\Models\UserRole;
 use DateTimeZone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -23,18 +24,18 @@ use NumberFormatter;
  * Signing a new company up from the marketing site: its details, its
  * workspace and its first users, starting with the super admin. Each user
  * signs in with the password set on the form, or a generated one when a
- * teammate was left without; everyone gets their sign-in by email, and the
- * company gets a summary of the workspace it now has.
+ * staff member was left without; everyone gets their sign-in by email, and the
+ * company gets a thank-you with its details and all of its accounts.
  */
 class CompanyOnboardingController extends Controller
 {
     /**
-     * Length of the passwords generated for teammates left without one.
+     * Length of the passwords generated for staff members left without one.
      */
     private const PASSWORD_LENGTH = 14;
 
     /**
-     * The time zone suggested first for countries that span several, where
+     * The time zone given to companies in countries that span several, where
      * the alphabetical first (America/Adak for the United States) would be
      * a poor guess. Countries with one zone need no entry.
      *
@@ -68,25 +69,24 @@ class CompanyOnboardingController extends Controller
     {
         return Inertia::render('Onboarding/Start', [
             'completed' => $request->session()->get('onboarding'),
-            'businessTypes' => collect(Company::BUSINESS_TYPES)->map(fn (string $label, string $value) => ['value' => $value, 'label' => $label])->values(),
             'roles' => collect(UserRole::BUILT_IN)->map(fn (array $role, string $value) => ['value' => $value, ...$role])->values(),
-            ...$this->regions(),
+            'countries' => $this->countries(),
             'maxTeam' => CompanyOnboardingRequest::MAX_TEAM,
             'termsVersion' => Company::TERMS_VERSION,
-            'workspaceBase' => url('w'),
+            'requiresEmailCode' => config('onboarding.require_email_code'),
         ]);
     }
 
     /**
      * Every country, with its time zones (the main one first) and its
-     * currency where PHP's intl extension knows it, plus every currency and
-     * time zone to choose from. Country names are left to the browser.
+     * currency where PHP's intl extension knows it: what a company works in
+     * is set by its country. Country names are left to the browser.
      *
-     * @return array{countries: list<array{code: string, currency: ?string, timezones: list<string>}>, currencies: list<string>, timezones: list<string>}
+     * @return list<array{code: string, currency: ?string, timezones: list<string>}>
      */
-    private function regions(): array
+    private function countries(): array
     {
-        return Cache::remember('onboarding.regions', now()->addDay(), function (): array {
+        return Cache::remember('onboarding.countries', now()->addDay(), function (): array {
             $zonesByCountry = [];
 
             foreach (DateTimeZone::listIdentifiers() as $zone) {
@@ -100,17 +100,11 @@ class CompanyOnboardingController extends Controller
 
             ksort($zonesByCountry);
 
-            $countries = collect($zonesByCountry)->map(fn (array $zones, string $code): array => [
+            return collect($zonesByCountry)->map(fn (array $zones, string $code): array => [
                 'code' => $code,
                 'currency' => $this->currencyOf($code),
                 'timezones' => array_values(array_unique([...array_intersect([self::MAIN_TIMEZONES[$code] ?? null], $zones), ...$zones])),
-            ])->values();
-
-            return [
-                'countries' => $countries->all(),
-                'currencies' => $countries->pluck('currency')->filter()->merge(CompanyProfileController::CURRENCIES)->unique()->sort()->values()->all(),
-                'timezones' => DateTimeZone::listIdentifiers(),
-            ];
+            ])->values()->all();
         });
     }
 
@@ -139,9 +133,10 @@ class CompanyOnboardingController extends Controller
         [$company, $accounts] = DB::transaction(function () use ($details, $request) {
             $company = Company::create([
                 ...collect($details)->only([
-                    'name', 'legal_name', 'slug', 'business_type', 'trade_license_number', 'expiry_date', 'tax_registration_number',
+                    'name', 'legal_name', 'trade_license_number', 'expiry_date', 'tax_registration_number',
                     'email', 'phone', 'website', 'country_code', 'city', 'address_line_1', 'default_currency', 'timezone',
                 ])->all(),
+                'slug' => Company::availableSlug($details['name']),
                 'status' => 'active',
                 // The record of who accepted which Terms of Service, and when.
                 'terms_version' => Company::TERMS_VERSION,
@@ -150,7 +145,6 @@ class CompanyOnboardingController extends Controller
                 // The super admin is who the platform talks to about the account.
                 'contact_person_name' => $details['admin_name'],
                 'contact_person_email' => $details['admin_email'],
-                'contact_person_phone' => $details['admin_phone'] ?? null,
             ]);
 
             // Stored where the company profile keeps it, which needs the company's id first.
@@ -166,7 +160,14 @@ class CompanyOnboardingController extends Controller
             return [$company, $accounts];
         });
 
-        Mail::to($company->email)->queue(new WorkspaceReady($company));
+        // Everyone's passwords go to the company's email, but only once it was proved: a mistyped one would hand them to a stranger.
+        $sendsAllAccounts = OnboardingEmailCodeController::isVerified($request, $company->email);
+
+        $passwords = $sendsAllAccounts
+            ? collect($accounts)->mapWithKeys(fn (array $account) => [$account['user']->id => Arr::only($account, ['password', 'isGenerated'])])->all()
+            : [];
+
+        Mail::to($company->email)->queue(new WorkspaceReady($company, $passwords));
 
         foreach ($accounts as ['user' => $user, 'password' => $password, 'isGenerated' => $isGenerated]) {
             Mail::to($user)->queue(new AccountCredentials($user, $password, $isGenerated));
@@ -177,6 +178,7 @@ class CompanyOnboardingController extends Controller
             'logoUrl' => $company->logo_url,
             'workspaceUrl' => $company->workspaceUrl(),
             'companyEmail' => $company->email,
+            'sendsAllAccounts' => $sendsAllAccounts,
             'users' => array_map(fn (array $account) => [
                 'name' => $account['user']->name,
                 'email' => $account['user']->email,

@@ -31,6 +31,7 @@ use App\Http\Controllers\MyLeaveController;
 use App\Http\Controllers\OccupancyController;
 use App\Http\Controllers\OccupancyReportController;
 use App\Http\Controllers\OccupantController;
+use App\Http\Controllers\OnboardingEmailCodeController;
 use App\Http\Controllers\OtherPaymentController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PaymentOverviewController;
@@ -76,6 +77,14 @@ Route::get('get-started', [CompanyOnboardingController::class, 'create'])->name(
 Route::post('get-started', [CompanyOnboardingController::class, 'store'])
     ->middleware([HandlePrecognitiveRequests::class, 'throttle:onboarding'])
     ->name('onboarding.store');
+
+// The code that proves the company's email while it signs up.
+Route::post('get-started/email-code', [OnboardingEmailCodeController::class, 'store'])
+    ->middleware('throttle:onboarding-email-code')
+    ->name('onboarding.email-code.store');
+Route::post('get-started/email-code/verify', [OnboardingEmailCodeController::class, 'verify'])
+    ->middleware('throttle:20,1')
+    ->name('onboarding.email-code.verify');
 
 // The Terms of Service a company accepts at sign-up, for the marketing site and emails to link to.
 Route::inertia('terms', 'Legal/Terms', ['version' => Company::TERMS_VERSION])->name('terms');

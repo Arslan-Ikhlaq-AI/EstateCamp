@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -12,14 +13,19 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Sent to the company's own address once it has signed up: its workspace,
- * its settings and who can sign in, without anyone's password.
+ * Thanks a company for registering, at the company's own address: its
+ * details and every account created for it. Passwords are only included once
+ * that address was verified, and the email is encrypted while it waits on the
+ * queue, so none is stored in plain text.
  */
-class WorkspaceReady extends Mailable implements ShouldQueue
+class WorkspaceReady extends Mailable implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public Company $company) {}
+    /**
+     * @param  array<int, array{password: string, isGenerated: bool}>  $passwords  by user id; empty to send none
+     */
+    public function __construct(public Company $company, public array $passwords = []) {}
 
     /**
      * Get the message envelope.
@@ -27,7 +33,7 @@ class WorkspaceReady extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: "{$this->company->name} is live on ".config('app.name'),
+            subject: 'Thank you for registering with '.config('app.name').", {$this->company->name}",
         );
     }
 
@@ -40,11 +46,12 @@ class WorkspaceReady extends Mailable implements ShouldQueue
             view: 'mail.workspace-ready',
             text: 'mail.workspace-ready-text',
             with: [
-                'businessType' => Company::BUSINESS_TYPES[$this->company->business_type] ?? null,
                 'users' => $this->company->users()->with('role')->orderBy('id')->get()->map(fn (User $user) => [
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role?->name,
+                    'password' => $this->passwords[$user->id]['password'] ?? null,
+                    'isGenerated' => $this->passwords[$user->id]['isGenerated'] ?? false,
                 ]),
             ],
         );

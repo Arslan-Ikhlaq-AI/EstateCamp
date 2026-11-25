@@ -246,11 +246,16 @@ export function IconCombobox({ id, label, icon, value, onChange, items, error, d
 /**
  * A titled group of fields within a step.
  */
-export function FieldSection({ icon: Icon, title, description, children, className }) {
+export function FieldSection({ icon: Icon, title, description, tone = 'brand', children, className }) {
     return (
         <section className={cn('flex flex-col gap-5', className)}>
             <header className="flex items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-cyan/15 to-brand-navy/10 text-brand-ink ring-1 ring-brand-cyan/20">
+                <span
+                    className={cn(
+                        'flex size-9 shrink-0 items-center justify-center rounded-xl ring-1',
+                        tone === 'gold' ? 'bg-gold/15 text-gold-ink ring-gold/30' : 'bg-linear-to-br from-brand-cyan/15 to-brand-navy/10 text-brand-ink ring-brand-cyan/20',
+                    )}
+                >
                     <Icon className="size-4.5" aria-hidden="true" />
                 </span>
                 <div className="flex flex-col">

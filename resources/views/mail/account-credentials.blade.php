@@ -35,7 +35,7 @@
                 <p style="margin: 6px 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #7a829e;">{{ $isGenerated ? 'Temporary password' : 'Password' }}</p>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                     <tr>
-                        <td style="padding: 16px 18px; background-color: #ffffff; border: 1px dashed #1cb5e0; border-radius: 12px; font-family: 'SFMono-Regular', Menlo, Consolas, 'Courier New', monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.12em; color: #000851;">{{ $password }}</td>
+                        <td class="ec-copy" style="padding: 16px 18px; background-color: #ffffff; border: 1px dashed #1cb5e0; border-radius: 12px; font-family: 'SFMono-Regular', Menlo, Consolas, 'Courier New', monospace; font-size: 20px; font-weight: 700; letter-spacing: 0.12em; color: #000851;">{{ $password }}</td>
                     </tr>
                 </table>
             </td>
