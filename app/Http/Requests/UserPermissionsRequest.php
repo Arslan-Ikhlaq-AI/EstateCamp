@@ -9,10 +9,10 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * A user's role, camps and permissions, changed on the users page, with a
- * new password to sign in with when one is typed. A staff member's sign-in
- * may go without a role, keeping only what the access level on their staff
- * record opens.
+ * A user's name and email, role, camps and permissions, changed on their
+ * page, with a new password to sign in with when one is typed and whether
+ * they may sign in at all. A staff member's sign-in may go without a role,
+ * keeping only what the access level on their staff record opens.
  */
 class UserPermissionsRequest extends CompanyUserRequest
 {
@@ -31,7 +31,10 @@ class UserPermissionsRequest extends CompanyUserRequest
      */
     protected function prepareForValidation(): void
     {
-        $this->merge(['custom' => $this->boolean('custom')]);
+        $this->merge([
+            'custom' => $this->boolean('custom'),
+            'is_active' => $this->boolean('is_active', $this->route('user')->is_active ?? true),
+        ]);
     }
 
     /**
@@ -44,9 +47,14 @@ class UserPermissionsRequest extends CompanyUserRequest
         $user = $this->route('user');
 
         return [
+            // Sent from the user's page; left out, their name and email stay as they are.
+            'first_name' => ['sometimes', 'required', 'string', 'max:120'],
+            'last_name' => ['sometimes', 'required', 'string', 'max:120'],
+            'email' => ['required_with:first_name', 'email', 'max:255', Rule::unique(User::class, 'email')->ignore($user)],
             'role' => [$user->staffMember !== null ? 'nullable' : 'required', Rule::in(array_keys(UserRole::BUILT_IN)), $this->givableRole($user->role?->slug)],
             ...$this->campRules(),
             'password' => ['nullable', 'string', Password::defaults()],
+            'is_active' => ['boolean'],
             'custom' => ['boolean'],
             'permissions' => ['array'],
             'permissions.*' => ['string', 'distinct', Rule::in(User::allPermissions())],
@@ -68,12 +76,7 @@ class UserPermissionsRequest extends CompanyUserRequest
         }
 
         $user = $this->route('user');
-        $givable = $this->user()->permissionKeys();
-        $current = $user->hasCustomPermissions() ? $user->permissions : $user->defaultPermissions();
 
-        return array_values(array_intersect(User::allPermissions(), [
-            ...array_intersect($this->validated('permissions', []), $givable),
-            ...array_diff($current, $givable),
-        ]));
+        return $this->withinGivable($this->validated('permissions', []), $user->hasCustomPermissions() ? $user->permissions : $user->defaultPermissions());
     }
 }

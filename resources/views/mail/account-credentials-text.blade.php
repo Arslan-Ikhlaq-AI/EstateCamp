@@ -5,7 +5,7 @@ Hi {{ $user->name }},
 {{ $company->name }} now runs on {{ config('app.name') }}, and you have been added as {{ $role->name }}. Use these details to sign in:
 
 Workspace: {{ $company->workspaceUrl() }}
-Email: {{ $user->email }}
+Username (email): {{ $user->email }}
 {{ $isGenerated ? 'Temporary password' : 'Password' }}: {!! $password !!}
 Role: {{ $role->name }}, {{ Str::lcfirst($role->description) }}
 

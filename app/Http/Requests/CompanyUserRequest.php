@@ -10,9 +10,11 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 /**
- * A user added to the company from the users page, with their role (and
- * for an area manager or camp boss, the camps they look after) and the
- * password they sign in with, which is also emailed to them.
+ * A user added to the company from the users page: their first and last
+ * name, their role (and for an area manager or camp boss, the properties
+ * they look after), the password they sign in with, which is also emailed
+ * to them, and the permissions ticked for them (their role's own when left
+ * as they were).
  */
 class CompanyUserRequest extends CompanyScopedRequest
 {
@@ -24,17 +26,74 @@ class CompanyUserRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'first_name' => ['required', 'string', 'max:120'],
+            'last_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', Rule::unique(User::class, 'email')],
             'role' => ['required', Rule::in(array_keys(UserRole::BUILT_IN)), $this->givableRole()],
             'password' => ['required', 'string', Password::defaults()],
             ...$this->campRules(),
+            'permissions' => ['nullable', 'array'],
+            'permissions.*' => ['string', 'distinct', Rule::in(User::allPermissions())],
         ];
     }
 
     /**
+     * The new user's full name, as they are shown everywhere.
+     */
+    public function fullName(): string
+    {
+        return trim($this->validated('first_name').' '.$this->validated('last_name'));
+    }
+
+    /**
+     * The permission list to store for the user just added (saved with
+     * their role, camps and staff record): null when what was ticked comes
+     * to what their role gives, or for a super admin, who has everything;
+     * otherwise the ticks, within what the signed-in user may give.
+     *
+     * @return list<string>|null
+     */
+    public function permissionsFor(User $user): ?array
+    {
+        if ($this->validated('permissions') === null || $user->hasFullAccess()) {
+            return null;
+        }
+
+        $chosen = $this->withinGivable($this->validated('permissions'), $user->defaultPermissions());
+
+        // Compared as they take effect, so pages switched off or about the whole company make no difference.
+        $user->permissions = null;
+        $roleKeys = $user->permissionKeys();
+        $user->permissions = $chosen;
+        $chosenKeys = $user->permissionKeys();
+        $user->permissions = null;
+
+        return array_diff($roleKeys, $chosenKeys) === [] && array_diff($chosenKeys, $roleKeys) === [] ? null : $chosen;
+    }
+
+    /**
+     * What was ticked of what the signed-in user may give, with whatever
+     * else the user already had (`$current`) kept as it was, pages the
+     * company has switched off included, so no one takes away what they
+     * could not give.
+     *
+     * @param  list<string>  $ticked
+     * @param  list<string>  $current
+     * @return list<string>
+     */
+    protected function withinGivable(array $ticked, array $current): array
+    {
+        $givable = $this->user()->permissionKeys();
+
+        return array_values(array_intersect(User::allPermissions(), [
+            ...array_intersect($ticked, $givable),
+            ...array_diff($current, $givable),
+        ]));
+    }
+
+    /**
      * The camps an area manager or camp boss looks after: some of the
-     * company's properties, and only one for a camp boss.
+     * company's properties, up to the role's limit when it has one.
      *
      * @return array<string, array<mixed>>
      */
@@ -89,8 +148,7 @@ class CompanyUserRequest extends CompanyScopedRequest
         return [
             'email.unique' => 'This email already has an account.',
             'password.required' => 'Choose the password they will sign in with.',
-            'property_ids.required' => 'Choose the camps they look after.',
-            'property_ids.max' => 'A camp boss runs one camp. Make them an area manager to give them more.',
+            'property_ids.required' => 'Choose the properties they look after.',
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ReadsPropertyMoney;
 use App\Http\Requests\PropertyRequest;
 use App\Models\Apartment;
 use App\Models\Cheque;
@@ -14,8 +15,10 @@ use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\PropertyType;
 use App\Models\Room;
+use App\Models\RoomRental;
 use App\Models\RoomType;
 use App\Models\Shop;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +33,8 @@ use Inertia\Response;
 
 class PropertyController extends Controller
 {
+    use ReadsPropertyMoney;
+
     public const STATUSES = ['active', 'inactive', 'under_maintenance'];
 
     public const OWNERSHIP_TYPES = ['owned', 'leased'];
@@ -60,20 +65,22 @@ class PropertyController extends Controller
         $query = $this->filteredQuery($company, $filters)
             ->with(['propertyType:id,name,slug', 'landlord:id,name'])
             ->withOccupancy()
-            ->withUnitOccupancy()
             ->withCount($this->documentCounts());
 
         $this->applySort($query, $filters);
+
+        $properties = $query->paginate($filters['perPage'])->withQueryString();
+        $rent = $this->rentThisMonth($company, $properties->getCollection()->modelKeys());
 
         return Inertia::render('Properties/Index', [
             'company' => ['currency' => $company->default_currency],
             'filters' => $filters,
             'facets' => $this->facets($company, $filters),
             'summary' => $this->summary($company),
-            'properties' => $query
-                ->paginate($filters['perPage'])
-                ->withQueryString()
-                ->through(fn (Property $property) => $this->propertyDetails($property)),
+            'properties' => $properties->through(fn (Property $property) => [
+                ...$this->propertyDetails($property),
+                'rentThisMonth' => $rent[$property->id],
+            ]),
         ]);
     }
 
@@ -703,6 +710,52 @@ class PropertyController extends Controller
     }
 
     /**
+     * Each property's rent for this month: what the contracts and short-term
+     * rentals running here charge a month, what was received this month
+     * (contract money shared by each property's part of the rent), and what
+     * is still pending of the expected rent.
+     *
+     * @param  list<int>  $propertyIds
+     * @return array<int, array{expected: float, received: float, pending: float}>
+     */
+    private function rentThisMonth(Company $company, array $propertyIds): array
+    {
+        $from = CarbonImmutable::today()->startOfMonth();
+        $to = $from->endOfMonth();
+
+        $contractRent = ContractLine::query()
+            ->whereIn('property_id', $propertyIds)
+            ->whereDate('start_date', '<=', $to)
+            ->whereDate('end_date', '>=', $from)
+            ->whereHas('contract', fn (Builder $contracts) => $contracts
+                ->whereNot('status', 'draft')
+                ->where(fn (Builder $running) => $running->whereNull('terminated_on')->orWhereDate('terminated_on', '>', $from)))
+            ->groupBy('property_id')
+            ->selectRaw('property_id, sum(monthly_rate) as total')
+            ->pluck('total', 'property_id');
+
+        $shortTermRent = RoomRental::query()
+            ->whereIn('property_id', $propertyIds)
+            ->whereDate('start_date', '<=', $to)
+            ->where(fn (Builder $running) => $running->whereNull('moved_out_on')->orWhereDate('moved_out_on', '>', $from))
+            ->groupBy('property_id')
+            ->selectRaw('property_id, sum(monthly_rent) as total')
+            ->pluck('total', 'property_id');
+
+        $received = $this->propertyMoney($company, $from->toDateString(), $to->toDateString())
+            ->where('side', 'revenue')
+            ->groupBy('property')
+            ->map(fn (Collection $money) => $money->sum('amount'));
+
+        return collect($propertyIds)->mapWithKeys(function (int $id) use ($contractRent, $shortTermRent, $received) {
+            $expected = round((float) ($contractRent[$id] ?? 0) + (float) ($shortTermRent[$id] ?? 0), 2);
+            $paid = round((float) ($received[$id] ?? 0), 2);
+
+            return [$id => ['expected' => $expected, 'received' => $paid, 'pending' => round(max(0, $expected - $paid), 2)]];
+        })->all();
+    }
+
+    /**
      * Headline figures for the whole portfolio, ignoring the filters.
      *
      * @return array<string, mixed>
@@ -760,7 +813,6 @@ class PropertyController extends Controller
             'leaseEndsOn' => $property->lease_end_date?->toDateString(),
             'leaseDaysLeft' => $property->lease_end_date === null ? null : (int) today()->diffInDays($property->lease_end_date, false),
             'rooms' => $property->rooms_count,
-            'unitOccupancy' => $this->unitOccupancy(collect([$property])),
             'roomOccupancy' => Room::occupancyBreakdown((int) $property->rooms_count, (int) $property->occupied_rooms_count, (int) $property->available_rooms_count),
             'rentRoll' => (float) $property->rent_roll,
             'documents' => [

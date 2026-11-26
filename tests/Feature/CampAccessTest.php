@@ -132,16 +132,18 @@ test('shows a camp role nothing until it is given a camp', function () {
     expect(Room::count())->toBe(0);
 });
 
-test('gives camps with the role on the users page, one for a camp boss', function () {
+test('gives camps with the role on the users page, one or more for a camp boss', function () {
     $user = User::factory()->create(['company_id' => $this->company->id, 'user_role_id' => UserRole::builtIn(UserRole::OFFICE_ADMIN)->id]);
     $update = fn (array $input) => $this->actingAs($this->admin)->put(route('configuration.users.update', $user), ['custom' => false, ...$input]);
 
     $update(['role' => UserRole::CAMP_BOSS])->assertSessionHasErrors('property_ids');
-    $update(['role' => UserRole::CAMP_BOSS, 'property_ids' => [$this->alQuoz->id, $this->jebelAli->id]])->assertSessionHasErrors('property_ids');
     $update(['role' => UserRole::CAMP_BOSS, 'property_ids' => [Property::factory()->create()->id]])->assertSessionHasErrors('property_ids.0');
 
     $update(['role' => UserRole::CAMP_BOSS, 'property_ids' => [$this->jebelAli->id]])->assertSessionHasNoErrors();
     expect($user->fresh()->campPropertyIds())->toBe([$this->jebelAli->id]);
+
+    $update(['role' => UserRole::CAMP_BOSS, 'property_ids' => [$this->alQuoz->id, $this->jebelAli->id]])->assertSessionHasNoErrors();
+    expect($user->fresh()->campPropertyIds())->toEqualCanonicalizing([$this->alQuoz->id, $this->jebelAli->id]);
 
     // Another role sees every camp again.
     $update(['role' => UserRole::OFFICE_ADMIN, 'property_ids' => [$this->jebelAli->id]])->assertSessionHasNoErrors();

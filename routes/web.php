@@ -274,6 +274,8 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::post('configuration/users', [CompanyUserController::class, 'store'])->name('configuration.users.store');
     Route::get('configuration/users/{user}', [CompanyUserController::class, 'edit'])->whereNumber('user')->name('configuration.users.edit');
     Route::put('configuration/users/{user}', [CompanyUserController::class, 'update'])->whereNumber('user')->name('configuration.users.update');
+    Route::patch('configuration/users/{user}/active', [CompanyUserController::class, 'updateActive'])->whereNumber('user')->name('configuration.users.active');
+    Route::patch('configuration/users/{user}/staff', [CompanyUserController::class, 'updateStaff'])->whereNumber('user')->name('configuration.users.staff');
 
     // Annual maintenance contracts (fire safety, lifts, garbage and the rest):
     // one list per kind of service, named after its sidebar link

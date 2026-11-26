@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuthorizeByPermission;
 use App\Mail\AccountCredentials;
 use App\Models\Company;
+use App\Models\Property;
 use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\UserRole;
@@ -106,7 +107,7 @@ test('lets only a platform admin switch a company’s pages, and keeps the ones 
 
 test('adds a user with the password chosen for them, which they sign in with', function () {
     Mail::fake();
-    $layla = ['name' => 'Layla Haddad', 'email' => 'layla@example.test', 'role' => UserRole::OFFICE_ADMIN];
+    $layla = ['first_name' => 'Layla', 'last_name' => 'Haddad', 'email' => 'layla@example.test', 'role' => UserRole::OFFICE_ADMIN];
 
     $this->actingAs($this->superAdmin)->post(route('configuration.users.store'), $layla)->assertSessionHasErrors('password');
     $this->actingAs($this->superAdmin)->post(route('configuration.users.store'), [...$layla, 'password' => 'short'])->assertSessionHasErrors('password');
@@ -118,6 +119,7 @@ test('adds a user with the password chosen for them, which they sign in with', f
     $user = User::where('email', 'layla@example.test')->sole();
 
     expect($user->company_id)->toBe($this->company->id)
+        ->and($user->name)->toBe('Layla Haddad')
         ->and($user->role->slug)->toBe(UserRole::OFFICE_ADMIN)
         ->and($user->is_admin)->toBeFalse()
         ->and($user->permissions)->toBeNull();
@@ -125,12 +127,53 @@ test('adds a user with the password chosen for them, which they sign in with', f
     Mail::assertQueued(AccountCredentials::class, fn (AccountCredentials $mail) => $mail->user->is($user) && $mail->password === 'Layla-Passw0rd');
 
     $this->actingAs($this->superAdmin)
-        ->post(route('configuration.users.store'), [...$layla, 'name' => 'Again', 'password' => 'Layla-Passw0rd'])
+        ->post(route('configuration.users.store'), [...$layla, 'first_name' => 'Again', 'password' => 'Layla-Passw0rd'])
         ->assertSessionHasErrors('email');
 
     Auth::forgetGuards();
     $this->post('/login', ['email' => 'layla@example.test', 'password' => 'Layla-Passw0rd']);
     $this->assertAuthenticatedAs($user);
+});
+
+test('adds every user but a super admin to the staff, active and signed in as themselves', function () {
+    Mail::fake();
+    $camp = Property::factory()->create(['company_id' => $this->company->id]);
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('configuration.users.store'), ['first_name' => 'Omar', 'last_name' => 'Saeed', 'email' => 'omar@example.test', 'role' => UserRole::CAMP_BOSS, 'property_ids' => [$camp->id], 'password' => 'Omar-Passw0rd'])
+        ->assertSessionHasNoErrors();
+    $this->actingAs($this->superAdmin)
+        ->post(route('configuration.users.store'), ['first_name' => 'Nadia', 'last_name' => 'Aziz', 'email' => 'nadia@example.test', 'role' => UserRole::SUPER_ADMIN, 'password' => 'Nadia-Passw0rd'])
+        ->assertSessionHasNoErrors();
+
+    $campBoss = User::where('email', 'omar@example.test')->sole();
+    $member = $campBoss->staffMember;
+
+    expect($campBoss->is_active)->toBeTrue()
+        ->and($member->only(['company_id', 'full_name', 'email', 'status', 'work_level', 'property_id', 'access', 'app_access', 'gender']))->toBe([
+            'company_id' => $this->company->id,
+            'full_name' => 'Omar Saeed',
+            'email' => 'omar@example.test',
+            'status' => 'active',
+            'work_level' => 'site',
+            'property_id' => $camp->id,
+            'access' => 'supervisor',
+            'app_access' => true,
+            'gender' => null,
+        ])
+        ->and($member->role->slug)->toBe('property_boss')
+        ->and($member->employee_number)->toStartWith('EMP-')
+        ->and(User::where('email', 'nadia@example.test')->sole()->staffMember)->toBeNull();
+});
+
+test('refuses to sign in a user whose account is switched off', function () {
+    $user = companyUser(UserRole::OFFICE_ADMIN, ['password' => 'Office-Passw0rd', 'is_active' => false]);
+
+    $this->post('/login', ['email' => $user->email, 'password' => 'Office-Passw0rd'])->assertSessionHasErrors('email');
+    $this->assertGuest();
+
+    $this->actingAs($user)->get(route('dashboard'))->assertRedirect(route('login'));
+    $this->assertGuest();
 });
 
 test('opens the add user page with the roles the editor may give', function () {
@@ -147,6 +190,168 @@ test('opens the add user page with the roles the editor may give', function () {
             ->has('properties'));
 
     $this->actingAs(companyUser(UserRole::CAMP_BOSS))->get(route('configuration.users.create'))->assertForbidden();
+});
+
+test('adds a user with the permissions ticked for them, within what the editor may give', function () {
+    Mail::fake();
+
+    $this->actingAs(officeAdminWithoutPayroll())
+        ->post(route('configuration.users.store'), [
+            'first_name' => 'Sara',
+            'last_name' => 'Khan',
+            'email' => 'sara@example.test',
+            'role' => UserRole::AREA_MANAGER,
+            'property_ids' => [Property::factory()->create(['company_id' => $this->company->id])->id],
+            'password' => 'Sara-Passw0rd',
+            // Asking to add them switched off is ignored: every new user starts active.
+            'is_active' => false,
+            // The editor has no payroll access, so it is neither given nor taken from what their staff record brings.
+            'permissions' => ['rooms.view', 'rooms.create', 'payroll.manage'],
+        ])
+        ->assertSessionHasNoErrors();
+
+    $user = User::where('email', 'sara@example.test')->sole();
+
+    expect($user->is_active)->toBeTrue()
+        ->and($user->staffMember)->not->toBeNull()
+        ->and($user->permissions)->toBe(['rooms.view', 'rooms.create', 'payroll.view']);
+});
+
+test('keeps a new user on their role when the ticks are what the role gives', function () {
+    Mail::fake();
+    $roles = collect($this->actingAs($this->superAdmin)->get(route('configuration.users.create'))->viewData('page')['props']['roles'])->keyBy('value');
+    $officeAdmin = $roles[UserRole::OFFICE_ADMIN];
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('configuration.users.store'), [
+            'first_name' => 'Layla',
+            'last_name' => 'Haddad',
+            'email' => 'layla@example.test',
+            'role' => UserRole::OFFICE_ADMIN,
+            'password' => 'Layla-Passw0rd',
+            'permissions' => array_values(array_unique([...$officeAdmin['permissions'], ...$officeAdmin['staffPages']])),
+        ])
+        ->assertSessionHasNoErrors();
+
+    $user = User::where('email', 'layla@example.test')->sole();
+
+    expect($user->permissions)->toBeNull()
+        ->and($user->staffMember)->not->toBeNull();
+});
+
+test('gives a camp boss more than one property, and an office admin none', function () {
+    Mail::fake();
+    [$first, $second] = Property::factory()->count(2)->create(['company_id' => $this->company->id]);
+    $add = fn (string $email, string $role) => $this->actingAs($this->superAdmin)
+        ->post(route('configuration.users.store'), ['first_name' => 'Omar', 'last_name' => 'Saeed', 'email' => $email, 'role' => $role, 'property_ids' => [$first->id, $second->id], 'password' => 'Omar-Passw0rd']);
+
+    $add('omar@example.test', UserRole::CAMP_BOSS)->assertSessionHasNoErrors();
+    $add('office@example.test', UserRole::OFFICE_ADMIN)->assertSessionHasNoErrors();
+
+    $campBoss = User::where('email', 'omar@example.test')->sole();
+
+    expect($campBoss->campPropertyIds())->toEqualCanonicalizing([$first->id, $second->id])
+        ->and($campBoss->staffMember->property_id)->toBe($first->id)
+        ->and(User::where('email', 'office@example.test')->sole()->campPropertyIds())->toBeNull();
+});
+
+test('switches a user off and back on from their permissions page', function () {
+    $colleague = companyUser(UserRole::OFFICE_ADMIN);
+    $save = fn (array $input) => $this->actingAs($this->superAdmin)->put(route('configuration.users.update', $colleague), ['role' => UserRole::OFFICE_ADMIN, 'custom' => false, ...$input]);
+
+    $save(['is_active' => false])->assertSessionHasNoErrors();
+    expect($colleague->fresh()->is_active)->toBeFalse();
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('configuration.users'))
+        ->assertInertia(fn (Assert $page) => $page->where('users', fn ($users) => $users->firstWhere('id', $colleague->id)['isActive'] === false));
+
+    // Saved without the box, they stay as they were.
+    $save([])->assertSessionHasNoErrors();
+    expect($colleague->fresh()->is_active)->toBeFalse();
+
+    $save(['is_active' => true])->assertSessionHasNoErrors();
+    expect($colleague->fresh()->is_active)->toBeTrue();
+});
+
+test('switches a user off from the users list and back on, but never the editor themselves', function () {
+    $colleague = companyUser(UserRole::AREA_MANAGER);
+    $switch = fn (User $editor, User $user, bool $isActive) => $this->actingAs($editor)->patch(route('configuration.users.active', $user), ['is_active' => $isActive]);
+
+    $switch($this->superAdmin, $colleague, false)->assertRedirect()->assertSessionHasNoErrors();
+    expect($colleague->fresh()->is_active)->toBeFalse();
+
+    // Signed out on their next request.
+    $this->actingAs($colleague->fresh())->get(route('dashboard'))->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    $switch($this->superAdmin, $colleague, true)->assertSessionHasNoErrors();
+    expect($colleague->fresh()->is_active)->toBeTrue();
+
+    $switch($this->superAdmin, $this->superAdmin, false)->assertForbidden();
+    $switch(companyUser(UserRole::CAMP_BOSS), $colleague, false)->assertForbidden();
+    expect($this->superAdmin->fresh()->is_active)->toBeTrue()
+        ->and($colleague->fresh()->is_active)->toBeTrue();
+});
+
+test('takes a user off the staff and back on with the same record, while they keep signing in', function () {
+    $this->actingAs($this->superAdmin)->post(route('configuration.users.store'), [
+        'first_name' => 'Omar',
+        'last_name' => 'Saleh',
+        'email' => 'omar@example.test',
+        'password' => 'Omar-Passw0rd',
+        'role' => UserRole::OFFICE_ADMIN,
+    ])->assertSessionHasNoErrors();
+    $omar = User::where('email', 'omar@example.test')->sole();
+    $recordId = $omar->staffMember->id;
+    $setStaff = fn (User $user, bool $isStaff) => $this->actingAs($this->superAdmin)->patch(route('configuration.users.staff', $user), ['is_staff' => $isStaff]);
+
+    $setStaff($omar, false)->assertSessionHasNoErrors();
+
+    expect($omar->fresh()->staffMember)->toBeNull()
+        ->and(StaffMember::withTrashed()->find($recordId)->trashed())->toBeTrue();
+
+    // Off the staff, they still sign in with their role.
+    $this->actingAs($omar->fresh())->get(route('configuration.users'))->assertOk();
+
+    $setStaff($omar, true)->assertSessionHasNoErrors();
+
+    expect($omar->fresh()->staffMember->id)->toBe($recordId)
+        ->and($omar->fresh()->staffMember->trashed())->toBeFalse();
+
+    $setStaff(companyUser(UserRole::SUPER_ADMIN), true)->assertSessionHasErrors('is_staff');
+
+    $staffSignIn = companyUser(null);
+    StaffMember::factory()->create(['company_id' => $this->company->id, 'user_id' => $staffSignIn->id, 'access' => 'self']);
+    $setStaff($staffSignIn, false)->assertSessionHasErrors('is_staff');
+    expect($staffSignIn->fresh()->staffMember)->not->toBeNull();
+});
+
+test('renames a user and changes their email from their page, on their staff record too', function () {
+    $this->actingAs($this->superAdmin)->post(route('configuration.users.store'), [
+        'first_name' => 'Layla',
+        'last_name' => 'Haddad',
+        'email' => 'layla@example.test',
+        'password' => 'Layla-Passw0rd',
+        'role' => UserRole::OFFICE_ADMIN,
+    ])->assertSessionHasNoErrors();
+    $layla = User::where('email', 'layla@example.test')->sole();
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('configuration.users.edit', $layla))
+        ->assertInertia(fn (Assert $page) => $page->where('user.firstName', 'Layla')->where('user.lastName', 'Haddad'));
+
+    $save = fn (array $input) => $this->actingAs($this->superAdmin)->put(route('configuration.users.update', $layla), ['role' => UserRole::OFFICE_ADMIN, 'custom' => false, ...$input]);
+
+    $save(['first_name' => 'Layla', 'last_name' => 'Al Haddad', 'email' => 'layla.h@example.test'])->assertSessionHasNoErrors();
+    $layla->refresh();
+
+    expect($layla->name)->toBe('Layla Al Haddad')
+        ->and($layla->email)->toBe('layla.h@example.test')
+        ->and($layla->staffMember->full_name)->toBe('Layla Al Haddad')
+        ->and($layla->staffMember->email)->toBe('layla.h@example.test');
+
+    $save(['first_name' => 'Layla', 'last_name' => 'Haddad', 'email' => $this->superAdmin->email])->assertSessionHasErrors('email');
 });
 
 test('saves a new password with a user’s access, which they then sign in with', function () {
@@ -204,7 +409,7 @@ test('keeps anyone from giving access they do not have themselves', function () 
     // Only a super admin makes another, and a role may not bring more than the editor has.
     $this->actingAs($editor)->put(route('configuration.users.update', $colleague), ['role' => UserRole::SUPER_ADMIN])->assertSessionHasErrors('role');
     $this->actingAs($editor)->put(route('configuration.users.update', $campBoss), ['role' => UserRole::OFFICE_ADMIN])->assertSessionHasErrors('role');
-    $this->actingAs($editor)->post(route('configuration.users.store'), ['name' => 'Ahmed', 'email' => 'ahmed@example.test', 'role' => UserRole::OFFICE_ADMIN])->assertSessionHasErrors('role');
+    $this->actingAs($editor)->post(route('configuration.users.store'), ['first_name' => 'Ahmed', 'last_name' => 'Ali', 'email' => 'ahmed@example.test', 'role' => UserRole::OFFICE_ADMIN])->assertSessionHasErrors('role');
 
     // What the editor lacks is neither given nor taken away.
     $this->actingAs($editor)

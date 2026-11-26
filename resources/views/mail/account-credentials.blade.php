@@ -25,7 +25,7 @@
             <td style="padding: 8px 24px;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                     @include('mail.partials.detail-row', ['first' => true, 'label' => 'Workspace', 'value' => Str::after($company->workspaceUrl(), '://'), 'href' => $company->workspaceUrl()])
-                    @include('mail.partials.detail-row', ['label' => 'Email', 'value' => $user->email])
+                    @include('mail.partials.detail-row', ['label' => 'Username (email)', 'value' => $user->email])
                     @include('mail.partials.detail-row', ['label' => 'Role', 'value' => $role->name])
                 </table>
             </td>

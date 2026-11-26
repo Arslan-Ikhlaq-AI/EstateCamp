@@ -1,9 +1,13 @@
 <?php
 
+use App\Models\Client;
 use App\Models\Company;
+use App\Models\Contract;
+use App\Models\ContractLine;
 use App\Models\Property;
 use App\Models\PropertyType;
 use App\Models\Room;
+use App\Models\RoomRental;
 use App\Models\Shop;
 use App\Models\User;
 use Database\Seeders\PortfolioSeeder;
@@ -44,7 +48,6 @@ describe('for the seeded demo company', function () {
                 ->where('properties.data.0.typeSlug', 'worker_accommodation')
                 ->where('properties.data.0.ownership', 'owned')
                 ->where('properties.data.0.rooms', 5)
-                ->where('properties.data.0.unitOccupancy', ['occupied' => 6, 'empty' => 5])
                 ->where('properties.data.0.roomOccupancy', [
                     'total' => 5,
                     'occupied' => 3,
@@ -56,7 +59,6 @@ describe('for the seeded demo company', function () {
                 ->where('properties.data.0.documents', ['total' => 3, 'expiring' => 1, 'expired' => 0])
                 ->where('properties.data.1.name', 'Jebel Ali Staff Residence')
                 ->where('properties.data.1.leaseEndsOn', '2028-12-31')
-                ->where('properties.data.1.unitOccupancy', ['occupied' => 4, 'empty' => 8])
                 ->where('properties.data.1.rentRoll', 1500)
             );
     });
@@ -240,4 +242,35 @@ describe('for the seeded demo company', function () {
                 ->has('properties.data', 1)
             );
     });
+});
+
+test('shows each property\'s rent expected, received and pending this month', function () {
+    $this->travelTo(now()->setDate(2026, 11, 15)->setTime(10, 0));
+    $company = Company::factory()->create();
+    $property = Property::factory()->create(['company_id' => $company->id]);
+    $contract = fn (array $attributes = []) => Contract::factory()->active()->create([
+        'client_id' => Client::factory()->create(['company_id' => $company->id]),
+        ...$attributes,
+    ]);
+
+    ContractLine::factory()->create(['contract_id' => $contract()->id, 'property_id' => $property->id, 'monthly_rate' => 3000]);
+    // Drafts and contracts terminated before the month charge nothing this month.
+    ContractLine::factory()->create(['contract_id' => $contract(['status' => 'draft'])->id, 'property_id' => $property->id, 'monthly_rate' => 900]);
+    ContractLine::factory()->create([
+        'contract_id' => $contract(['status' => 'terminated', 'terminated_on' => '2026-10-20'])->id,
+        'property_id' => $property->id,
+        'monthly_rate' => 800,
+    ]);
+
+    $rental = RoomRental::factory()->create(['property_id' => $property->id, 'monthly_rent' => 1000]);
+    $rental->recordPayment(['paid_on' => '2026-10-01', 'amount' => 1000, 'purpose' => 'rent', 'method' => 'cash']);
+    $rental->recordPayment(['paid_on' => '2026-11-02', 'amount' => 600, 'purpose' => 'rent', 'method' => 'cash']);
+    RoomRental::factory()->create(['property_id' => $property->id, 'monthly_rent' => 700, 'status' => 'ended', 'moved_out_on' => '2026-10-01']);
+
+    $this->actingAs(User::factory()->create(['company_id' => $company->id]))
+        ->get(route('properties.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('properties.data.0.rentThisMonth', ['expected' => 4000, 'received' => 600, 'pending' => 3400])
+        );
 });

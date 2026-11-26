@@ -23,11 +23,18 @@ const QUICK_LINKS = [
 const GRID_COLUMNS = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' };
 
 /**
+ * One boxed icon button in the compact row.
+ */
+export const QUICK_LINK_BOX =
+    'size-9 rounded-lg border border-border bg-surface text-brand-ink shadow-xs hover:border-brand-cyan/40 hover:bg-brand-cyan/[0.08] hover:text-brand-ink aria-expanded:border-brand-cyan/40 aria-expanded:bg-brand-cyan/[0.08] [&_svg:not([class*=size-])]:size-[1.125rem]';
+
+/**
  * Links to a property's room allocation, tenant contracts and payments,
  * those the user may open.
- * `compact` shows a row of icons named in tooltips, for table rows;
- * otherwise the links share a bar equally, each with a short label.
- * `children` (such as the "more" menu) join the end of the compact row.
+ * `compact` shows a row of icons, each in its own box and named in a
+ * tooltip, for table rows; otherwise the links share a bar equally, each
+ * with a short label. `children` (such as the "more" menu) join the end of
+ * the compact row; give them `QUICK_LINK_BOX` to match.
  */
 export default function PropertyQuickLinks({ property, compact = false, className, children }) {
     const { t } = useTranslation();
@@ -36,7 +43,7 @@ export default function PropertyQuickLinks({ property, compact = false, classNam
 
     if (compact) {
         return (
-            <div className={cn('inline-flex items-center gap-0.5 rounded-lg bg-surface p-0.5 shadow-xs ring-1 ring-border', className)}>
+            <div className={cn('inline-flex items-center gap-1.5', className)}>
                 {links.map(({ key, routeName, icon: Icon }) => (
                     <Tooltip key={key}>
                         <TooltipTrigger
@@ -44,7 +51,7 @@ export default function PropertyQuickLinks({ property, compact = false, classNam
                                 <Link
                                     href={route(routeName, property.id)}
                                     aria-label={`${t(`properties.actions.${key}`)}: ${property.name}`}
-                                    className={cn(buttonVariants({ variant: 'ghost', size: 'icon-xs' }), 'text-brand-ink')}
+                                    className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), QUICK_LINK_BOX)}
                                 />
                             }
                         >

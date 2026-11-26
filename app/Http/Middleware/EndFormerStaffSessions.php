@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Signs out a staff member whose sign-in has ended because they left the
- * company, on their next request.
+ * company, and a user whose account was switched off, on their next request.
  */
 class EndFormerStaffSessions
 {
@@ -26,6 +26,14 @@ class EndFormerStaffSessions
             $request->session()->regenerateToken();
 
             return redirect()->route('login')->with('status', 'Your sign-in ended when you left the company.');
+        }
+
+        if ($request->user()?->is_active === false) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->route('login')->with('status', 'Your account has been switched off.');
         }
 
         return $next($request);

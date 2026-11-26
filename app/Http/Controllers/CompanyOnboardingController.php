@@ -6,6 +6,7 @@ use App\Http\Requests\CompanyOnboardingRequest;
 use App\Mail\AccountCredentials;
 use App\Mail\WorkspaceReady;
 use App\Models\Company;
+use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\UserRole;
 use DateTimeZone;
@@ -191,7 +192,8 @@ class CompanyOnboardingController extends Controller
     /**
      * A user of the company with `$person`'s role, signing in with the
      * password chosen for them or, when none was, a generated one. None of
-     * them is a platform admin: that flag opens every company's data.
+     * them is a platform admin: that flag opens every company's data. Every
+     * one but the super admin is also on the company's staff.
      *
      * @param  array{name: string, email: string, role: string, password?: ?string}  $person
      * @return array{user: User, password: string, isGenerated: bool}
@@ -209,8 +211,11 @@ class CompanyOnboardingController extends Controller
             'company_id' => $company->id,
             'user_role_id' => UserRole::builtIn($person['role'])->id,
             'is_admin' => false,
+            'is_active' => true,
             'email_verified_at' => now(),
         ])->save();
+
+        StaffMember::createForUser($user);
 
         return ['user' => $user, 'password' => $password, 'isGenerated' => $isGenerated];
     }

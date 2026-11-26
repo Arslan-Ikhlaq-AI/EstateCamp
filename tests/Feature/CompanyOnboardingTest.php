@@ -4,6 +4,7 @@ use App\Http\Requests\CompanyOnboardingRequest;
 use App\Mail\AccountCredentials;
 use App\Mail\WorkspaceReady;
 use App\Models\Company;
+use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -165,6 +166,11 @@ test('sets up the company with its logo, super admin and staff members, and emai
         ['ravi@atlasliving.test', UserRole::OFFICE_ADMIN, false],
         ['aisha@atlasliving.test', UserRole::AREA_MANAGER, false],
     ]);
+
+    // Everyone is active, and everyone but the super admin is on the company's staff, signed in as themselves.
+    expect($users->every(fn (User $user) => $user->fresh()->is_active))->toBeTrue()
+        ->and($users->map(fn (User $user) => $user->staffMember?->role->slug)->all())->toBe([null, 'administrator', 'regional_manager'])
+        ->and(StaffMember::where('company_id', $company->id)->pluck('work_level')->unique()->all())->toBe(['head_office']);
 
     Mail::assertQueuedCount(4);
     // Nobody proved the company's email here, so it is not sent everyone's passwords.

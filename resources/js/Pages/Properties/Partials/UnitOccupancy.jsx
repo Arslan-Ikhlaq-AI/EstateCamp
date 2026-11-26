@@ -54,32 +54,3 @@ export function UnitOccupancyLegend({ units, className }) {
         </ul>
     );
 }
-
-/**
- * A property's occupied and empty unit counts as coloured chips; a state
- * with no units is greyed out.
- */
-export default function UnitOccupancyCounts({ units, className }) {
-    const { t, formatNumber } = useTranslation();
-
-    if (unitTotal(units) === 0) {
-        return <span className="text-xs text-muted-foreground">{t('properties.unitOccupancy.none')}</span>;
-    }
-
-    return (
-        <ul className={cn('flex flex-wrap gap-1.5', className)}>
-            {UNIT_SEGMENTS.map(({ key, chip }) => (
-                <li
-                    key={key}
-                    className={cn(
-                        'inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap',
-                        units[key] > 0 ? chip : 'bg-muted text-muted-foreground',
-                    )}
-                >
-                    <span className="font-bold tabular-nums">{formatNumber(units[key])}</span>
-                    {t(`properties.unitOccupancy.${key}`)}
-                </li>
-            ))}
-        </ul>
-    );
-}

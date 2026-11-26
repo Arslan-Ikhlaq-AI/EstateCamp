@@ -6,27 +6,56 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { MapPinIcon } from 'lucide-react';
-import { ComplianceBadge, LeaseNote, OwnershipBadge, StatusBadge } from './PropertyBadges';
+import { ComplianceBadge, StatusBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
 import PropertyQuickLinks from './PropertyQuickLinks';
-import UnitOccupancyCounts from './UnitOccupancy';
 
 /**
- * Columns for a strip of three figures; the last, a sum of money, gets
- * the most room.
+ * One line of the rent statement: a label, with a colour key when given,
+ * and its amount at the far end, so long amounts always have the room.
  */
-export const FIGURE_COLUMNS = 'grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(0,1.6fr)] divide-x divide-foreground/[0.08] rtl:divide-x-reverse';
-
-/**
- * One labelled figure in a strip of figures split by dividers.
- */
-export function PropertyFigure({ label, value, className }) {
+function RentLine({ label, value, swatch, className }) {
     return (
-        <div className={cn('flex min-w-0 flex-col gap-0.5 px-3', className)}>
-            <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-            <dd className="truncate font-heading text-[0.9375rem] font-bold tabular-nums" title={String(value)}>
-                {value}
-            </dd>
+        <div className="flex items-baseline justify-between gap-3">
+            <dt className="flex min-w-0 items-center gap-2 text-[0.8125rem] text-muted-foreground">
+                {swatch && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', swatch)} />}
+                <span className="truncate">{label}</span>
+            </dt>
+            <dd className={cn('shrink-0 text-[0.8125rem] font-semibold tabular-nums', className)}>{value}</dd>
+        </div>
+    );
+}
+
+/**
+ * A property's rent for this month as a small statement: how much of the
+ * estimated rent was received as a bar, then the estimated, received and
+ * pending amounts one under the other.
+ */
+export function RentFigures({ rent, currency, className }) {
+    const { t, formatCurrency, formatPercent } = useTranslation();
+    const share = rent.expected > 0 ? Math.min(100, (rent.received / rent.expected) * 100) : null;
+
+    return (
+        <div className={cn('flex flex-col gap-2 rounded-xl bg-muted/50 px-3 py-2.5', className)}>
+            <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('properties.rent.title')}</span>
+                {share !== null && (
+                    <span className="text-xs font-semibold text-success tabular-nums">{t('properties.rent.share', { percent: formatPercent(share) })}</span>
+                )}
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-gold/25">
+                {share > 0 && <div className="h-full rounded-full bg-success" style={{ width: `${share}%` }} />}
+            </div>
+            <dl className="flex flex-col gap-1">
+                <RentLine label={t('properties.columns.expected')} value={formatCurrency(rent.expected, currency)} className="font-bold text-foreground" />
+                <RentLine label={t('properties.columns.received')} value={formatCurrency(rent.received, currency)} swatch="bg-success" className="text-success" />
+                <RentLine
+                    label={t('properties.columns.pending')}
+                    value={formatCurrency(rent.pending, currency)}
+                    swatch="bg-gold"
+                    className={rent.pending > 0 ? 'text-gold-ink' : 'text-muted-foreground'}
+                />
+            </dl>
         </div>
     );
 }
@@ -41,7 +70,7 @@ function Detail({ label, children }) {
 }
 
 function PropertyGridCard({ property, currency }) {
-    const { t, tOr, formatNumber, formatPercent, formatCurrency } = useTranslation();
+    const { t, tOr, formatPercent } = useTranslation();
     const occupancy = property.roomOccupancy;
     const rate = occupancy.occupancyRate === null ? '—' : formatPercent(occupancy.occupancyRate);
     const location = [property.area, property.city].filter(Boolean).join(', ');
@@ -108,20 +137,9 @@ function PropertyGridCard({ property, currency }) {
                     </div>
                 </div>
 
-                <dl className={cn(FIGURE_COLUMNS, 'rounded-xl bg-muted/50 py-2.5')}>
-                    <PropertyFigure label={t('properties.card.rooms')} value={formatNumber(property.rooms)} />
-                    <PropertyFigure label={t('properties.card.vacant')} value={formatNumber(occupancy.available)} />
-                    <PropertyFigure label={t('properties.card.rentRoll')} value={formatCurrency(property.rentRoll, currency)} />
-                </dl>
+                <RentFigures rent={property.rentThisMonth} currency={currency} />
 
                 <dl className="mt-auto -mb-1.5 flex flex-col divide-y divide-foreground/[0.06]">
-                    <Detail label={t('properties.columns.units')}>
-                        <UnitOccupancyCounts units={property.unitOccupancy} className="justify-end" />
-                    </Detail>
-                    <Detail label={t('properties.columns.ownership')}>
-                        <OwnershipBadge ownership={property.ownership} />
-                        <LeaseNote property={property} />
-                    </Detail>
                     <Detail label={t('properties.columns.compliance')}>
                         <ComplianceBadge documents={property.documents} />
                     </Detail>
@@ -135,12 +153,12 @@ function PropertyGridCard({ property, currency }) {
 
 /**
  * The property list as picture cards: occupancy as a ring and a room bar,
- * its rooms, vacant rooms and rent roll, its units, ownership and
- * compliance, and a bar of links to the pages it is run from.
+ * this month's expected, received and pending rent, compliance, and
+ * a bar of links to the pages it is run from.
  */
 export default function PropertiesGrid({ properties, currency }) {
     return (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-4 p-4 sm:gap-5 sm:p-5 lg:p-6">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 p-4 sm:gap-5 sm:p-5 lg:p-6">
             {properties.map((property) => (
                 <PropertyGridCard key={property.id} property={property} currency={currency} />
             ))}

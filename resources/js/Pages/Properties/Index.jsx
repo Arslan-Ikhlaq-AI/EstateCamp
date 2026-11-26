@@ -20,6 +20,7 @@ import { useStoredState } from '@/hooks/use-stored-state';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
+import { useState } from 'react';
 import { Building2Icon, PlusIcon, SearchXIcon } from 'lucide-react';
 import { FACET_KEYS, useFacetOptions } from './Partials/facets';
 import PortfolioStats from './Partials/PortfolioStats';
@@ -45,7 +46,6 @@ const DEFAULT_QUERY = {
  */
 const FIRST_DIRECTION = { name: 'asc', code: 'asc', lease_end: 'asc' };
 
-const LAYOUTS = ['list', 'grid'];
 const columnIds = TABLE_COLUMNS.map((column) => column.id);
 
 function NoProperties() {
@@ -105,9 +105,8 @@ function PropertyList({ company, filters, facets, summary, properties }) {
     });
     const facetOptions = useFacetOptions(facets);
 
-    const [layout, setLayout] = useStoredState('estatecamp.properties.layout', 'list', (value) =>
-        LAYOUTS.includes(value),
-    );
+    // Opens as the grid every time; a switch to the list lasts until the page is left or reloaded.
+    const [layout, setLayout] = useState('grid');
     const [hiddenColumns, setHiddenColumns] = useStoredState(
         'estatecamp.properties.hiddenColumns.v2',
         DEFAULT_HIDDEN_COLUMNS,

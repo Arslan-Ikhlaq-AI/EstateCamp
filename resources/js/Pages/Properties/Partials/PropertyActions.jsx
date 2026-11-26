@@ -5,50 +5,25 @@ import {
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import {
-    CheckIcon,
-    CopyIcon,
-    DoorOpenIcon,
-    FileSignatureIcon,
-    FileTextIcon,
-    LayoutPanelLeftIcon,
-    MapPinnedIcon,
-    MoreHorizontalIcon,
-    EyeIcon,
-    PencilIcon,
-    PlusIcon,
-    PhoneIcon,
-    WalletIcon,
-} from 'lucide-react';
-import { useState } from 'react';
+import { EyeIcon, MoreHorizontalIcon, PencilIcon } from 'lucide-react';
 
 /**
- * The "more" menu for one property. `onImage` styles the trigger for use on
- * top of a cover picture.
+ * The "more" menu for one property: view it, or edit it for those who may.
+ * `onImage` styles the trigger for use on top of a cover picture; `className`
+ * restyles it, such as boxed beside the quick links in table rows.
  */
-export default function PropertyActions({ property, onImage = false, size = 'icon-sm' }) {
+export default function PropertyActions({ property, onImage = false, size = 'icon-sm', className }) {
     const { t } = useTranslation();
     const can = useCan();
-    const [hasCopied, setHasCopied] = useState(false);
-
-    const copyCode = async () => {
-        try {
-            await navigator.clipboard.writeText(property.code);
-            setHasCopied(true);
-        } catch {
-            // Clipboard access can be refused; the code stays visible in the row.
-        }
-    };
 
     return (
-        <DropdownMenu onOpenChange={(isOpen) => isOpen || setHasCopied(false)}>
+        <DropdownMenu>
             <DropdownMenuTrigger
                 render={
                     <Button
@@ -58,6 +33,7 @@ export default function PropertyActions({ property, onImage = false, size = 'ico
                         className={cn(
                             onImage &&
                                 'bg-black/40 text-white backdrop-blur hover:bg-black/60 aria-expanded:bg-black/60 aria-expanded:text-white',
+                            className,
                         )}
                     />
                 }
@@ -65,7 +41,7 @@ export default function PropertyActions({ property, onImage = false, size = 'ico
                 <MoreHorizontalIcon />
             </DropdownMenuTrigger>
 
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuGroup>
                     <DropdownMenuLabel className="truncate">{property.name}</DropdownMenuLabel>
                     <DropdownMenuItem render={<Link href={route('properties.show', property.id)} />}>
@@ -78,78 +54,6 @@ export default function PropertyActions({ property, onImage = false, size = 'ico
                             {t('properties.actions.edit')}
                         </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem render={<Link href={route('properties.allocation', property.id)} />}>
-                        <LayoutPanelLeftIcon />
-                        {t('properties.actions.allocation')}
-                    </DropdownMenuItem>
-                    {can('contracts.view') && (
-                        <DropdownMenuItem render={<Link href={route('properties.tenant-contracts', property.id)} />}>
-                            <FileSignatureIcon />
-                            {t('properties.actions.tenantContracts')}
-                        </DropdownMenuItem>
-                    )}
-                    {can('property_payments.view') && (
-                        <DropdownMenuItem render={<Link href={route('properties.payments', property.id)} />}>
-                            <WalletIcon />
-                            {t('properties.actions.payments')}
-                        </DropdownMenuItem>
-                    )}
-                    {can('rooms.view') && (
-                        <DropdownMenuItem
-                            render={<Link href={route('rooms.index', { properties: [property.code] })} />}
-                        >
-                            <DoorOpenIcon />
-                            {t('properties.actions.rooms')}
-                        </DropdownMenuItem>
-                    )}
-                    {can('rooms.create') && (
-                        <DropdownMenuItem render={<Link href={route('rooms.create', { property: property.id })} />}>
-                            <PlusIcon />
-                            {t('properties.actions.addRoom')}
-                        </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem
-                        render={<Link href={route('properties.show', property.id)} />}
-                    >
-                        <FileTextIcon />
-                        {t('properties.actions.documents')}
-                    </DropdownMenuItem>
-                </DropdownMenuGroup>
-
-                {(property.mapUrl || property.contactPhone) && (
-                    <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuGroup>
-                            {property.mapUrl && (
-                                <DropdownMenuItem
-                                    render={<a href={property.mapUrl} target="_blank" rel="noreferrer" />}
-                                >
-                                    <MapPinnedIcon />
-                                    {t('properties.actions.map')}
-                                </DropdownMenuItem>
-                            )}
-                            {property.contactPhone && (
-                                <DropdownMenuItem render={<a href={`tel:${property.contactPhone.replace(/\s+/g, '')}`} />}>
-                                    <PhoneIcon />
-                                    <span className="truncate">
-                                        {t('properties.actions.call', {
-                                            name: property.contactName ?? property.contactPhone,
-                                        })}
-                                    </span>
-                                </DropdownMenuItem>
-                            )}
-                        </DropdownMenuGroup>
-                    </>
-                )}
-
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                    <DropdownMenuItem closeOnClick={false} onClick={copyCode}>
-                        {hasCopied ? <CheckIcon className="text-success" /> : <CopyIcon />}
-                        {hasCopied
-                            ? t('properties.actions.copied', { code: property.code })
-                            : t('properties.actions.copy')}
-                    </DropdownMenuItem>
                 </DropdownMenuGroup>
             </DropdownMenuContent>
         </DropdownMenu>

@@ -123,6 +123,115 @@ class StaffMember extends Model
     }
 
     /**
+     * The staff record of a company user who was just added, so everyone
+     * but the super admin is also one of the company's staff: active from
+     * today, in the staff job that goes with their role (see
+     * UserRole::STAFF_ROLES), at their camp for a camp boss and otherwise at
+     * the head office. The user is their sign-in, with the job's access to
+     * the staff pages. Their camps must be saved first. Returns null for a
+     * super admin, a user with no company or role, or one already on staff.
+     */
+    public static function createForUser(User $user): ?self
+    {
+        $staffRole = self::staffRoleFor($user->role?->slug);
+
+        if ($staffRole === null || $user->company === null || $user->staffMember()->exists()) {
+            return null;
+        }
+
+        $campId = $user->role->slug === UserRole::CAMP_BOSS ? $user->properties()->value('properties.id') : null;
+        $joinedOn = $user->company->localNow()->startOfDay();
+
+        $member = new self([
+            'full_name' => $user->name,
+            'email' => $user->email,
+            'staff_role_id' => $staffRole->id,
+            'employment_type' => 'full_time',
+            'joined_on' => $joinedOn,
+            'status' => 'active',
+        ]);
+        $member->placeAt($campId === null ? 'head_office' : 'site', propertyId: $campId);
+        $member->forceFill([
+            'company_id' => $user->company_id,
+            'employee_number' => self::nextNumber($user->company_id, $joinedOn),
+            'user_id' => $user->id,
+            'access' => $staffRole->staff_access ?? 'self',
+            'app_access' => true,
+            'created_by' => Auth::id(),
+        ])->save();
+
+        $user->setRelation('staffMember', $member);
+
+        return $member;
+    }
+
+    /**
+     * Put a company user back on the staff: the staff record they had
+     * before, kept with its attendance and pay, when there is one, or else
+     * a new one (see createForUser). Returns null for a super admin or a
+     * user with no role, who are not added to the staff.
+     */
+    public static function addUser(User $user): ?self
+    {
+        $staffRole = self::staffRoleFor($user->role?->slug);
+
+        if ($staffRole === null) {
+            return null;
+        }
+
+        $former = $user->staffMember
+            ?? self::onlyTrashed()->where('company_id', $user->company_id)->whereNull('user_id')->where('email', $user->email)->latest('deleted_at')->first();
+
+        if ($former === null) {
+            return self::createForUser($user);
+        }
+
+        if ($former->trashed()) {
+            $former->restore();
+        }
+
+        $former->forceFill([
+            'user_id' => $user->id,
+            'access' => $former->access ?? $staffRole->staff_access ?? 'self',
+            'app_access' => true,
+        ])->save();
+        $user->setRelation('staffMember', $former);
+
+        return $former;
+    }
+
+    /**
+     * Take a company user off the staff while they keep signing in with
+     * their role: the record is put aside, with its attendance and pay,
+     * and no longer tied to their sign-in, so it does not sign them out.
+     */
+    public function removeFromStaff(): void
+    {
+        DB::transaction(function (): void {
+            $this->forceFill(['user_id' => null, 'access' => null, 'app_access' => false])->save();
+            $this->delete();
+        });
+    }
+
+    /**
+     * The staff job for the staff record of a user added with the role
+     * `$userRole` (see UserRole::STAFF_ROLES), or the first active job when
+     * that one is missing. Null for a super admin or no role, who get no
+     * staff record.
+     */
+    public static function staffRoleFor(?string $userRole): ?StaffRole
+    {
+        $slug = UserRole::STAFF_ROLES[$userRole ?? ''] ?? null;
+
+        if ($slug === null) {
+            return null;
+        }
+
+        return StaffRole::query()->where('slug', $slug)->first()
+            ?? StaffRole::query()->where('is_active', true)->orderBy('sort_order')->firstOrFail();
+    }
+
+    /**
      * Place the staff member at the head office, a regional office or a
      * property (camp or building).
      */

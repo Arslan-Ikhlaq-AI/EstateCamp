@@ -212,7 +212,7 @@ export default function Show({ staff, attendance, salaries, currency, canManage,
                         <DetailList
                             columns={1}
                             rows={[
-                                { label: t('staff.form.fields.gender'), value: t(`staff.genders.${staff.gender}`) },
+                                { label: t('staff.form.fields.gender'), value: staff.gender && t(`staff.genders.${staff.gender}`) },
                                 { label: t('staff.form.fields.nationality'), value: staff.nationality },
                                 {
                                     label: t('staff.show.born'),

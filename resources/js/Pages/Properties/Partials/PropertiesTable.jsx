@@ -13,15 +13,9 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, MapPinIcon } from 'lucide-react';
-import {
-    ComplianceBadge,
-    LeaseNote,
-    OwnershipBadge,
-    StatusBadge,
-} from './PropertyBadges';
+import { ComplianceBadge, StatusBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
-import PropertyQuickLinks from './PropertyQuickLinks';
-import UnitOccupancyCounts from './UnitOccupancy';
+import PropertyQuickLinks, { QUICK_LINK_BOX } from './PropertyQuickLinks';
 
 /**
  * Table columns in display order. `sort` is the server sort key a header
@@ -30,10 +24,10 @@ import UnitOccupancyCounts from './UnitOccupancy';
 export const TABLE_COLUMNS = [
     { id: 'property', sort: 'name', hideable: false },
     { id: 'type' },
-    { id: 'ownership', sort: 'lease_end' },
     { id: 'occupancy', sort: 'occupancy' },
-    { id: 'units' },
-    { id: 'rentRoll', sort: 'rent_roll', align: 'end' },
+    { id: 'expected', align: 'end' },
+    { id: 'received', align: 'end' },
+    { id: 'pending', align: 'end' },
     { id: 'compliance' },
     { id: 'status' },
 ];
@@ -145,21 +139,16 @@ function Cell({ column, property, currency, flagStatus }) {
             return <PropertyCell property={property} flagStatus={flagStatus} />;
         case 'type':
             return property.type ? tOr(`propertyTypes.${property.typeSlug}`, property.type) : '—';
-        case 'ownership':
-            return (
-                <div className="flex flex-col items-start gap-1">
-                    <OwnershipBadge ownership={property.ownership} />
-                    <LeaseNote property={property} />
-                </div>
-            );
         case 'occupancy':
             return <OccupancyCell rooms={property.roomOccupancy} />;
-        case 'units':
-            return <UnitOccupancyCounts units={property.unitOccupancy} className="flex-col items-start gap-1" />;
-        case 'rentRoll':
+        case 'expected':
+            return <span className="font-bold tabular-nums">{formatCurrency(property.rentThisMonth.expected, currency)}</span>;
+        case 'received':
+            return <span className="font-bold text-success tabular-nums">{formatCurrency(property.rentThisMonth.received, currency)}</span>;
+        case 'pending':
             return (
-                <span className="font-bold tabular-nums">
-                    {formatCurrency(property.rentRoll, currency)}
+                <span className={cn('font-bold tabular-nums', property.rentThisMonth.pending > 0 && 'text-gold-ink')}>
+                    {formatCurrency(property.rentThisMonth.pending, currency)}
                 </span>
             );
         case 'compliance':
@@ -235,7 +224,7 @@ export default function PropertiesTable({ properties, currency, query, onSort, h
                             ))}
                             <TableCell className="sticky end-0 z-10 bg-card pe-4 text-end group-hover/row:bg-inherit sm:pe-5 lg:pe-6">
                                 <PropertyQuickLinks property={property} compact>
-                                    <PropertyActions property={property} size="icon-xs" />
+                                    <PropertyActions property={property} size="icon" className={QUICK_LINK_BOX} />
                                 </PropertyQuickLinks>
                             </TableCell>
                         </TableRow>

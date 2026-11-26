@@ -50,6 +50,15 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        // The password was right, so saying the account is switched off gives nothing away.
+        if (Auth::user()->is_active === false) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages([
+                'email' => 'This account has been switched off. Ask your company to turn it back on.',
+            ]);
+        }
+
         RateLimiter::clear($this->throttleKey());
     }
 

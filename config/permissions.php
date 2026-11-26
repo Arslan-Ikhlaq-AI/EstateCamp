@@ -266,7 +266,7 @@ return [
                 'manage' => ['configuration.regional-offices.store', 'configuration.regional-offices.update', 'configuration.regional-offices.destroy'],
             ],
             'users' => [
-                'manage' => ['configuration.users', 'configuration.users.create', 'configuration.users.store', 'configuration.users.edit', 'configuration.users.update'],
+                'manage' => ['configuration.users', 'configuration.users.create', 'configuration.users.store', 'configuration.users.edit', 'configuration.users.update', 'configuration.users.active', 'configuration.users.staff'],
             ],
         ],
     ],

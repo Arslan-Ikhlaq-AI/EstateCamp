@@ -1,5 +1,5 @@
 import FlashMessages from '@/Components/FlashMessages';
-import { PasswordField } from '@/Components/FormFields';
+import { FormSection, PasswordField, TextField } from '@/Components/FormFields';
 import { FormActions } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
 import { StaffAvatar } from '@/Components/StaffBadges';
@@ -7,235 +7,221 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { FieldGroup } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Building2Icon, ContactRoundIcon, CrownIcon, ExternalLinkIcon, InfoIcon, LockIcon, PowerOffIcon, RotateCcwIcon, SlidersHorizontalIcon } from 'lucide-react';
-import { useMemo } from 'react';
-import CampPicker from './Partials/CampPicker';
+import { Building2Icon, CalendarIcon, ChevronDownIcon, ExternalLinkIcon, InfoIcon, PowerOffIcon, RotateCcwIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ModuleCard, setModulePermissions, togglePermission, usePermissionPages } from './Partials/PermissionMatrix';
+import PropertyMultiSelect from './Partials/PropertyMultiSelect';
 import RolePicker from './Partials/RolePicker';
 import { FULL_ACCESS, roleIcon, useAccessName } from './Partials/UserAccess';
+import { ActiveCheckbox, StaffCheckbox } from './Partials/UserStatus';
 
 /**
- * A staff member's sign-in: its access level and whether it reaches the
- * rest of the app, both kept on their staff record.
+ * The user at a glance, kept up to date while the page is changed: who
+ * they are, their role and how much of the app it gives, and their
+ * properties.
  */
-function StaffAccess({ staff }) {
-    const { t } = useTranslation();
-    const can = useCan();
+function Profile({ user, name, email, roleSlug, roleName, isFull, isCustom, onCount, total, properties }) {
+    const { t, formatNumber, formatDate } = useTranslation();
+    const accessName = useAccessName();
+    const share = total > 0 ? Math.min(100, (onCount / total) * 100) : 0;
+    const Icon = roleIcon(isFull ? 'super_admin' : roleSlug);
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1 rounded-xl bg-muted/50 p-3 ring-1 ring-foreground/[0.06]">
-                <span className="text-xs text-muted-foreground">{t('permissions.user.staffLevel')}</span>
-                <span className="text-sm font-semibold">{t(`staff.access.levels.${staff.access}`)}</span>
-                <span className="text-xs text-pretty text-muted-foreground">{t(`staff.access.descriptions.${staff.access}`)}</span>
-            </div>
-            <div className="flex flex-col gap-1 rounded-xl bg-muted/50 p-3 ring-1 ring-foreground/[0.06]">
-                <span className="text-xs text-muted-foreground">{t('permissions.user.staffApp')}</span>
-                <span className="text-sm font-semibold">{t(staff.appAccess ? 'permissions.user.staffAppYes' : 'permissions.user.staffAppNo')}</span>
-            </div>
-            <p className="text-xs text-pretty text-muted-foreground">{t('permissions.user.staffReset')}</p>
-            {can('staff.view') && !staff.isRemoved && (
-                <Button variant="outline" size="sm" className="self-start" render={<Link href={route('staff.show', staff.id)} />} nativeButton={false}>
-                    <ExternalLinkIcon data-icon="inline-start" />
-                    {t('permissions.user.editStaff')}
-                </Button>
-            )}
-        </div>
-    );
-}
+        <Card className="gap-0 overflow-hidden pt-0">
+            <div aria-hidden="true" className="h-20 bg-linear-to-br from-brand-navy via-brand-navy to-brand-cyan rtl:bg-linear-to-bl" />
+            <CardContent className="-mt-9 flex flex-col gap-5">
+                <div className="flex flex-col gap-3">
+                    <StaffAvatar name={name || user.name} className={cn('size-16 text-lg ring-4 ring-card', !user.isActive && 'grayscale')} />
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                            <span dir="auto" className="truncate font-heading text-lg font-semibold">
+                                {name || user.name}
+                            </span>
+                            {user.isYou && <Badge variant="info">{t('permissions.users.you')}</Badge>}
+                            {!user.isActive && (
+                                <Badge variant="destructive">
+                                    <PowerOffIcon data-icon="inline-start" />
+                                    {t('permissions.account.inactive')}
+                                </Badge>
+                            )}
+                        </span>
+                        <span className="truncate text-[0.8125rem] text-muted-foreground">{email || user.email}</span>
+                    </div>
+                </div>
 
-/**
- * The email the user signs in with, and a new password for them, saved
- * with the rest of the page.
- */
-function SignInCard({ email, value, error, onChange }) {
-    const { t } = useTranslation();
+                <div className="flex flex-col gap-3 rounded-xl bg-brand-cyan/[0.06] p-4 ring-1 ring-brand-cyan/15">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={isFull ? 'warning' : 'info'}>
+                            <Icon data-icon="inline-start" />
+                            {roleName ?? accessName(user)}
+                        </Badge>
+                        {isCustom && !isFull && (
+                            <Badge variant="outline">
+                                <SlidersHorizontalIcon data-icon="inline-start" />
+                                {t('permissions.users.custom')}
+                            </Badge>
+                        )}
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <span className="flex items-baseline justify-between gap-2 text-xs">
+                            <span className="font-medium">{t('permissions.user.matrix')}</span>
+                            <span className="font-semibold tabular-nums">
+                                {isFull ? t('permissions.users.everything') : t('permissions.users.count', { count: formatNumber(onCount), total: formatNumber(total) })}
+                            </span>
+                        </span>
+                        <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
+                            <span
+                                className={cn(
+                                    'block h-full rounded-full bg-linear-to-r from-brand-cyan to-brand-navy transition-[width] duration-300 rtl:bg-linear-to-l',
+                                    isFull && 'from-brand-sun to-gold',
+                                )}
+                                style={{ width: `${isFull ? 100 : share}%` }}
+                            />
+                        </span>
+                    </div>
+                    {properties && (
+                        <div className="flex flex-col gap-1.5 border-t border-brand-cyan/15 pt-3">
+                            <span className="text-xs font-medium">{t('permissions.addUser.properties')}</span>
+                            {properties.length === 0 ? (
+                                <span className="text-xs text-destructive">{t('permissions.addUser.summary.noProperties')}</span>
+                            ) : (
+                                <span className="flex flex-wrap gap-1.5">
+                                    {properties.map((property) => (
+                                        <Badge key={property.id} variant="outline">
+                                            <Building2Icon data-icon="inline-start" />
+                                            <span dir="auto">{property.name}</span>
+                                        </Badge>
+                                    ))}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
 
-    return (
-        <Card>
-            <CardHeader className="border-b">
-                <CardTitle>{t('permissions.user.signIn.title')}</CardTitle>
-                <CardDescription>{t('permissions.user.signIn.description', { email })}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <PasswordField id="user-password" label={t('permissions.user.signIn.password')} value={value} onChange={onChange} error={error} description={t('permissions.user.signIn.hint')} />
+                {user.addedOn && (
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <CalendarIcon className="size-3.5" />
+                        {t('permissions.user.addedOn', { date: formatDate(user.addedOn) })}
+                    </span>
+                )}
             </CardContent>
         </Card>
     );
 }
 
 /**
- * One top menu's pages, each with its actions to tick. A page the company
- * has switched off, a page about the whole company for someone limited to
- * some camps, and a permission the signed-in user lacks, cannot be ticked.
+ * Whether the user may sign in and whether they are on the staff, each
+ * saved as soon as it is ticked (asking first before unticking), and for a
+ * staff member the access their staff record gives.
  */
-function ModuleCard({ module, shown, isEditable, mayChange, onToggle, onModule }) {
-    const { t, tOr, formatNumber } = useTranslation();
-    const keys = module.pages.filter((page) => page.enabled).flatMap((page) => page.actions.map((action) => `${page.key}.${action}`));
-    const on = keys.filter((key) => shown.has(key)).length;
+function Status({ user }) {
+    const { t } = useTranslation();
+    const can = useCan();
+    const staff = user.staff;
 
     return (
-        <Card className="gap-0 py-0">
-            <CardHeader className="border-b py-4">
-                <CardTitle>{t(`permissions.modules.${module.key}`)}</CardTitle>
-                <CardDescription className="tabular-nums">{t('permissions.user.selected', { count: formatNumber(on), total: formatNumber(keys.length) })}</CardDescription>
-                {isEditable && keys.length > 0 && (
-                    <CardAction className="flex gap-1">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => onModule(module, true)}>
-                            {t('permissions.user.all')}
-                        </Button>
-                        <Button type="button" variant="ghost" size="sm" onClick={() => onModule(module, false)}>
-                            {t('permissions.user.none')}
-                        </Button>
-                    </CardAction>
-                )}
+        <Card>
+            <CardHeader className="border-b">
+                <CardTitle>{t('permissions.user.status.title')}</CardTitle>
+                <CardDescription>{t('permissions.user.status.description')}</CardDescription>
             </CardHeader>
-            <ul className="flex flex-col divide-y">
-                {module.pages.map((page) => (
-                    <li key={page.key} className={cn('flex flex-col gap-2.5 px-4 py-3 sm:px-5 md:flex-row md:items-center lg:px-6', !page.enabled && 'bg-muted/30')}>
-                        <span className="flex min-w-0 items-center gap-2 md:w-56 md:shrink-0">
-                            <span className={cn('text-sm font-medium', !page.enabled && 'text-muted-foreground')}>{t(`permissions.pages.${page.key}`)}</span>
-                            {page.lockedBy === 'off' && (
-                                <Badge variant="secondary" title={t('permissions.user.off')}>
-                                    <PowerOffIcon data-icon="inline-start" />
-                                    {t('permissions.user.offShort')}
-                                </Badge>
-                            )}
-                            {page.lockedBy === 'companyWide' && (
-                                <Badge variant="secondary" title={t('permissions.user.companyWide')}>
-                                    <Building2Icon data-icon="inline-start" />
-                                </Badge>
-                            )}
-                        </span>
-                        <span className="flex flex-wrap gap-2">
-                            {page.actions.map((action) => {
-                                const key = `${page.key}.${action}`;
-                                const id = `permission-${key}`;
-                                const isLocked = isEditable && page.enabled && !mayChange(page, key);
+            <CardContent className="flex flex-col gap-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                    <ActiveCheckbox user={user} withDescription className="rounded-xl p-3 ring-1 ring-foreground/10" />
+                    <StaffCheckbox user={user} withDescription className="rounded-xl p-3 ring-1 ring-foreground/10" />
+                </div>
 
-                                return (
-                                    <label
-                                        key={key}
-                                        htmlFor={id}
-                                        title={page.lockedBy ? t(`permissions.user.${page.lockedBy === 'off' ? 'off' : 'companyWide'}`) : isLocked ? t('permissions.user.notYours') : undefined}
-                                        className={cn(
-                                            'flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[0.8125rem] ring-1 ring-foreground/10 transition-colors select-none',
-                                            shown.has(key) && page.enabled && 'bg-primary/[0.06] text-foreground ring-primary/30',
-                                            mayChange(page, key) ? 'cursor-pointer hover:bg-muted/60' : 'cursor-default text-muted-foreground',
-                                        )}
-                                    >
-                                        <Checkbox id={id} checked={shown.has(key)} disabled={!mayChange(page, key)} onCheckedChange={(checked) => onToggle(page, action, Boolean(checked))} />
-                                        {tOr(`permissions.pageActions.${page.key}.${action}`, t(`permissions.actions.${action}`))}
-                                        {isLocked && <LockIcon className="size-3 text-muted-foreground" />}
-                                    </label>
-                                );
-                            })}
-                        </span>
-                    </li>
-                ))}
-            </ul>
+                {staff && (
+                    <div className="flex flex-col gap-3 border-t pt-4">
+                        <div className="grid grid-cols-2 gap-2">
+                            <div className="flex flex-col gap-0.5 rounded-xl bg-muted/50 p-3 ring-1 ring-foreground/[0.06]">
+                                <span className="text-xs text-muted-foreground">{t('permissions.user.staffLevel')}</span>
+                                <span className="text-sm font-semibold">{t(`staff.access.levels.${staff.access}`)}</span>
+                            </div>
+                            <div className="flex flex-col gap-0.5 rounded-xl bg-muted/50 p-3 ring-1 ring-foreground/[0.06]">
+                                <span className="text-xs text-muted-foreground">{t('permissions.user.staffApp')}</span>
+                                <span className="text-sm font-semibold">{t(staff.appAccess ? 'permissions.user.staffAppYes' : 'permissions.user.staffAppNo')}</span>
+                            </div>
+                        </div>
+                        <p className="text-xs text-pretty text-muted-foreground">{t('permissions.user.staffReset')}</p>
+                        {can('staff.view') && !staff.isRemoved && (
+                            <Button variant="outline" size="sm" className="self-start" render={<Link href={route('staff.show', staff.id)} />} nativeButton={false}>
+                                <ExternalLinkIcon data-icon="inline-start" />
+                                {t('permissions.user.editStaff')}
+                            </Button>
+                        )}
+                    </div>
+                )}
+            </CardContent>
         </Card>
     );
 }
 
 /**
- * One user's access: their role (and for a staff sign-in, their staff
- * access), the camps of an area manager or camp boss, the switch to choose
- * permissions for them, and every permission page by page under each top
- * menu. Ticking an action on a page ticks seeing it too, and unticking
- * seeing it unticks the rest.
+ * One user's page: their name and email and a new password, their role
+ * (each card saying how many permissions it brings; a staff sign-in may go
+ * without one), the properties of an area manager or camp boss, and every
+ * permission page by page under each menu, to tick or untick, with
+ * whether they may sign in and are on the staff, saved at once. Beside
+ * them, the user at a glance.
+ * Ticking an action on a page ticks seeing it too, and unticking seeing it
+ * unticks the rest.
  */
 export default function UserPermissions({ user, modules, roles, givable, companyWide, properties }) {
-    const { t, formatNumber } = useTranslation();
-    const accessName = useAccessName();
+    const { t, tOr, formatNumber } = useTranslation();
     const isStaff = user.staff !== null;
-    const form = useForm({ role: user.role?.slug ?? null, property_ids: user.propertyIds, custom: user.custom, permissions: user.permissions, password: '' });
+    const form = useForm({
+        first_name: user.firstName,
+        last_name: user.lastName,
+        email: user.email,
+        role: user.role?.slug ?? null,
+        property_ids: user.propertyIds,
+        custom: user.custom,
+        permissions: user.permissions,
+        password: '',
+    });
     const { data, setData, errors, processing, isDirty } = form;
+    const [isOpen, setIsOpen] = useState(true);
 
     const role = roles.find((option) => option.value === data.role);
     const isCampRole = Boolean(role?.camps);
 
     // Pages the company has switched off, and for a camp role those about the whole company, cannot be given.
-    const shownModules = useMemo(
-        () =>
-            modules.map((module) => ({
-                ...module,
-                pages: module.pages.map((page) => {
-                    const lockedBy = !page.enabled ? 'off' : isCampRole && companyWide.includes(page.key) ? 'companyWide' : null;
-
-                    return { ...page, enabled: lockedBy === null, lockedBy };
-                }),
-            })),
-        [modules, companyWide, isCampRole],
-    );
-
+    const { shownModules, allKeys, enabledKeys } = usePermissionPages(modules, companyWide, isCampRole);
     const givableSet = useMemo(() => new Set(givable), [givable]);
-    const allKeys = useMemo(() => modules.flatMap((module) => module.pages.flatMap((page) => page.actions.map((action) => `${page.key}.${action}`))), [modules]);
-    const enabledKeys = useMemo(
-        () => shownModules.flatMap((module) => module.pages.filter((page) => page.enabled).flatMap((page) => page.actions.map((action) => `${page.key}.${action}`))),
-        [shownModules],
-    );
 
     // A super admin made something else here is narrowed from then on.
     const isFull = user.kind === 'platform_admin' || data.role === 'super_admin';
     const defaults = data.role === (user.role?.slug ?? null) ? user.defaults : role ? [...new Set([...role.permissions, ...user.staffPages])] : user.staffDefaults;
     const shown = useMemo(() => new Set(isFull ? allKeys : data.custom ? data.permissions : defaults), [isFull, allKeys, data.custom, data.permissions, defaults]);
-    const isEditable = user.canEdit && !isFull && data.custom;
+    const isEditable = user.canEdit && !isFull;
     const mayChange = (page, key) => isEditable && page.enabled && givableSet.has(key);
-    const onCount = enabledKeys.filter((key) => shown.has(key)).length;
+    const onCount = isFull ? enabledKeys.length : enabledKeys.filter((key) => shown.has(key)).length;
 
-    const ordered = (keys) => allKeys.filter((key) => keys.has(key));
+    const roleName = role ? tOr(`permissions.roles.${role.value}.name`, role.name) : user.kind === 'platform_admin' ? null : t('permissions.user.noRole');
+    const counts = { role: roleName ?? '', count: formatNumber(onCount), total: formatNumber(enabledKeys.length) };
+    const chosenProperties = isCampRole ? properties.filter((property) => data.property_ids.includes(property.id)) : null;
+    const name = `${data.first_name} ${data.last_name}`.trim();
+    const listHref = route('configuration.users');
 
-    const toggle = (page, action, checked) => {
-        const next = new Set(data.permissions);
-        const key = `${page.key}.${action}`;
-        const viewKey = `${page.key}.view`;
+    // Ticking or unticking anything chooses for them, starting from what the role gives.
+    const changePermissions = (change) => setData((current) => ({ ...current, custom: true, permissions: change(current.custom ? current.permissions : defaults) }));
+    const toggle = (page, action, checked) => changePermissions((base) => togglePermission(base, allKeys, mayChange, page, action, checked));
+    const setModule = (module, on) => changePermissions((base) => setModulePermissions(base, allKeys, mayChange, module, on));
+    const resetPermissions = () => setData((current) => ({ ...current, custom: false, permissions: [...defaults] }));
 
-        if (checked) {
-            next.add(key);
+    // A new role brings its own permissions.
+    const chooseRole = (value) => setData((current) => ({ ...current, role: value, custom: false }));
 
-            if (action !== 'view' && page.actions.includes('view') && mayChange(page, viewKey)) {
-                next.add(viewKey);
-            }
-        } else {
-            next.delete(key);
-
-            if (action === 'view') {
-                page.actions.forEach((other) => mayChange(page, `${page.key}.${other}`) && next.delete(`${page.key}.${other}`));
-            }
-        }
-
-        setData('permissions', ordered(next));
-    };
-
-    const setModule = (module, on) => {
-        const next = new Set(data.permissions);
-
-        module.pages.forEach((page) =>
-            page.actions.forEach((action) => {
-                const key = `${page.key}.${action}`;
-
-                if (mayChange(page, key)) {
-                    on ? next.add(key) : next.delete(key);
-                }
-            }),
-        );
-
-        setData('permissions', ordered(next));
-    };
-
-    // Choosing starts from what the role gives now.
-    const chooseCustom = (checked) => setData((current) => ({ ...current, custom: checked, permissions: checked ? [...defaults] : current.permissions }));
-
-    // A camp boss runs one camp, so choosing the role keeps the first of several.
-    const chooseRole = (value) =>
-        setData((current) => ({ ...current, role: value, property_ids: value === 'camp_boss' ? current.property_ids.slice(0, 1) : current.property_ids }));
+    const bind = (field) => ({ id: `user-${field}`, value: data[field], onChange: (value) => setData(field, value), error: errors[field], disabled: !user.canEdit });
 
     const submit = (event) => {
         event.preventDefault();
@@ -251,11 +237,16 @@ export default function UserPermissions({ user, modules, roles, givable, company
     };
 
     const readOnlyReason = user.isYou ? 'readOnlyYou' : FULL_ACCESS.includes(user.kind) ? 'readOnlyFull' : 'readOnly';
-    const saveButton = (
-        <Button type="submit" variant="brand" disabled={processing || !isDirty}>
-            {processing && <Spinner data-icon="inline-start" />}
-            {t('permissions.user.save')}
-        </Button>
+    const buttons = (
+        <>
+            <Button variant="outline" nativeButton={false} render={<Link href={listHref} />}>
+                {t('leasing.common.cancel')}
+            </Button>
+            <Button type="submit" variant="brand" disabled={processing || !isDirty}>
+                {processing && <Spinner data-icon="inline-start" />}
+                {t('permissions.user.save')}
+            </Button>
+        </>
     );
 
     return (
@@ -264,14 +255,14 @@ export default function UserPermissions({ user, modules, roles, givable, company
 
             <form noValidate onSubmit={submit} className="flex flex-1 flex-col gap-6">
                 <PageHeader
-                    breadcrumbs={[{ label: t('nav.configuration') }, { label: t('permissions.users.title'), href: route('configuration.users') }, { label: user.name }]}
+                    breadcrumbs={[{ label: t('nav.configuration') }, { label: t('permissions.users.title'), href: listHref }, { label: user.name }]}
                     title={t('permissions.user.title', { name: user.name })}
                     description={t('permissions.user.description', { name: user.name })}
-                    actions={user.canEdit && saveButton}
+                    actions={user.canEdit && buttons}
                     actionsClassName="max-sm:hidden"
                 />
 
-                <FlashMessages errorKeys={['permissions', 'custom']} />
+                <FlashMessages errorKeys={['permissions', 'custom', 'is_active', 'is_staff']} />
 
                 {!user.canEdit && (
                     <Alert>
@@ -280,127 +271,145 @@ export default function UserPermissions({ user, modules, roles, givable, company
                     </Alert>
                 )}
 
-                <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
-                    <aside className="flex flex-col gap-6 xl:sticky xl:top-20 xl:order-last">
-                        <Card>
-                            <CardContent className="flex flex-col gap-4">
-                                <div className="flex min-w-0 items-center gap-3">
-                                    <StaffAvatar name={user.name} className="size-11" />
-                                    <div className="flex min-w-0 flex-col">
-                                        <span className="flex min-w-0 items-center gap-2">
-                                            <span dir="auto" className="truncate font-semibold">
-                                                {user.name}
-                                            </span>
-                                            {user.isYou && <Badge variant="info">{t('permissions.users.you')}</Badge>}
-                                        </span>
-                                        <span className="truncate text-xs text-muted-foreground">{user.email}</span>
-                                    </div>
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <Badge variant={FULL_ACCESS.includes(user.kind) ? 'warning' : user.kind === 'staff' ? 'secondary' : 'info'}>
-                                        {(() => {
-                                            const Icon = FULL_ACCESS.includes(user.kind) ? CrownIcon : user.kind === 'staff' ? ContactRoundIcon : roleIcon(user.role?.slug);
+                <div className="grid items-start gap-6 xl:grid-cols-3">
+                    <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+                        <FormSection title={t('permissions.addUser.details.title')} description={t('permissions.user.details.description')}>
+                            <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                                <TextField {...bind('first_name')} label={t('permissions.users.fields.firstName')} autoComplete="off" dir="auto" />
+                                <TextField {...bind('last_name')} label={t('permissions.users.fields.lastName')} autoComplete="off" dir="auto" />
+                                <TextField {...bind('email')} type="email" label={t('permissions.users.fields.email')} autoComplete="off" />
+                                {user.canEdit && (
+                                    <PasswordField {...bind('password')} label={t('permissions.user.signIn.password')} description={t('permissions.user.signIn.hint')} />
+                                )}
+                            </FieldGroup>
+                        </FormSection>
 
-                                            return <Icon data-icon="inline-start" />;
-                                        })()}
-                                        {accessName(user)}
-                                    </Badge>
-                                    <span className="text-xs text-muted-foreground tabular-nums">
-                                        {isFull ? t('permissions.users.everything') : t('permissions.users.count', { count: formatNumber(onCount), total: formatNumber(enabledKeys.length) })}
-                                    </span>
-                                </div>
-                            </CardContent>
-                        </Card>
-
-                        {user.canEdit && <SignInCard email={user.email} value={data.password} error={errors.password} onChange={(value) => setData('password', value)} />}
-
-                        {isStaff && (
-                            <Card>
-                                <CardHeader className="border-b">
-                                    <CardTitle>{t('permissions.user.staffSection')}</CardTitle>
-                                    <CardDescription>{t('permissions.user.staffDescription')}</CardDescription>
-                                </CardHeader>
-                                <CardContent>
-                                    <StaffAccess staff={user.staff} />
-                                </CardContent>
-                            </Card>
-                        )}
+                        <Status user={user} />
 
                         {user.kind !== 'platform_admin' && (
-                            <Card>
-                                <CardHeader className="border-b">
-                                    <CardTitle>{t('permissions.user.roleSection')}</CardTitle>
-                                    <CardDescription>{t('permissions.user.roleDescription')}</CardDescription>
-                                </CardHeader>
-                                <CardContent>
-                                    <RolePicker
-                                        roles={roles}
-                                        value={data.role}
-                                        current={user.role?.slug ?? null}
-                                        allowNone={isStaff}
-                                        disabled={!user.canEdit}
-                                        error={errors.role}
-                                        onChange={chooseRole}
-                                    />
-                                </CardContent>
-                            </Card>
+                            <FormSection title={t('permissions.user.roleSection')} description={t('permissions.user.roleDescription')}>
+                                <RolePicker
+                                    roles={roles}
+                                    value={data.role}
+                                    current={user.role?.slug ?? null}
+                                    allowNone={isStaff}
+                                    disabled={!user.canEdit}
+                                    error={errors.role}
+                                    onChange={chooseRole}
+                                    className="grid sm:grid-cols-2"
+                                />
+                            </FormSection>
                         )}
 
                         {isCampRole && (
-                            <Card>
-                                <CardHeader className="border-b">
-                                    <CardTitle>{t('permissions.user.campsSection')}</CardTitle>
-                                    <CardDescription>{t(role.campLimit === 1 ? 'permissions.user.campsOneDescription' : 'permissions.user.campsDescription')}</CardDescription>
-                                </CardHeader>
-                                <CardContent>
-                                    <CampPicker
-                                        properties={properties}
-                                        value={data.property_ids}
-                                        limit={role.campLimit}
-                                        disabled={!user.canEdit}
-                                        error={errors.property_ids ?? errors['property_ids.0']}
-                                        onChange={(ids) => setData('property_ids', ids)}
-                                    />
-                                </CardContent>
-                            </Card>
+                            <FormSection
+                                title={t('permissions.addUser.properties')}
+                                description={t(role.value === 'camp_boss' ? 'permissions.addUser.propertiesCampBoss' : 'permissions.addUser.propertiesAreaManager')}
+                            >
+                                <PropertyMultiSelect
+                                    id="user-properties"
+                                    label={t('permissions.addUser.propertiesLabel')}
+                                    properties={properties}
+                                    value={data.property_ids}
+                                    disabled={!user.canEdit}
+                                    error={errors.property_ids ?? errors['property_ids.0']}
+                                    onChange={(ids) => setData('property_ids', ids)}
+                                />
+                            </FormSection>
                         )}
 
-                        {user.canEdit && !isFull && (
-                            <Card>
-                                <CardContent className="flex flex-col gap-3">
-                                    <label htmlFor="permissions-custom" className="flex cursor-pointer items-start gap-3">
-                                        <Checkbox id="permissions-custom" checked={data.custom} onCheckedChange={(checked) => chooseCustom(Boolean(checked))} className="mt-0.5" />
-                                        <span className="flex flex-col gap-0.5">
-                                            <span className="text-sm font-semibold">{t('permissions.user.custom')}</span>
-                                            <span className="text-xs text-pretty text-muted-foreground">{t('permissions.user.customDescription')}</span>
+                        <Card className="gap-0 overflow-hidden py-0">
+                            <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+                                <div className="flex flex-col gap-4 p-4 sm:p-5 lg:px-6">
+                                    <div className="flex items-start gap-3.5">
+                                        <span
+                                            className={cn(
+                                                'flex size-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br text-white shadow-md inset-ring inset-ring-white/25',
+                                                isFull ? 'from-brand-sun to-gold text-brand-navy' : 'from-brand-cyan to-brand-navy',
+                                            )}
+                                        >
+                                            <SlidersHorizontalIcon className="size-5" />
                                         </span>
-                                    </label>
-                                    {data.custom && (
-                                        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setData('permissions', [...defaults])}>
-                                            <RotateCcwIcon data-icon="inline-start" />
-                                            {t('permissions.user.reset')}
-                                        </Button>
-                                    )}
-                                </CardContent>
-                            </Card>
-                        )}
-                    </aside>
+                                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <span className="flex flex-wrap items-center gap-2 font-heading text-base font-semibold">
+                                                {t('permissions.user.matrix')}
+                                                {!isFull && (
+                                                    <Badge variant={data.custom ? 'outline' : 'info'}>
+                                                        {t(data.custom ? 'permissions.users.custom' : role ? 'permissions.users.fromRole' : 'permissions.users.fromStaff')}
+                                                    </Badge>
+                                                )}
+                                            </span>
+                                            <span className="text-sm text-pretty text-muted-foreground">
+                                                {isFull
+                                                    ? t('permissions.addUser.matrixSuperAdmin')
+                                                    : t(data.custom ? 'permissions.addUser.permissionsChanged' : 'permissions.addUser.permissionsFrom', counts)}
+                                            </span>
+                                        </div>
+                                    </div>
 
-                    <section aria-label={t('permissions.user.matrix')} className="flex min-w-0 flex-col gap-4">
-                        <div className="flex items-start gap-3 rounded-xl bg-brand-cyan/[0.06] px-4 py-3 text-sm ring-1 ring-brand-cyan/20">
-                            <SlidersHorizontalIcon className="mt-0.5 size-4 shrink-0 text-brand-ink" />
-                            <span className="text-pretty text-muted-foreground">{t('permissions.user.matrixDescription')}</span>
-                        </div>
-                        {shownModules.map((module) => (
-                            <ModuleCard key={module.key} module={module} shown={shown} isEditable={isEditable} mayChange={mayChange} onToggle={toggle} onModule={setModule} />
-                        ))}
-                    </section>
+                                    {!isFull && (
+                                        <div className="flex flex-col gap-3 rounded-xl bg-brand-cyan/[0.06] px-4 py-3 ring-1 ring-brand-cyan/20 sm:flex-row sm:items-center">
+                                            <span className="flex min-w-0 flex-1 items-start gap-2.5 text-[0.8125rem] text-pretty">
+                                                <InfoIcon className="mt-0.5 size-4 shrink-0 text-brand-ink" />
+                                                {t(user.canEdit ? 'permissions.user.permissionsHint' : 'permissions.user.matrixDescription')}
+                                            </span>
+                                            <span className="flex shrink-0 flex-wrap gap-2">
+                                                {user.canEdit && data.custom && (
+                                                    <Button type="button" variant="ghost" size="sm" onClick={resetPermissions}>
+                                                        <RotateCcwIcon data-icon="inline-start" />
+                                                        {t('permissions.addUser.resetToRole')}
+                                                    </Button>
+                                                )}
+                                                <CollapsibleTrigger render={<Button type="button" variant="outline" size="sm" />}>
+                                                    {t(isOpen ? 'permissions.addUser.hidePermissions' : 'permissions.addUser.showPermissions')}
+                                                    <ChevronDownIcon data-icon="inline-end" className={cn('transition-transform', isOpen && 'rotate-180')} />
+                                                </CollapsibleTrigger>
+                                            </span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                {!isFull && (
+                                    <CollapsibleContent>
+                                        {errors.permissions && <p className="px-4 pb-3 text-sm text-destructive sm:px-5 lg:px-6">{errors.permissions}</p>}
+                                        {shownModules.map((module) => (
+                                            <ModuleCard
+                                                key={module.key}
+                                                flat
+                                                module={module}
+                                                shown={shown}
+                                                isEditable={isEditable}
+                                                mayChange={mayChange}
+                                                onToggle={toggle}
+                                                onModule={setModule}
+                                            />
+                                        ))}
+                                    </CollapsibleContent>
+                                )}
+                            </Collapsible>
+                        </Card>
+                    </div>
+
+                    <aside className="flex flex-col gap-4 xl:sticky xl:top-20 xl:max-h-[calc(100svh-6rem)] xl:overflow-y-auto xl:pb-1 [&>*]:shrink-0">
+                        <Profile
+                            user={user}
+                            name={name}
+                            email={data.email.trim()}
+                            roleSlug={data.role}
+                            roleName={roleName}
+                            isFull={isFull}
+                            isCustom={data.custom}
+                            onCount={onCount}
+                            total={enabledKeys.length}
+                            properties={chosenProperties}
+                        />
+                    </aside>
                 </div>
 
                 {user.canEdit && (
                     <FormActions>
                         <span className="me-auto text-sm text-muted-foreground">{t(isDirty ? 'permissions.user.unsaved' : 'permissions.user.saved')}</span>
-                        {saveButton}
+                        {buttons}
                     </FormActions>
                 )}
             </form>

@@ -4,14 +4,13 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { MapPinIcon } from 'lucide-react';
-import { FIGURE_COLUMNS, PropertyFigure } from './PropertiesGrid';
-import { ComplianceBadge, OwnershipBadge, StatusBadge } from './PropertyBadges';
+import { RentFigures } from './PropertiesGrid';
+import { ComplianceBadge, StatusBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
 import PropertyQuickLinks from './PropertyQuickLinks';
-import UnitOccupancyCounts from './UnitOccupancy';
 
 function PropertyRow({ property, currency }) {
-    const { t, formatNumber, formatPercent, formatCurrency } = useTranslation();
+    const { t } = useTranslation();
     const occupancy = property.roomOccupancy;
     const location = [property.area, property.city].filter(Boolean).join(', ');
 
@@ -46,33 +45,20 @@ function PropertyRow({ property, currency }) {
                     </span>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <StatusBadge status={property.status} />
-                        <OwnershipBadge ownership={property.ownership} />
                         <ComplianceBadge documents={property.documents} />
                     </div>
                 </div>
             </div>
 
-            <div className="flex flex-col gap-2.5 rounded-xl bg-muted/50 py-3">
-                <dl className={FIGURE_COLUMNS}>
-                    <PropertyFigure
-                        label={t('properties.columns.occupancy')}
-                        value={occupancy.occupancyRate === null ? '—' : formatPercent(occupancy.occupancyRate)}
-                    />
-                    <PropertyFigure label={t('properties.card.vacant')} value={formatNumber(occupancy.available)} />
-                    <PropertyFigure label={t('properties.card.rentRoll')} value={formatCurrency(property.rentRoll, currency)} />
-                </dl>
-                <div className="flex flex-col gap-2 px-3">
-                    <div className="flex items-center gap-2.5">
-                        <RoomBar rooms={occupancy} className="flex-1" />
-                        <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                            {occupancy.total === 0
-                                ? t('properties.occupancy.noRooms')
-                                : t('properties.occupancy.rooms', { occupied: occupancy.occupied, total: occupancy.total })}
-                        </span>
-                    </div>
-                    <UnitOccupancyCounts units={property.unitOccupancy} />
-                </div>
+            <div className="flex items-center gap-2.5">
+                <RoomBar rooms={occupancy} className="flex-1" />
+                <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                    {occupancy.total === 0
+                        ? t('properties.occupancy.noRooms')
+                        : t('properties.occupancy.rooms', { occupied: occupancy.occupied, total: occupancy.total })}
+                </span>
             </div>
+            <RentFigures rent={property.rentThisMonth} currency={currency} />
 
             <PropertyQuickLinks property={property} className="overflow-hidden rounded-lg bg-surface ring-1 ring-border" />
         </li>
@@ -81,8 +67,8 @@ function PropertyRow({ property, currency }) {
 
 /**
  * The property list as simple rows for screens too narrow for the table:
- * picture, name, code and place, its badges, occupancy, vacant rooms and
- * rent roll, its units, and links to the pages it is run from.
+ * picture, name, code and place, its badges, its rooms, this month's
+ * estimated, received and pending rent, and links to the pages it is run from.
  */
 export default function PropertiesList({ properties, currency, className }) {
     return (

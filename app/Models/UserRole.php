@@ -30,7 +30,7 @@ class UserRole extends Model
     public const AREA_MANAGER = 'area_manager';
 
     /**
-     * Slug of the built-in role that runs one camp.
+     * Slug of the built-in role that runs a camp, usually one.
      */
     public const CAMP_BOSS = 'camp_boss';
 
@@ -42,7 +42,20 @@ class UserRole extends Model
      */
     public const CAMP_ROLES = [
         self::AREA_MANAGER => null,
-        self::CAMP_BOSS => 1,
+        // Usually one camp, but a camp boss may run more.
+        self::CAMP_BOSS => null,
+    ];
+
+    /**
+     * The staff job (a staff_roles slug) given to the staff record of a
+     * user added with each role. A super admin gets no staff record.
+     *
+     * @var array<string, string>
+     */
+    public const STAFF_ROLES = [
+        self::OFFICE_ADMIN => 'administrator',
+        self::AREA_MANAGER => 'regional_manager',
+        self::CAMP_BOSS => 'property_boss',
     ];
 
     /**

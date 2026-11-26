@@ -10,14 +10,14 @@ import { roleIcon } from './UserAccess';
  * the signed-in user may not give stays shut, unless it is the one the user
  * already has.
  */
-export default function RolePicker({ roles, value, current = null, allowNone = false, disabled = false, error, onChange }) {
+export default function RolePicker({ roles, value, current = null, allowNone = false, disabled = false, error, onChange, className }) {
     const { t, tOr, formatNumber } = useTranslation();
     const options = allowNone
         ? [{ value: null, name: t('permissions.user.noRole'), description: t('permissions.user.noRoleDescription'), givable: true, permissions: null }, ...roles]
         : roles;
 
     return (
-        <div role="radiogroup" aria-label={t('permissions.user.roleSection')} className="flex flex-col gap-2">
+        <div role="radiogroup" aria-label={t('permissions.user.roleSection')} className={cn('flex flex-col gap-2', className)}>
             {options.map((role) => {
                 const isChosen = role.value === value;
                 const isShut = disabled || (!role.givable && role.value !== current);
@@ -52,7 +52,13 @@ export default function RolePicker({ roles, value, current = null, allowNone = f
                                 {isShut && !isChosen ? (
                                     <LockIcon className="size-3.5 text-muted-foreground" />
                                 ) : (
-                                    role.permissions && <span className="text-xs font-normal text-muted-foreground tabular-nums">{formatNumber(role.permissions.length)}</span>
+                                    role.permissions && (
+                                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground tabular-nums">
+                                            {role.value === 'super_admin'
+                                                ? t('permissions.user.allPermissions')
+                                                : t('permissions.user.rolePermissions', { count: role.permissions.length, formatted: formatNumber(role.permissions.length) })}
+                                        </span>
+                                    )
                                 )}
                             </span>
                             <span className="text-xs text-pretty text-muted-foreground">
@@ -62,7 +68,7 @@ export default function RolePicker({ roles, value, current = null, allowNone = f
                     </button>
                 );
             })}
-            <FieldError>{error}</FieldError>
+            <FieldError className="col-span-full">{error}</FieldError>
         </div>
     );
 }
