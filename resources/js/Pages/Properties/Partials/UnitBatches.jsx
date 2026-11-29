@@ -5,7 +5,6 @@ import { Label } from '@/components/ui/label';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { defaultRoomTypeId } from '@/Pages/Rooms/Partials/roomOptions';
 import { BlocksIcon, DoorOpenIcon, HouseIcon, LayersIcon, ListOrderedIcon, PlusIcon, StoreIcon, Trash2Icon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import SavedUnits, { isNewUnit } from './SavedUnits';
@@ -144,10 +143,10 @@ const numbered = (mode, batch) => (mode === 'simple' ? batch : withFirstNumber(b
 
 /**
  * A new row after `batches`. The fields the form no longer asks for get
- * their usual values: the default room type, one bathroom, and no rent,
- * gender, shop type or furnishing.
+ * their usual values: one bathroom, and no rent, shop type or furnishing.
+ * Rooms are saved as dormitories.
  */
-function newBatch(kind, mode, batches, roomTypes, summary, start) {
+function newBatch(kind, mode, batches, summary, start) {
     const place = mode === 'simple' ? '' : nextPlace(mode, batches, start);
     const batch = {
         count: '',
@@ -160,7 +159,7 @@ function newBatch(kind, mode, batches, roomTypes, summary, start) {
     };
 
     if (kind === 'rooms') {
-        return numbered(mode, { ...batch, room_type_id: defaultRoomTypeId(roomTypes), capacity: '4', gender_policy: null });
+        return numbered(mode, { ...batch, capacity: '4' });
     }
 
     if (kind === 'shops') {
@@ -339,7 +338,6 @@ export default function UnitBatches({
     units,
     onChange,
     errors,
-    roomTypes,
     summary = null,
     saved = null,
     edits,
@@ -417,14 +415,14 @@ export default function UnitBatches({
             let next = [...rows, ...kept[key].splice(0, total - rows.length)];
 
             while (next.length < total) {
-                next = [...next, newBatch(key, mode, next, roomTypes, summary, start)];
+                next = [...next, newBatch(key, mode, next, summary, start)];
             }
 
             return next;
         });
     };
 
-    const addBatch = () => setBatches([...batches, newBatch(kind, mode, batches, roomTypes, summary, start)]);
+    const addBatch = () => setBatches([...batches, newBatch(kind, mode, batches, summary, start)]);
 
     const removeBatch = (index) => changeRows((rows) => rows.filter((_, position) => position !== index));
 
@@ -450,7 +448,7 @@ export default function UnitBatches({
 
         KIND_KEYS.forEach((key) => {
             while (relabelled[key].length < length) {
-                relabelled[key] = [...relabelled[key], newBatch(key, next, relabelled[key], roomTypes, summary, start)];
+                relabelled[key] = [...relabelled[key], newBatch(key, next, relabelled[key], summary, start)];
             }
         });
 
@@ -528,7 +526,6 @@ export default function UnitBatches({
                     onEditsChange={(next) => onEditsChange({ ...edits, [kind]: next })}
                     onRemovedChange={(next) => onRemovedChange({ ...removed, [kind]: next })}
                     errors={errors}
-                    roomTypes={roomTypes}
                     taken={rowNumbers}
                     fallbackNumber={summary?.[kind]?.next ?? KINDS[kind].fallback}
                     canAdd={!isFull}

@@ -25,8 +25,8 @@ class RoomFactory extends Factory
             'company_id' => fn (array $attributes) => Property::query()->whereKey($attributes['property_id'])->value('company_id'),
             'room_number' => fake()->unique()->numerify('###'),
             'floor_number' => fake()->numberBetween(0, 5),
-            // Room types are reference rows inserted by their migration.
-            'room_type_id' => fn () => RoomType::query()->inRandomOrder()->value('id'),
+            // Every room is a dormitory.
+            'room_type_id' => fn () => RoomType::dormitoryId(),
             'capacity' => fake()->numberBetween(1, 8),
             'status' => 'active',
         ];

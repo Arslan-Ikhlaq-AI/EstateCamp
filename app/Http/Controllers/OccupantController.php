@@ -96,7 +96,7 @@ class OccupantController extends Controller
         $occupant->load([
             'client:id,name,client_type',
             'occupancies' => fn (HasMany $stays) => $stays->orderByDesc('check_in_date'),
-            'occupancies.room:id,room_number,property_id,gender_policy',
+            'occupancies.room:id,room_number,property_id',
             'occupancies.room.property:id,name,code',
             'occupancies.contractLine.contract:id,contract_number',
             'occupancies.roomRental:id,rental_number',

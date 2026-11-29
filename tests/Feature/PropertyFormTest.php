@@ -186,16 +186,14 @@ describe('for the seeded demo company', function () {
     });
 
     test('adds rooms, shops and apartments in numbered batches', function () {
-        $dormitory = RoomType::where('slug', 'dormitory')->value('id');
-
         $this->actingAs($this->superAdmin)
             ->post(route('properties.store'), validPropertyInput([
                 'total_floors' => 3,
                 'total_units' => 8,
                 'units' => [
                     'rooms' => [
-                        ['count' => 3, 'first_number' => '101', 'room_type_id' => $dormitory, 'capacity' => 4, 'monthly_rent' => 1800],
-                        ['count' => 2, 'first_number' => '201', 'room_type_id' => $dormitory, 'capacity' => 6],
+                        ['count' => 3, 'first_number' => '101', 'capacity' => 4, 'monthly_rent' => 1800],
+                        ['count' => 2, 'first_number' => '201', 'capacity' => 6],
                     ],
                     'shops' => [['count' => 2, 'first_number' => 'S-09', 'area_sqm' => 30]],
                     'apartments' => [['count' => 1, 'first_number' => 'A-101', 'bedrooms' => 2, 'bathrooms' => 1]],
@@ -208,6 +206,7 @@ describe('for the seeded demo company', function () {
 
         expect($property->rooms()->orderBy('room_number')->pluck('room_number')->all())->toBe(['101', '102', '103', '201', '202'])
             ->and((float) $property->rooms()->where('room_number', '101')->sole()->monthly_rent)->toBe(1800.0)
+            ->and($property->rooms()->distinct()->pluck('room_type_id')->all())->toBe([RoomType::dormitoryId()])
             ->and($property->total_rooms)->toBe(5)
             ->and($property->total_capacity)->toBe(24)
             ->and($property->shops()->orderBy('shop_number')->pluck('shop_number')->all())->toBe(['S-09', 'S-10'])
@@ -217,9 +216,8 @@ describe('for the seeded demo company', function () {
     });
 
     test('adds units floor by floor or block by block, keeping each one\'s floor or block', function () {
-        $roomTypeId = RoomType::value('id');
         $floors = array_map(
-            fn (int $floor) => ['count' => 2, 'first_number' => "{$floor}01", 'floor_number' => $floor, 'room_type_id' => $roomTypeId, 'capacity' => 4],
+            fn (int $floor) => ['count' => 2, 'first_number' => "{$floor}01", 'floor_number' => $floor, 'capacity' => 4],
             range(1, 25),
         );
 
@@ -241,15 +239,14 @@ describe('for the seeded demo company', function () {
     });
 
     test('skips the floors a kind leaves empty, since rooms, shops and apartments share the floors', function () {
-        $roomTypeId = RoomType::value('id');
         $emptyFloor = fn (int $floor) => ['count' => '', 'prefix' => (string) $floor, 'first_number' => "{$floor}01", 'floor_number' => $floor, 'area_sqm' => ''];
 
         $this->actingAs($this->superAdmin)
             ->post(route('properties.store'), validPropertyInput([
                 'units' => [
                     'rooms' => [
-                        ['count' => 2, 'first_number' => '101', 'floor_number' => 1, 'room_type_id' => $roomTypeId, 'capacity' => 4],
-                        ['count' => 2, 'first_number' => '201', 'floor_number' => 2, 'room_type_id' => $roomTypeId, 'capacity' => 4],
+                        ['count' => 2, 'first_number' => '101', 'floor_number' => 1, 'capacity' => 4],
+                        ['count' => 2, 'first_number' => '201', 'floor_number' => 2, 'capacity' => 4],
                     ],
                     'shops' => [['count' => 1, 'first_number' => '101', 'floor_number' => 1], $emptyFloor(2)],
                     'apartments' => [$emptyFloor(1) + ['bedrooms' => 1, 'bathrooms' => 1], $emptyFloor(2) + ['bedrooms' => 1, 'bathrooms' => 1]],
@@ -279,7 +276,7 @@ describe('for the seeded demo company', function () {
         $this->actingAs($this->superAdmin)
             ->post(route('properties.store'), validPropertyInput([
                 'total_units' => 150,
-                'units' => ['rooms' => [['count' => 150, 'first_number' => '101', 'room_type_id' => RoomType::value('id'), 'capacity' => 1]]],
+                'units' => ['rooms' => [['count' => 150, 'first_number' => '101', 'capacity' => 1]]],
             ]))
             ->assertRedirect(route('properties.index'));
 
@@ -333,7 +330,7 @@ describe('for the seeded demo company', function () {
         $this->actingAs($this->superAdmin)
             ->put(route('properties.update', $property), validPropertyInput([
                 'code' => 'HFM-AQZ-01',
-                'units' => ['rooms' => [['count' => 2, 'first_number' => '100', 'room_type_id' => RoomType::value('id'), 'capacity' => 2]]],
+                'units' => ['rooms' => [['count' => 2, 'first_number' => '100', 'capacity' => 2]]],
             ]))
             ->assertSessionHasErrors(['units.rooms.0.first_number' => 'Room 101 already exists in this property.']);
 
@@ -367,7 +364,7 @@ describe('for the seeded demo company', function () {
                     $rooms['101']->id => ['id' => $rooms['101']->id, 'number' => '101', 'capacity' => 6, 'area_sqm' => 40],
                     $rooms['201']->id => ['id' => $rooms['201']->id, 'number' => '202', 'capacity' => 4, 'area_sqm' => 24],
                     $rooms['202']->id => ['id' => $rooms['202']->id, 'number' => '201', 'capacity' => 6, 'area_sqm' => 30],
-                    'new1' => ['number' => '104', 'floor_number' => 1, 'block' => 'A', 'capacity' => 2, 'room_type_id' => RoomType::value('id')],
+                    'new1' => ['number' => '104', 'floor_number' => 1, 'block' => 'A', 'capacity' => 2],
                 ]],
                 'removed_units' => ['rooms' => [$rooms['103']->id]],
             ]))
@@ -379,7 +376,7 @@ describe('for the seeded demo company', function () {
         expect($rooms['101']->refresh()->only(['capacity', 'area_sqm']))->toBe(['capacity' => 6, 'area_sqm' => '40.00'])
             ->and($rooms['201']->refresh()->room_number)->toBe('202')
             ->and($rooms['202']->refresh()->room_number)->toBe('201')
-            ->and($added->only(['floor_number', 'block', 'capacity', 'status']))->toBe(['floor_number' => 1, 'block' => 'A', 'capacity' => 2, 'status' => 'active'])
+            ->and($added->only(['floor_number', 'block', 'capacity', 'status', 'room_type_id']))->toBe(['floor_number' => 1, 'block' => 'A', 'capacity' => 2, 'status' => 'active', 'room_type_id' => RoomType::dormitoryId()])
             ->and($property->refresh()->total_rooms)->toBe(5)
             ->and($property->total_capacity)->toBe(6 + 8 + 4 + 6 + 2);
         $this->assertSoftDeleted($rooms['103']);

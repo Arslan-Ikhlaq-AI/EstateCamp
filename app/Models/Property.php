@@ -295,8 +295,8 @@ class Property extends Model
     /**
      * Create a room, shop or apartment numbered `$number`, from a batch's
      * details or those of a unit added on its own. What the form does not
-     * ask for gets its usual value: no rent, gender, shop type or
-     * furnishing, and one bathroom.
+     * ask for gets its usual value: no rent, shop type or furnishing, and
+     * one bathroom. A room is a dormitory (see Room::booted()).
      *
      * @param  array<string, mixed>  $details
      */
@@ -314,9 +314,7 @@ class Property extends Model
             'rooms' => new Room([
                 ...$shared,
                 'room_number' => $number,
-                'room_type_id' => $details['room_type_id'],
                 'capacity' => $details['capacity'],
-                'gender_policy' => $details['gender_policy'] ?? null,
                 'status' => 'active',
             ]),
             'shops' => new Shop([...$shared, 'shop_number' => $number, 'shop_type' => $details['shop_type'] ?? null, 'status' => 'vacant']),

@@ -669,7 +669,7 @@ export const leasing = {
                 monthly: 'Monthly rent',
                 monthlyDetail: 'From active contracts, before VAT',
                 rooms: 'Rooms let',
-                roomsDetail: '{count} staying in rooms that sleep {capacity}',
+                roomsDetail: '{count} staying in rooms available for {capacity}',
                 expiring: 'Ending in 60 days',
                 expiringDetail: 'Active contracts to renew',
             },
@@ -817,7 +817,7 @@ export const leasing = {
 
         occupants: {
             title: 'Occupants',
-            description: 'The people staying in your rooms, who they are with, and where they sleep.',
+            description: 'The people staying in your rooms, who they are with, and where they stay.',
             add: 'Register occupant',
             notStaying: 'Not staying',
             sinceDate: 'since {date}',
@@ -887,11 +887,10 @@ export const leasing = {
             person: { title: 'Who', description: 'People registered with this client who are not staying anywhere.' },
             room: {
                 title: 'Room',
-                description: 'Where they will sleep. The room takes as many people as it sleeps.',
+                description: 'Where they will stay. The room takes as many people as it is available for.',
                 placesLeft: { one: '{count} place left', other: '{count} places left' },
                 full: 'This room is full. Check someone out of it first.',
                 outOfService: 'This room is out of service.',
-                onlyFor: { male: 'This room is for men only.', female: 'This room is for women only.' },
             },
             when: { title: 'When', description: 'The day they arrive.' },
             fields: {

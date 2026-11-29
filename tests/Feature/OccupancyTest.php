@@ -85,14 +85,17 @@ test('refuses check-ins that break the rules', function (Closure $input, string 
     }, 'check_in_date'],
 ]);
 
-test('refuses a room meant for the other gender', function () {
+test('checks anyone into a room, whatever their gender', function () {
     $desertLine = Client::where('name', ClientSeeder::DESERT_LINE)->sole();
-    $maleRoom = Property::where('code', PropertySeeder::JEBEL_ALI)->sole()->rooms()->where('room_number', '201')->sole();
+    $room = Property::where('code', PropertySeeder::JEBEL_ALI)->sole()->rooms()->where('room_number', '201')->sole();
     $woman = Occupant::factory()->female()->create(['client_id' => $desertLine->id]);
 
+    // Room 201 was for men only before rooms stopped having a gender.
     $this->actingAs($this->superAdmin)
-        ->post(route('occupancies.store'), checkInInput(ContractLine::where('room_id', $maleRoom->id)->sole(), $woman))
-        ->assertSessionHasErrors('occupant_id');
+        ->post(route('occupancies.store'), checkInInput(ContractLine::where('room_id', $room->id)->sole(), $woman))
+        ->assertSessionHasNoErrors();
+
+    expect(Occupancy::where('occupant_id', $woman->id)->whereNull('check_out_date')->sole()->room_id)->toBe($room->id);
 });
 
 test('refuses check-ins under a contract that is not running', function () {

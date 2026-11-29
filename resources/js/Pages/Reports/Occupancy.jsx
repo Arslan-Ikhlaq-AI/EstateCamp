@@ -147,7 +147,6 @@ export default function Occupancy({ company, prepared, period, summary, properti
             ),
         },
         { id: 'type', header: t('reports.occupancy.columns.roomType'), cell: (row) => row.type },
-        { id: 'gender', header: t('reports.occupancy.vacancies.columns.gender'), cell: (row) => (row.genderPolicy ? t(`gender.${row.genderPolicy}`) : '—') },
         { id: 'sleeps', header: t('reports.occupancy.vacancies.columns.sleeps'), align: 'end', cell: (row) => <span className="tabular-nums">{formatNumber(row.capacity)}</span> },
         {
             id: 'rent',
@@ -203,11 +202,10 @@ export default function Occupancy({ company, prepared, period, summary, properti
                 t('reports.common.columns.property'),
                 t('reports.occupancy.vacancies.columns.room'),
                 t('reports.occupancy.columns.roomType'),
-                t('reports.occupancy.vacancies.columns.gender'),
                 t('reports.occupancy.vacancies.columns.sleeps'),
                 t('reports.occupancy.vacancies.columns.rent'),
             ],
-            rows: () => vacancies.map((row) => [row.property, row.number, row.type, row.genderPolicy ? t(`gender.${row.genderPolicy}`) : '', row.capacity, row.monthlyRent]),
+            rows: () => vacancies.map((row) => [row.property, row.number, row.type, row.capacity, row.monthlyRent]),
         },
         {
             key: 'trend',

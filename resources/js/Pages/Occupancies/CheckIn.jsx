@@ -1,7 +1,6 @@
 import { FormSection, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { FieldGroup } from '@/components/ui/field';
@@ -9,30 +8,20 @@ import { todayIso } from '@/hooks/use-leasing-format';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CircleAlertIcon, DoorOpenIcon, FileSignatureIcon, MarsIcon, UserPlusIcon, VenusIcon } from 'lucide-react';
+import { CircleAlertIcon, DoorOpenIcon, FileSignatureIcon, UserPlusIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { useRoomPlacement } from '../Rooms/Partials/RoomBits';
 
-const GENDER_ICONS = { male: MarsIcon, female: VenusIcon };
-
 /**
- * The room the chosen contract line rents: where it is, who it is for and
- * how many of the people it sleeps are staying, with why nobody can check
- * in when it is full, out of service or for the other gender.
+ * The room the chosen contract line rents: where it is and how many of the
+ * people it sleeps are staying, with why nobody can check in when it is
+ * full or out of service.
  */
-function RoomCard({ line, occupantGender }) {
+function RoomCard({ line }) {
     const { t, formatNumber } = useTranslation();
     const placement = useRoomPlacement();
-    const GenderIcon = GENDER_ICONS[line.genderPolicy];
     const placesLeft = Math.max(0, line.capacity - line.staying);
-    const isForOtherGender = Boolean(occupantGender) && ['male', 'female'].includes(line.genderPolicy) && line.genderPolicy !== occupantGender;
-    const problem = !line.isInService
-        ? t('leasing.checkIn.room.outOfService')
-        : placesLeft === 0
-          ? t('leasing.checkIn.room.full')
-          : isForOtherGender
-            ? t(`leasing.checkIn.room.onlyFor.${line.genderPolicy}`)
-            : null;
+    const problem = !line.isInService ? t('leasing.checkIn.room.outOfService') : placesLeft === 0 ? t('leasing.checkIn.room.full') : null;
 
     return (
         <div className="flex flex-col gap-3 rounded-xl p-4 ring-1 ring-foreground/10">
@@ -41,15 +30,7 @@ function RoomCard({ line, occupantGender }) {
                     <DoorOpenIcon className="size-5" />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold">{t('leasing.lines.roomName', { room: line.roomNumber })}</span>
-                        {line.genderPolicy && (
-                            <Badge variant="secondary">
-                                {GenderIcon && <GenderIcon data-icon="inline-start" />}
-                                {t(`gender.${line.genderPolicy}`)}
-                            </Badge>
-                        )}
-                    </div>
+                    <span className="font-semibold">{t('leasing.lines.roomName', { room: line.roomNumber })}</span>
                     {placement(line) && <span className="text-sm text-muted-foreground">{placement(line)}</span>}
                 </div>
                 <div className="flex flex-col items-end text-end">
@@ -79,7 +60,6 @@ export default function CheckIn({ lines, selectedLineId, selectedOccupantId, occ
         notes: '',
     });
     const { data, setData, errors, processing } = form;
-    const occupant = occupants.find((person) => person.id === data.occupant_id);
     const selectedLine = lines.find((line) => line.id === selectedLineId);
     const title = t('leasing.checkIn.title');
 
@@ -180,7 +160,7 @@ export default function CheckIn({ lines, selectedLineId, selectedOccupantId, occ
                                 </FormSection>
 
                                 <FormSection title={t('leasing.checkIn.room.title')} description={t('leasing.checkIn.room.description')}>
-                                    <RoomCard line={selectedLine} occupantGender={occupant?.gender} />
+                                    <RoomCard line={selectedLine} />
                                 </FormSection>
 
                                 <FormSection title={t('leasing.checkIn.when.title')} description={t('leasing.checkIn.when.description')}>

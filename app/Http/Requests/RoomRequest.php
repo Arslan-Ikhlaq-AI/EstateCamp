@@ -49,8 +49,6 @@ class RoomRequest extends FormRequest
             ],
             'block' => ['nullable', 'string', 'max:50'],
             'floor_number' => ['nullable', 'integer', 'between:-5,200'],
-            'room_type_id' => ['required', 'integer', Rule::exists('room_types', 'id')],
-            'gender_policy' => ['nullable', Rule::in(Room::GENDER_POLICIES)],
             'capacity' => [
                 'required', 'integer', 'between:1,100',
                 // A room cannot shrink below the people checked into it.
@@ -59,7 +57,7 @@ class RoomRequest extends FormRequest
                     $staying = $room instanceof Room ? $room->peopleStaying() : 0;
 
                     if ((int) $value < $staying) {
-                        $fail("{$staying} people are staying in this room, so it must sleep at least {$staying}.");
+                        $fail("{$staying} people are staying in this room, so it must be available for at least {$staying}.");
                     }
                 },
             ],
@@ -83,8 +81,7 @@ class RoomRequest extends FormRequest
     {
         return [
             'property_id' => 'property',
-            'room_type_id' => 'room type',
-            'capacity' => 'sleeps',
+            'capacity' => 'available for',
             'monthly_rent' => 'rent per month',
             'photos.*' => 'photo',
         ];

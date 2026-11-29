@@ -174,7 +174,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::resource('extra-incomes', ExtraIncomeController::class)->only(['index', 'create', 'store', 'edit', 'update'])->parameters(['extra-incomes' => 'extraIncome'])->whereNumber('extraIncome');
     Route::post('extra-incomes/{extraIncome}/status', [ExtraIncomeController::class, 'changeStatus'])->whereNumber('extraIncome')->name('extra-incomes.status');
     Route::get('extra-incomes/{extraIncome}/invoice', [ExtraIncomeController::class, 'invoice'])->whereNumber('extraIncome')->name('extra-incomes.invoice');
-    Route::resource('rooms', RoomController::class)->except(['show', 'destroy']);
+    Route::resource('rooms', RoomController::class)->except(['destroy']);
     Route::resource('apartments', ApartmentController::class)->except(['destroy']);
     Route::resource('shops', ShopController::class)->except(['destroy']);
 

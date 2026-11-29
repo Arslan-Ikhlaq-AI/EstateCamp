@@ -19,8 +19,6 @@ function validRoomInput(Property $property, array $overrides = []): array
         'room_number' => '301',
         'block' => 'B',
         'floor_number' => 3,
-        'room_type_id' => RoomType::where('slug', 'shared_room')->value('id'),
-        'gender_policy' => 'male',
         'capacity' => 4,
         'area_sqm' => 24,
         'monthly_rent' => 2600,
@@ -78,14 +76,24 @@ describe('for the seeded demo company', function () {
             ->assertInertia(fn (Assert $page) => $page->where('rooms.total', $total));
     })->with([
         'property' => [['properties' => ['HFM-JBA-01']], 5],
-        'type' => [['types' => ['dormitory']], 2],
         'status' => [['status' => ['under_maintenance']], 1],
-        'gender' => [['gender' => ['female']], 2],
         'vacant' => [['availability' => ['vacant']], 5],
         'occupied' => [['availability' => ['occupied']], 4],
         'search by room number' => [['search' => '20'], 4],
         'search by property name' => [['search' => 'jebel'], 5],
     ]);
+
+    test('has no room type or gender filter', function () {
+        $this->actingAs($this->superAdmin)
+            ->get(route('rooms.index', ['types' => ['dormitory'], 'gender' => ['female']]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rooms.total', 10)
+                ->missing('filters.types')
+                ->missing('filters.gender')
+                ->missing('facets.types')
+                ->missing('facets.gender')
+            );
+    });
 
     test('counts each filter option against the other filters', function () {
         $this->actingAs($this->superAdmin)
@@ -165,6 +173,7 @@ describe('for the seeded demo company', function () {
         $room = $this->alQuoz->rooms()->where('room_number', '301')->sole();
 
         expect($room->company_id)->toBe($this->alQuoz->company_id)
+            ->and($room->roomType->slug)->toBe('dormitory')
             ->and($room->amenities)->toBe(['air_conditioning', 'wifi'])
             ->and((float) $room->monthly_rent)->toBe(2600.0);
         expect($room->attachments()->where('is_primary', true)->count())->toBe(1);
@@ -185,6 +194,14 @@ describe('for the seeded demo company', function () {
         'sleeps nobody' => [['capacity' => 0], 'capacity'],
         'unknown amenity' => [['amenities' => ['pool']], 'amenities.0'],
     ]);
+
+    test('saves every room as a dormitory, whatever type is sent', function () {
+        $this->actingAs($this->superAdmin)
+            ->post(route('rooms.store'), validRoomInput($this->alQuoz, ['room_type_id' => RoomType::where('slug', 'private_room')->value('id')]))
+            ->assertSessionHasNoErrors();
+
+        expect($this->alQuoz->rooms()->where('room_number', '301')->sole()->room_type_id)->toBe(RoomType::dormitoryId());
+    });
 
     test('refuses a property from another company', function () {
         $otherProperty = Property::factory()->create();
@@ -207,6 +224,9 @@ describe('for the seeded demo company', function () {
                 ->component('Rooms/Form')
                 ->where('room.room_number', '101')
                 ->has('room.photos', 2)
+                ->missing('room.room_type_id')
+                ->missing('roomTypes')
+                ->missing('genderPolicies')
             );
 
         $this->actingAs($this->superAdmin)
@@ -241,9 +261,26 @@ describe('for the seeded demo company', function () {
         expect($room->refresh()->capacity)->toBe(8);
     });
 
+    test('shows a room with its details and photos', function () {
+        $room = $this->alQuoz->rooms()->where('room_number', '101')->sole();
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('rooms.show', $room))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Rooms/Show')
+                ->where('currency', 'AED')
+                ->where('room.number', '101')
+                ->where('room.property.code', 'HFM-AQZ-01')
+                ->where('room.capacity', 8)
+                ->where('room.photos.0.url', '/images/demo/room-dormitory.svg')
+            );
+    });
+
     test('hides other companies\' rooms', function () {
         $otherRoom = Room::factory()->create();
 
+        $this->actingAs($this->superAdmin)->get(route('rooms.show', $otherRoom))->assertNotFound();
         $this->actingAs($this->superAdmin)->get(route('rooms.edit', $otherRoom))->assertNotFound();
         $this->actingAs($this->superAdmin)
             ->put(route('rooms.update', $otherRoom), validRoomInput($this->alQuoz))

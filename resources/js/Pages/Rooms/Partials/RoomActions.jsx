@@ -5,18 +5,17 @@ import {
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { Building2Icon, ListFilterIcon, MoreHorizontalIcon, PencilIcon, WrenchIcon } from 'lucide-react';
+import { EyeIcon, MoreHorizontalIcon, PencilIcon, WrenchIcon } from 'lucide-react';
 
 /**
- * The "more" menu for one room. `onImage` styles the trigger for use on top
- * of a photo.
+ * The "more" menu for one room: view, edit and report a problem. `onImage`
+ * styles the trigger for use on top of a photo.
  */
 export default function RoomActions({ room, onImage = false }) {
     const { t } = useTranslation();
@@ -50,25 +49,14 @@ export default function RoomActions({ room, onImage = false }) {
                             {t('roomList.actions.edit')}
                         </DropdownMenuItem>
                     )}
+                    <DropdownMenuItem render={<Link href={route('rooms.show', room.id)} />}>
+                        <EyeIcon />
+                        {t('roomList.actions.view')}
+                    </DropdownMenuItem>
                     {can('maintenance.create') && (
                         <DropdownMenuItem render={<Link href={route('maintenance.create', { property: room.property.id, room: room.id })} />}>
                             <WrenchIcon />
                             {t('maintenance.reportProblem')}
-                        </DropdownMenuItem>
-                    )}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                    <DropdownMenuItem
-                        render={<Link href={route('rooms.index', { properties: [room.property.code] })} />}
-                    >
-                        <ListFilterIcon />
-                        {t('roomList.actions.sameProperty')}
-                    </DropdownMenuItem>
-                    {can('properties.edit') && (
-                        <DropdownMenuItem render={<Link href={route('properties.edit', room.property.id)} />}>
-                            <Building2Icon />
-                            {t('roomList.actions.property')}
                         </DropdownMenuItem>
                     )}
                 </DropdownMenuGroup>

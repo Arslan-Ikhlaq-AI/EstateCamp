@@ -2,7 +2,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { defaultRoomTypeId } from '@/Pages/Rooms/Partials/roomOptions';
 import {
     BedDoubleIcon,
     BlocksIcon,
@@ -413,7 +412,7 @@ function UnitGroup({ kind, mode, group, page, onPage, errors, onChange, onRemove
  * the new rows below already use, so an added unit skips them. `canAdd` is
  * false once the property holds all the units it can.
  */
-export default function SavedUnits({ kind, mode, saved, places = [], edits, removed, onEditsChange, onRemovedChange, errors, roomTypes, taken, fallbackNumber, canAdd }) {
+export default function SavedUnits({ kind, mode, saved, places = [], edits, removed, onEditsChange, onRemovedChange, errors, taken, fallbackNumber, canAdd }) {
     const { t, formatNumber } = useTranslation();
     const [pages, setPages] = useState({});
     const [focusKey, setFocusKey] = useState(null);
@@ -507,7 +506,7 @@ export default function SavedUnits({ kind, mode, saved, places = [], edits, remo
             floor_number: place?.floor_number ?? null,
             block: place?.block ?? null,
             area_sqm: last?.area_sqm ?? '',
-            ...(kind === 'rooms' && { capacity: String(last?.capacity || 4), room_type_id: last?.room_type_id ?? defaultRoomTypeId(roomTypes) }),
+            ...(kind === 'rooms' && { capacity: String(last?.capacity || 4) }),
             ...(kind === 'apartments' && { bedrooms: String(last?.bedrooms ?? 1) }),
         };
 

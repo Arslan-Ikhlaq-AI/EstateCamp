@@ -89,13 +89,7 @@ class CheckInRequest extends CompanyScopedRequest
         $staying = $room->occupancies()->whereNull('check_out_date')->count();
 
         if ($staying >= $room->capacity) {
-            return ['contract_line_id' => "Room {$room->room_number} sleeps {$room->capacity} and {$staying} people are already staying in it."];
-        }
-
-        $policy = $room->gender_policy;
-
-        if (in_array($policy, ['male', 'female'], true) && $policy !== $occupant->gender) {
-            return ['occupant_id' => "Room {$room->room_number} is for ".($policy === 'male' ? 'men' : 'women').' only.'];
+            return ['contract_line_id' => "Room {$room->room_number} is available for {$room->capacity} and {$staying} people are already staying in it."];
         }
 
         return [];

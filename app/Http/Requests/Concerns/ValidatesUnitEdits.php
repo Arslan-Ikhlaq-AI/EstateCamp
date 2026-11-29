@@ -83,7 +83,6 @@ trait ValidatesUnitEdits
         return [
             ...$rules,
             'unit_edits.rooms.*.capacity' => ['required', 'integer', 'between:1,100'],
-            'unit_edits.rooms.*.room_type_id' => ['nullable', 'required_without:unit_edits.rooms.*.id', 'integer', Rule::exists('room_types', 'id')],
             'unit_edits.apartments.*.bedrooms' => ['required', 'integer', 'between:0,20'],
         ];
     }
@@ -127,7 +126,7 @@ trait ValidatesUnitEdits
             $people = (int) ($staying[$edit['id']] ?? 0);
 
             if ((int) $edit['capacity'] < $people) {
-                $validator->errors()->add("unit_edits.rooms.{$key}.capacity", "{$people} people are staying in room {$edit['number']}, so it must sleep at least {$people}.");
+                $validator->errors()->add("unit_edits.rooms.{$key}.capacity", "{$people} people are staying in room {$edit['number']}, so it must be available for at least {$people}.");
             }
         }
     }
@@ -207,7 +206,6 @@ trait ValidatesUnitEdits
             'unit_edits.*.*.block' => 'block',
             'unit_edits.*.*.area_sqm' => 'area',
             'unit_edits.rooms.*.capacity' => 'people',
-            'unit_edits.rooms.*.room_type_id' => 'room type',
             'unit_edits.apartments.*.bedrooms' => 'bedrooms',
         ];
     }

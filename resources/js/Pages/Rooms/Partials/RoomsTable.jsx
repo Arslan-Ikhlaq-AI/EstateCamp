@@ -13,7 +13,6 @@ import { cn } from '@/lib/utils';
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, DoorOpenIcon } from 'lucide-react';
 import RoomActions from './RoomActions';
 import { AmenityIcons, AvailabilityBadge, RoomStatusBadge, useRoomPlacement } from './RoomBits';
-import { GENDER_ICONS } from './roomOptions';
 
 /**
  * Table columns in display order. `sort` is the server sort key a header
@@ -22,7 +21,6 @@ import { GENDER_ICONS } from './roomOptions';
 export const ROOM_COLUMNS = [
     { id: 'room', sort: 'room', hideable: false },
     { id: 'property' },
-    { id: 'type' },
     { id: 'occupancy', sort: 'occupancy' },
     { id: 'rent', sort: 'rent', align: 'end' },
     { id: 'amenities' },
@@ -64,7 +62,7 @@ function SortableHead({ column, query, onSort, className, children }) {
 }
 
 function Cell({ column, room, currency }) {
-    const { t, tOr, formatCurrency } = useTranslation();
+    const { t, formatCurrency } = useTranslation();
     const placement = useRoomPlacement();
 
     switch (column.id) {
@@ -90,21 +88,6 @@ function Cell({ column, room, currency }) {
                     <span className="font-mono text-xs text-muted-foreground">{room.property.code}</span>
                 </div>
             );
-        case 'type': {
-            const GenderIcon = GENDER_ICONS[room.genderPolicy];
-
-            return (
-                <div className="flex flex-col">
-                    <span>{tOr(`roomTypes.${room.typeSlug}`, room.type)}</span>
-                    {room.genderPolicy && (
-                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                            {GenderIcon && <GenderIcon className="size-3" />}
-                            {t(`gender.${room.genderPolicy}`)}
-                        </span>
-                    )}
-                </div>
-            );
-        }
         case 'occupancy':
             return (
                 <div className="flex w-36 items-center justify-between gap-2">

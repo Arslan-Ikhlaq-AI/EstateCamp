@@ -263,7 +263,6 @@ export default function Form({
     documentTypes,
     requiredDocumentTypes,
     landlords,
-    roomTypes,
     paymentsPerYear,
     currency,
     banks,
@@ -477,7 +476,6 @@ export default function Form({
                                     units={data.units}
                                     onChange={(units) => setData('units', units)}
                                     errors={errors}
-                                    roomTypes={roomTypes}
                                     summary={unitSummary}
                                     saved={existingUnits ?? null}
                                     edits={data.unit_edits}

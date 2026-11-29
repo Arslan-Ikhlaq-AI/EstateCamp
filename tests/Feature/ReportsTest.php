@@ -181,7 +181,7 @@ describe('occupancy', function () {
                 ->where('summary.roomOccupancy', ['total' => 10, 'occupied' => 9, 'available' => 0, 'outOfService' => 1, 'occupancyRate' => 100])
                 ->where('properties.0.roomOccupancy.occupancyRate', 100)
                 ->where('properties.0.potentialRent', 12000)
-                ->has('roomTypes', 3)
+                ->has('roomTypes', 1)
                 ->has('vacancies', 0)
                 ->where('gender', ['male' => 25, 'female' => 2])
                 ->where('nationalities.0', ['nationality' => 'Indian', 'group' => 'named', 'count' => 9])

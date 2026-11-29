@@ -477,7 +477,6 @@ class DashboardController extends Controller
             'propertyCode' => $room->property->code,
             'type' => $room->roomType->name,
             'typeSlug' => $room->roomType->slug,
-            'genderPolicy' => $room->gender_policy,
             'capacity' => $room->capacity,
             'occupied' => $room->is_occupied,
             'monthlyRent' => $room->monthly_rent === null ? null : (float) $room->monthly_rent,

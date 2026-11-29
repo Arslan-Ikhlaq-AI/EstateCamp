@@ -37,7 +37,7 @@ class OccupancyController extends Controller
             ->whereDate('end_date', '>=', today())
             ->whereHas('contract', fn (Builder $contracts) => $contracts->where('status', 'active')
                 ->when($occupant, fn (Builder $query) => $query->where('client_id', $occupant->client_id)))
-            ->with(['contract:id,contract_number,client_id', 'contract.client:id,name', 'property:id,name', 'room:id,room_number,block,floor_number,capacity,gender_policy,status'])
+            ->with(['contract:id,contract_number,client_id', 'contract.client:id,name', 'property:id,name', 'room:id,room_number,block,floor_number,capacity,status'])
             ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $stays->whereNull('check_out_date')])
             ->orderBy('contract_id')
             ->orderBy('id')
@@ -54,7 +54,6 @@ class OccupancyController extends Controller
                 'roomNumber' => $line->room->room_number,
                 'block' => $line->room->block,
                 'floor' => $line->room->floor_number,
-                'genderPolicy' => $line->room->gender_policy,
                 'isInService' => $line->room->status === 'active',
                 'capacity' => $line->capacity(),
                 'staying' => $line->staying_count,

@@ -20,7 +20,6 @@ use App\Models\PropertyDocument;
 use App\Models\PropertyType;
 use App\Models\Room;
 use App\Models\RoomRental;
-use App\Models\RoomType;
 use App\Models\Shop;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -309,7 +308,7 @@ class PropertyController extends Controller
             ->selectRaw('room_id, count(*) as people')
             ->groupBy('room_id')
             ->pluck('people', 'room_id');
-        $sizes = ['rooms' => ['capacity', 'room_type_id'], 'shops' => [], 'apartments' => ['bedrooms']];
+        $sizes = ['rooms' => ['capacity'], 'shops' => [], 'apartments' => ['bedrooms']];
 
         return collect(Property::UNIT_NUMBER_COLUMNS)
             ->map(fn (string $column, string $kind) => $property->{$kind}()
@@ -368,7 +367,6 @@ class PropertyController extends Controller
                 ->get(['id', 'name', 'slug']),
             'documentTypes' => PropertyDocument::TYPES,
             'requiredDocumentTypes' => PropertyDocument::REQUIRED_TYPES,
-            'roomTypes' => RoomType::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
             'paymentsPerYear' => HeadLease::PAYMENTS_PER_YEAR,
             'countries' => array_column(CompanyOnboardingController::countries(), 'code'),
             'defaultLocation' => ['country_code' => $company->country_code ?: 'AE', 'city' => $company->city ?? ''],

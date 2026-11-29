@@ -1,11 +1,9 @@
-import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Building2Icon, DoorOpenIcon } from 'lucide-react';
 import { useState } from 'react';
 import { AmenityIcons, AvailabilityBadge, RoomStatusBadge, useRoomPlacement } from './RoomBits';
-import { GENDER_ICONS } from './roomOptions';
 
 function RoomPhoto({ src }) {
     const [hasFailed, setHasFailed] = useState(false);
@@ -43,9 +41,8 @@ function Stat({ label, value }) {
  * room form, where `actions` is left out.
  */
 export default function RoomCard({ room, currency, actions, className }) {
-    const { t, tOr, formatCurrency, formatNumber } = useTranslation();
+    const { t, formatCurrency, formatNumber } = useTranslation();
     const placement = useRoomPlacement();
-    const GenderIcon = GENDER_ICONS[room.genderPolicy];
 
     return (
         <article
@@ -57,16 +54,7 @@ export default function RoomCard({ room, currency, actions, className }) {
             <div className="relative aspect-[2/1] overflow-hidden bg-muted">
                 <RoomPhoto key={room.photoUrl} src={room.photoUrl} />
                 <div className="absolute inset-0 bg-linear-to-t from-black/50 via-black/0 to-black/25" />
-                <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-                    {room.typeSlug ? (
-                        <Badge variant="outline" className="border-white/30 bg-black/40 text-white backdrop-blur">
-                            {tOr(`roomTypes.${room.typeSlug}`, room.type)}
-                        </Badge>
-                    ) : (
-                        <span />
-                    )}
-                    {actions}
-                </div>
+                {actions && <div className="absolute end-3 top-3">{actions}</div>}
                 {room.property && (
                     <span className="absolute inset-x-3 bottom-2.5 flex items-center gap-1.5 text-xs text-white/90">
                         <Building2Icon className="size-3.5 shrink-0" />
@@ -91,25 +79,12 @@ export default function RoomCard({ room, currency, actions, className }) {
                     <AvailabilityBadge room={room} />
                 </div>
 
-                <dl className="grid grid-cols-3 gap-3">
+                <dl className="grid grid-cols-2 gap-3">
                     <Stat
                         label={t('roomList.columns.rent')}
                         value={room.monthlyRent === null ? '—' : formatCurrency(room.monthlyRent, currency)}
                     />
                     <Stat label={t('roomForm.fields.area')} value={room.areaSqm ? `${formatNumber(room.areaSqm)} m²` : '—'} />
-                    <Stat
-                        label={t('roomForm.fields.gender')}
-                        value={
-                            room.genderPolicy ? (
-                                <span className="flex items-center gap-1">
-                                    {GenderIcon && <GenderIcon className="size-3.5" />}
-                                    {t(`gender.${room.genderPolicy}`)}
-                                </span>
-                            ) : (
-                                t('roomForm.fields.anyGender')
-                            )
-                        }
-                    />
                 </dl>
 
                 <Separator className="mt-auto" />

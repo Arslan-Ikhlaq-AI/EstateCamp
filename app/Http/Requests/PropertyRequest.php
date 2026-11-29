@@ -12,7 +12,6 @@ use App\Models\Landlord;
 use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\PropertyType;
-use App\Models\Room;
 use App\Models\Shop;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -252,9 +251,7 @@ class PropertyRequest extends FormRequest
         return [
             'units' => ['nullable', 'array'],
             ...$batch('rooms'),
-            'units.rooms.*.room_type_id' => ['required', 'integer', Rule::exists('room_types', 'id')],
             'units.rooms.*.capacity' => ['required', 'integer', 'between:1,100'],
-            'units.rooms.*.gender_policy' => ['nullable', Rule::in(Room::GENDER_POLICIES)],
             'units.rooms.*.monthly_rent' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             ...$batch('shops'),
             'units.shops.*.shop_type' => ['nullable', Rule::in(Shop::TYPES)],
@@ -411,7 +408,6 @@ class PropertyRequest extends FormRequest
             'units.*.*.floor_number' => 'floor',
             'units.*.*.block' => 'block',
             'units.*.*.area_sqm' => 'area',
-            'units.rooms.*.room_type_id' => 'room type',
             'units.rooms.*.capacity' => 'people per room',
             ...$this->unitEditAttributes(),
             ...$this->chequeAttributes(),

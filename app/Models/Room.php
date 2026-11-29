@@ -19,7 +19,6 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'block',
     'floor_number',
     'room_type_id',
-    'gender_policy',
     'capacity',
     'is_occupied',
     'area_sqm',
@@ -35,8 +34,6 @@ class Room extends Model
 
     public const STATUSES = ['active', 'inactive', 'under_maintenance'];
 
-    public const GENDER_POLICIES = ['male', 'female', 'mixed'];
-
     public const AMENITIES = [
         'air_conditioning',
         'wifi',
@@ -49,6 +46,16 @@ class Room extends Model
         'balcony',
         'tv',
     ];
+
+    /**
+     * Every room is a dormitory, so a new room is given that type.
+     */
+    protected static function booted(): void
+    {
+        static::creating(function (Room $room): void {
+            $room->room_type_id ??= RoomType::dormitoryId();
+        });
+    }
 
     /**
      * Rooms split into occupied, available (vacant rooms that are active) and

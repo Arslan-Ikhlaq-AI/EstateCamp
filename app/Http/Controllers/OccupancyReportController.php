@@ -114,7 +114,6 @@ class OccupancyReportController extends Controller
                     'propertyCode' => $room->property->code,
                     'number' => $room->room_number,
                     'type' => $room->roomType->name,
-                    'genderPolicy' => $room->gender_policy,
                     'capacity' => $room->capacity,
                     'monthlyRent' => $room->monthly_rent === null ? null : (float) $room->monthly_rent,
                 ])

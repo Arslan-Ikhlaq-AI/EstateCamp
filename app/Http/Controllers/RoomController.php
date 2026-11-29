@@ -9,7 +9,6 @@ use App\Models\Company;
 use App\Models\Property;
 use App\Models\Room;
 use App\Models\RoomAttachment;
-use App\Models\RoomType;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -45,7 +44,6 @@ class RoomController extends Controller
 
         $query = $this->filteredQuery($company, $filters)->with([
             'property:id,name,code',
-            'roomType:id,name,slug',
             'attachments' => fn ($attachments) => $attachments->where('is_primary', true),
         ]);
 
@@ -99,6 +97,30 @@ class RoomController extends Controller
     }
 
     /**
+     * Show one room with its details, photos and notes.
+     */
+    public function show(Request $request, Room $room): Response
+    {
+        abort_unless($room->company_id === $request->user()->company_id, 404);
+
+        $room->load(['property:id,name,code', 'attachments' => fn ($query) => $query->orderByDesc('is_primary')->orderBy('sort_order')]);
+
+        return Inertia::render('Rooms/Show', [
+            'currency' => Company::findOrFail($room->company_id)->default_currency,
+            'room' => [
+                ...$this->roomDetails($room),
+                'photos' => $room->attachments->map(fn (RoomAttachment $photo) => [
+                    'id' => $photo->id,
+                    'url' => $photo->file_url ?? $photo->thumbnail_url,
+                ]),
+                'notes' => $room->notes,
+                'createdAt' => $room->created_at->toDateString(),
+                'updatedAt' => $room->updated_at->toDateString(),
+            ],
+        ]);
+    }
+
+    /**
      * Show the form for editing a room.
      */
     public function edit(Request $request, Room $room): Response
@@ -111,7 +133,7 @@ class RoomController extends Controller
             'room' => [
                 'id' => $room->id,
                 ...$room->only([
-                    'property_id', 'room_number', 'block', 'floor_number', 'room_type_id', 'gender_policy',
+                    'property_id', 'room_number', 'block', 'floor_number',
                     'capacity', 'is_occupied', 'area_sqm', 'monthly_rent', 'status', 'notes',
                 ]),
                 'amenities' => $room->amenities ?? [],
@@ -160,9 +182,7 @@ class RoomController extends Controller
             'currency' => $company->default_currency,
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
             'layouts' => $this->unitLayouts($company, 'rooms'),
-            'roomTypes' => RoomType::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
             'statuses' => Room::STATUSES,
-            'genderPolicies' => Room::GENDER_POLICIES,
             'amenities' => Room::AMENITIES,
         ];
     }
@@ -214,7 +234,7 @@ class RoomController extends Controller
      * The list options from the query string. Unknown values fall back to the
      * defaults rather than failing, so a stale or hand-edited link still opens.
      *
-     * @return array{search: string, properties: list<string>, clients: list<string>, types: list<string>, status: list<string>, gender: list<string>, availability: list<string>, sort: string, direction: string, perPage: int}
+     * @return array{search: string, properties: list<string>, clients: list<string>, status: list<string>, availability: list<string>, sort: string, direction: string, perPage: int}
      */
     private function filters(Request $request): array
     {
@@ -225,9 +245,7 @@ class RoomController extends Controller
             'search' => $request->string('search')->trim()->limit(100, '')->toString(),
             'properties' => $this->listParameter($request, 'properties'),
             'clients' => array_values(array_filter($this->listParameter($request, 'clients'), 'ctype_digit')),
-            'types' => $this->listParameter($request, 'types'),
             'status' => array_values(array_intersect($this->listParameter($request, 'status'), Room::STATUSES)),
-            'gender' => array_values(array_intersect($this->listParameter($request, 'gender'), Room::GENDER_POLICIES)),
             'availability' => array_values(array_intersect($this->listParameter($request, 'availability'), self::AVAILABILITY)),
             'sort' => in_array($sort, self::SORTS, true) ? $sort : 'room',
             'direction' => $request->input('direction') === 'desc' ? 'desc' : 'asc',
@@ -268,12 +286,8 @@ class RoomController extends Controller
                 ->whereHas('property', fn (Builder $properties) => $properties->whereIn('code', $filters['properties'])))
             ->when($except !== 'clients' && $filters['clients'] !== [], fn (Builder $query) => $query
                 ->heldByClients($filters['clients']))
-            ->when($except !== 'types' && $filters['types'] !== [], fn (Builder $query) => $query
-                ->whereHas('roomType', fn (Builder $types) => $types->whereIn('slug', $filters['types'])))
             ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query
                 ->whereIn('status', $filters['status']))
-            ->when($except !== 'gender' && $filters['gender'] !== [], fn (Builder $query) => $query
-                ->whereIn('gender_policy', $filters['gender']))
             ->when($except !== 'availability' && $filters['availability'] !== [], fn (Builder $query) => $query
                 ->where(function (Builder $query) use ($filters) {
                     if (in_array('vacant', $filters['availability'], true)) {
@@ -334,9 +348,7 @@ class RoomController extends Controller
             ->map(fn (mixed $aggregate) => (int) $aggregate);
 
         $propertyCounts = $count('properties', 'property_id');
-        $typeCounts = $count('types', 'room_type_id');
         $statusCounts = $count('status', 'status');
-        $genderCounts = $count('gender', 'gender_policy');
         $availabilityQuery = fn () => $this->filteredQuery($company, $filters, except: 'availability');
 
         return [
@@ -348,15 +360,7 @@ class RoomController extends Controller
                     'count' => $propertyCounts->get($property->id, 0),
                 ])
                 ->all(),
-            'types' => RoomType::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug'])
-                ->map(fn (RoomType $type) => [
-                    'value' => $type->slug,
-                    'label' => $type->name,
-                    'count' => $typeCounts->get($type->id, 0),
-                ])
-                ->all(),
             'status' => array_map(fn (string $status) => ['value' => $status, 'count' => $statusCounts->get($status, 0)], Room::STATUSES),
-            'gender' => array_map(fn (string $gender) => ['value' => $gender, 'count' => $genderCounts->get($gender, 0)], Room::GENDER_POLICIES),
             'availability' => [
                 ['value' => 'vacant', 'count' => $this->whereAvailable($availabilityQuery())->count()],
                 ['value' => 'occupied', 'count' => $availabilityQuery()->where('is_occupied', true)->count()],
@@ -404,9 +408,6 @@ class RoomController extends Controller
             'block' => $room->block,
             'floor' => $room->floor_number,
             'property' => $room->property->only(['id', 'name', 'code']),
-            'type' => $room->roomType->name,
-            'typeSlug' => $room->roomType->slug,
-            'genderPolicy' => $room->gender_policy,
             'capacity' => $room->capacity,
             'occupied' => $room->is_occupied,
             'available' => $room->status === 'active' && ! $room->is_occupied,

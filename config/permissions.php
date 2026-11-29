@@ -86,7 +86,7 @@ return [
                 'edit' => ['properties.edit', 'properties.update', 'head-leases.deposit-image'],
             ],
             'rooms' => [
-                'view' => ['rooms.index'],
+                'view' => ['rooms.index', 'rooms.show'],
                 'create' => ['rooms.create', 'rooms.store'],
                 'edit' => ['rooms.edit', 'rooms.update'],
             ],

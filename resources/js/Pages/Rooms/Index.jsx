@@ -46,9 +46,7 @@ const SEARCH_INPUT_ID = 'room-search';
 const DEFAULT_QUERY = {
     search: '',
     properties: [],
-    types: [],
     status: [],
-    gender: [],
     availability: [],
     sort: 'room',
     direction: 'asc',

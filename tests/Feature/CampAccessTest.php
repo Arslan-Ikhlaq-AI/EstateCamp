@@ -6,7 +6,6 @@ use App\Models\Invoice;
 use App\Models\Occupancy;
 use App\Models\Property;
 use App\Models\Room;
-use App\Models\RoomType;
 use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\UserRole;
@@ -52,6 +51,7 @@ test('shows a camp boss only their camp, and everything at it', function () {
 
     $this->actingAs($boss)->get(route('properties.show', $this->alQuoz))->assertOk();
     $this->actingAs($boss)->get(route('properties.show', $this->jebelAli))->assertNotFound();
+    $this->actingAs($boss)->get(route('rooms.show', $otherRoom))->assertNotFound();
     $this->actingAs($boss)->get(route('rooms.edit', $otherRoom))->assertNotFound();
 
     // Every query made while they are signed in stops at their camp.
@@ -101,7 +101,6 @@ test('refuses work at another camp, even with its id typed in', function () {
     $manager = campUser(UserRole::AREA_MANAGER, [$this->alQuoz]);
     $room = [
         'room_number' => 'Z-901',
-        'room_type_id' => RoomType::query()->value('id'),
         'capacity' => 4,
         'status' => 'active',
     ];

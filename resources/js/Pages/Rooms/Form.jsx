@@ -32,7 +32,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
-    DoorOpenIcon,
     ImagePlusIcon,
     MinusIcon,
     PlusIcon,
@@ -41,21 +40,22 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import RoomCard from './Partials/RoomCard';
-import { AMENITY_ICONS, defaultRoomTypeId, GENDER_ICONS, ROOM_TYPE_ICONS } from './Partials/roomOptions';
+import { AMENITY_ICONS } from './Partials/roomOptions';
 
 const MAX_PHOTOS = 10;
 
 // Hides the browser's own number spinners; the steppers replace them.
 const NUMBER_INPUT = 'text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
-function initialData(room, propertyId, roomTypes) {
+/**
+ * Every room is saved as a dormitory, so the form does not ask for a type.
+ */
+function initialData(room, propertyId) {
     return {
         property_id: room?.property_id ?? propertyId ?? null,
         room_number: room?.room_number ?? '',
         block: room?.block ?? '',
         floor_number: room?.floor_number ?? '',
-        room_type_id: room?.room_type_id ?? defaultRoomTypeId(roomTypes),
-        gender_policy: room?.gender_policy ?? '',
         capacity: room?.capacity ?? 4,
         area_sqm: room?.area_sqm ?? '',
         monthly_rent: room?.monthly_rent ?? '',
@@ -194,14 +194,13 @@ function PhotoPicker({ existing, keepIds, files, onKeepChange, onFilesChange, er
     );
 }
 
-export default function Form({ room, propertyId, currency, properties, layouts, roomTypes, statuses, genderPolicies, amenities }) {
-    const { t, tOr } = useTranslation();
+export default function Form({ room, propertyId, currency, properties, layouts, statuses, amenities }) {
+    const { t } = useTranslation();
     const isEditing = room !== null;
-    const form = useForm(initialData(room, propertyId, roomTypes));
+    const form = useForm(initialData(room, propertyId));
     const { data, setData, errors, processing } = form;
 
     const property = properties.find((item) => item.id === data.property_id);
-    const roomType = roomTypes.find((item) => item.id === data.room_type_id);
     const title = isEditing ? t('roomForm.editTitle') : t('roomForm.addTitle');
     const capacity = Math.max(Number(data.capacity) || 0, 0);
     const isOccupied = Boolean(room?.is_occupied);
@@ -217,9 +216,6 @@ export default function Form({ room, propertyId, currency, properties, layouts, 
         block: data.block,
         floor: data.floor_number,
         property: property ? { name: property.name } : null,
-        type: roomType?.name,
-        typeSlug: roomType?.slug,
-        genderPolicy: data.gender_policy || null,
         capacity,
         occupied: isOccupied,
         monthlyRent: data.monthly_rent === '' ? null : Number(data.monthly_rent) || 0,
@@ -318,37 +314,6 @@ export default function Form({ room, propertyId, currency, properties, layouts, 
                             </FieldGroup>
                         </FormSection>
 
-                        <FormSection title={t('roomForm.sections.type.title')} description={t('roomForm.sections.type.description')}>
-                            <ToggleGroup
-                                aria-label={t('roomForm.sections.type.title')}
-                                variant="outline"
-                                value={[String(data.room_type_id)]}
-                                onValueChange={([value]) => value && setData('room_type_id', Number(value))}
-                                className="grid w-full gap-3 sm:grid-cols-3"
-                            >
-                                {roomTypes.map((type) => {
-                                    const Icon = ROOM_TYPE_ICONS[type.slug] ?? DoorOpenIcon;
-
-                                    return (
-                                        <ToggleGroupItem
-                                            key={type.id}
-                                            value={String(type.id)}
-                                            className="h-auto flex-col items-start gap-2 rounded-xl p-4 text-start whitespace-normal aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:ring-1 aria-pressed:ring-primary"
-                                        >
-                                            <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                                <Icon className="size-4.5" />
-                                            </span>
-                                            <span className="font-semibold">{tOr(`roomTypes.${type.slug}`, type.name)}</span>
-                                            <span className="text-xs font-normal text-muted-foreground">
-                                                {tOr(`roomForm.typeDescriptions.${type.slug}`, '')}
-                                            </span>
-                                        </ToggleGroupItem>
-                                    );
-                                })}
-                            </ToggleGroup>
-                            <FieldError>{errors.room_type_id}</FieldError>
-                        </FormSection>
-
                         <FormSection
                             title={t('roomForm.sections.capacity.title')}
                             description={t('roomForm.sections.capacity.description')}
@@ -420,29 +385,6 @@ export default function Form({ room, propertyId, currency, properties, layouts, 
 
                         <FormSection title={t('roomForm.sections.rules.title')} description={t('roomForm.sections.rules.description')}>
                             <FieldGroup className="grid gap-4 md:grid-cols-2">
-                                <Field>
-                                    <FieldLabel id="gender-label">{t('roomForm.fields.gender')}</FieldLabel>
-                                    <ToggleGroup
-                                        aria-labelledby="gender-label"
-                                        variant="outline"
-                                        spacing={0}
-                                        value={[data.gender_policy || 'any']}
-                                        onValueChange={([value]) => value && setData('gender_policy', value === 'any' ? '' : value)}
-                                    >
-                                        <ToggleGroupItem value="any">{t('roomForm.fields.anyGender')}</ToggleGroupItem>
-                                        {genderPolicies.map((gender) => {
-                                            const Icon = GENDER_ICONS[gender];
-
-                                            return (
-                                                <ToggleGroupItem key={gender} value={gender}>
-                                                    <Icon data-icon="inline-start" />
-                                                    {t(`gender.${gender}`)}
-                                                </ToggleGroupItem>
-                                            );
-                                        })}
-                                    </ToggleGroup>
-                                    <FieldError>{errors.gender_policy}</FieldError>
-                                </Field>
                                 <Field>
                                     <FieldLabel id="status-label">{t('roomForm.fields.status')}</FieldLabel>
                                     <ToggleGroup
