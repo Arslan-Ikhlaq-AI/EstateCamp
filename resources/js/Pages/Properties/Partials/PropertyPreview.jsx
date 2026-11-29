@@ -1,12 +1,14 @@
 import PropertyCover from '@/Components/PropertyCover';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useTranslation } from '@/hooks/use-translation';
+import { LOCALES, useTranslation } from '@/hooks/use-translation';
+import { countryNameIn } from '@/lib/places';
 import { cn } from '@/lib/utils';
 import { CalendarRangeIcon, ConciergeBellIcon, DoorOpenIcon, FileTextIcon, HouseIcon, LandmarkIcon, LayersIcon, MapPinIcon, StoreIcon } from 'lucide-react';
 import { FACILITIES } from './BuildingFacilities';
 import { hasFile } from './RequiredDocuments';
-import { unitNumbers } from './UnitBatches';
+import { isNewUnit } from './SavedUnits';
+import { unitNumbers } from '@/lib/unitNumbering';
 
 const STATUS_DOTS = { active: 'bg-success', inactive: 'bg-muted-foreground', under_maintenance: 'bg-warning' };
 
@@ -26,11 +28,14 @@ function Row({ icon: Icon, children }) {
  * its documents.
  */
 export default function PropertyPreview({ data, coverUrl, propertyTypes, landlords, savedUnits = 0 }) {
-    const { t, tOr, formatNumber, formatDate } = useTranslation();
+    const { t, tOr, formatNumber, formatDate, locale } = useTranslation();
     const type = propertyTypes.find((item) => String(item.id) === String(data.property_type_id));
-    const place = [data.area, data.city, data.country_code].filter(Boolean).join(', ');
-    const count = (kind) => data.units[kind].reduce((sum, batch) => sum + unitNumbers(batch.first_number, batch.count).length, 0);
-    const sleeps = data.units.rooms.reduce((sum, batch) => sum + unitNumbers(batch.first_number, batch.count).length * (Number(batch.capacity) || 0), 0);
+    const place = [data.city, countryNameIn(data.country_code, LOCALES[locale].intl)].filter(Boolean).join(', ');
+    const addedAlone = (kind) => Object.entries(data.unit_edits[kind]).filter(([key]) => isNewUnit(key)).map(([, unit]) => unit);
+    const count = (kind) => data.units[kind].reduce((sum, batch) => sum + unitNumbers(batch.first_number, batch.count).length, 0) + addedAlone(kind).length;
+    const sleeps =
+        data.units.rooms.reduce((sum, batch) => sum + unitNumbers(batch.first_number, batch.count).length * (Number(batch.capacity) || 0), 0) +
+        addedAlone('rooms').reduce((sum, room) => sum + (Number(room.capacity) || 0), 0);
     const units = [
         { key: 'rooms', icon: DoorOpenIcon, count: count('rooms') },
         { key: 'shops', icon: StoreIcon, count: count('shops') },

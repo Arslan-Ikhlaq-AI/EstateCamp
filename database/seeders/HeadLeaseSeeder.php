@@ -11,9 +11,10 @@ use Illuminate\Database\Seeder;
  * expired, and the three-year renewal running today. Al Quoz Worker Village
  * is owned, so it has none.
  *
- * Each lease gets its cheque schedule (the security deposit plus quarterly
- * rent). The cheques for the lease year running today, and every earlier
- * one, are written with a photo; those whose date has come have cleared.
+ * Each lease gets its quarterly rent cheques, and its security deposit is
+ * an open cheque, with no date, held by the landlord. The rent cheques for
+ * the lease year running today, and every earlier one, are written with a
+ * photo; those whose date has come have cleared.
  * Safe to re-run: leases are matched on their number, and a schedule with
  * cleared cheques is never rebuilt.
  * Requires PropertySeeder and LandlordSeeder.
@@ -43,6 +44,11 @@ class HeadLeaseSeeder extends Seeder
 
             $lease->syncCheques();
             $this->writeCheques($lease);
+            $lease->recordDeposit([
+                'method' => 'cheque',
+                'cheque_number' => sprintf('%06d', 400000 + $lease->start_date->year % 100 * 100),
+                'bank_name' => 'Emirates NBD',
+            ]);
             $lease->syncPropertyLease();
 
             $previous = $lease;
@@ -68,7 +74,7 @@ class HeadLeaseSeeder extends Seeder
             ->filter(fn (Cheque $cheque) => $cheque->isEditable())
             ->each(function (Cheque $cheque) use ($lease) {
                 $cheque->applyEntry([
-                    'cheque_number' => sprintf('%06d', 400000 + $lease->start_date->year % 100 * 100 + ($cheque->purpose === 'rent' ? $cheque->sequence : 0)),
+                    'cheque_number' => sprintf('%06d', 400000 + $lease->start_date->year % 100 * 100 + $cheque->sequence),
                     'bank_name' => 'Emirates NBD',
                     'account_holder' => LandlordSeeder::AL_MARSA,
                 ]);

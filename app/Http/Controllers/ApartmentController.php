@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\DescribesUnitLayouts;
 use App\Http\Controllers\Concerns\FiltersByClient;
 use App\Http\Requests\ApartmentRequest;
 use App\Models\Apartment;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class ApartmentController extends Controller
 {
-    use FiltersByClient;
+    use DescribesUnitLayouts, FiltersByClient;
 
     public const SORTS = ['apartment', 'rent', 'area', 'bedrooms', 'floor', 'created'];
 
@@ -149,6 +150,7 @@ class ApartmentController extends Controller
         return [
             'currency' => $company->default_currency,
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
+            'layouts' => $this->unitLayouts($company, 'apartments'),
             'statuses' => Apartment::STATUSES,
             'furnishingStatuses' => Apartment::FURNISHING_STATUSES,
             'amenities' => Apartment::AMENITIES,

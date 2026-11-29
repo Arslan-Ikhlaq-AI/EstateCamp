@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
  * Banks most UAE cheques are drawn on, suggested in the bank field along
  * with the banks the company has used before.
  */
-const COMMON_BANKS = [
+export const COMMON_BANKS = [
     'Emirates NBD',
     'First Abu Dhabi Bank',
     'Abu Dhabi Commercial Bank',

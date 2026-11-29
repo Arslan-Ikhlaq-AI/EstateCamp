@@ -1,4 +1,4 @@
-import { ContractStateBadge, amcNavTitle, amcRoute } from '@/Components/AmcBadges';
+import { ContractStateBadge, SERVICE_ICONS, amcNavTitle, amcRoute } from '@/Components/AmcBadges';
 import ChequeSchedule from '@/Components/ChequeSchedule';
 import { LeaseStatusBadge } from '@/Components/LeasingBadges';
 import { Button } from '@/components/ui/button';
@@ -7,38 +7,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import {
-    AirVentIcon,
-    ArrowUpDownIcon,
-    BugIcon,
-    ChevronDownIcon,
-    ChevronsDownUpIcon,
-    ChevronsUpDownIcon,
-    DropletsIcon,
-    ExternalLinkIcon,
-    FileStackIcon,
-    FilterIcon,
-    FlameIcon,
-    InfoIcon,
-    KeyRoundIcon,
-    Trash2Icon,
-    WavesIcon,
-} from 'lucide-react';
+import { ChevronDownIcon, ChevronsDownUpIcon, ChevronsUpDownIcon, ExternalLinkIcon, FileStackIcon, InfoIcon, KeyRoundIcon } from 'lucide-react';
 import { useState } from 'react';
-
-/**
- * The sidebar's icon for each kind of maintenance contract.
- */
-const SERVICE_ICONS = {
-    fire_safety: FlameIcon,
-    lifts: ArrowUpDownIcon,
-    garbage: Trash2Icon,
-    grease_traps: FilterIcon,
-    drainage: WavesIcon,
-    pest_control: BugIcon,
-    air_conditioning: AirVentIcon,
-    water_tanks: DropletsIcon,
-};
 
 /**
  * The figures of an agreement, in the order they read.

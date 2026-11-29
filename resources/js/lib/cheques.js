@@ -109,14 +109,6 @@ export function agreementYear(start, date) {
     return year;
 }
 
-function withDeposit(plan, { start_date, security_deposit }) {
-    const deposit = Number(security_deposit) || 0;
-
-    return deposit > 0
-        ? [{ key: chequeKey('security_deposit', 1), purpose: 'security_deposit', sequence: 1, periodStart: null, periodEnd: null, chequeDate: start_date, amount: round2(deposit) }, ...plan]
-        : plan;
-}
-
 /**
  * A client contract's cheques: one per billing period, each for what the
  * period's invoice should come to. Its deposit is kept apart, under Extra
@@ -185,8 +177,9 @@ export function leasePeriods(start, end, perYear) {
 }
 
 /**
- * A head lease's cheques to the landlord: the deposit, then an equal share
- * of the annual rent for each of the year's `payments_per_year` instalments.
+ * A head lease's cheques to the landlord: an equal share of the annual rent
+ * for each of the year's `payments_per_year` instalments. Its security
+ * deposit is kept apart, on the lease (see LeaseDepositFields).
  */
 export function planLeaseCheques(data) {
     const { start_date, end_date, annual_rent, payments_per_year } = data;
@@ -198,7 +191,8 @@ export function planLeaseCheques(data) {
     }
 
     const amount = round2(rent / perYear);
-    const rows = leasePeriods(start_date, end_date, perYear).map((period, index) => ({
+
+    return leasePeriods(start_date, end_date, perYear).map((period, index) => ({
         key: chequeKey('rent', index + 1),
         purpose: 'rent',
         sequence: index + 1,
@@ -207,8 +201,6 @@ export function planLeaseCheques(data) {
         chequeDate: period.start,
         amount,
     }));
-
-    return withDeposit(rows, data);
 }
 
 /**

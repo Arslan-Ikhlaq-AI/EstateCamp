@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\DescribesUnitLayouts;
 use App\Http\Controllers\Concerns\FiltersByClient;
 use App\Http\Requests\RoomRequest;
 use App\Models\Company;
@@ -21,7 +22,7 @@ use Inertia\Response;
 
 class RoomController extends Controller
 {
-    use FiltersByClient;
+    use DescribesUnitLayouts, FiltersByClient;
 
     public const AVAILABILITY = ['vacant', 'occupied'];
 
@@ -158,6 +159,7 @@ class RoomController extends Controller
         return [
             'currency' => $company->default_currency,
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
+            'layouts' => $this->unitLayouts($company, 'rooms'),
             'roomTypes' => RoomType::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
             'statuses' => Room::STATUSES,
             'genderPolicies' => Room::GENDER_POLICIES,

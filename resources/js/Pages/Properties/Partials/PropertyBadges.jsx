@@ -19,7 +19,7 @@ import {
 /**
  * Leases ending within this many days are flagged.
  */
-const LEASE_WARNING_DAYS = 90;
+export const LEASE_WARNING_DAYS = 90;
 
 export function StatusBadge({ status }) {
     const { t } = useTranslation();

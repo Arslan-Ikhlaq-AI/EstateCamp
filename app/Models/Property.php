@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 #[Fillable([
@@ -167,9 +168,20 @@ class Property extends Model
     }
 
     /**
+     * The column that holds each kind of unit's number.
+     */
+    public const UNIT_NUMBER_COLUMNS = ['rooms' => 'room_number', 'shops' => 'shop_number', 'apartments' => 'apartment_number'];
+
+    /**
+     * What the edit form changes on a saved unit besides its number: how
+     * many a room sleeps, an apartment's bedrooms, and the area.
+     */
+    public const UNIT_SIZE_FIELDS = ['rooms' => ['capacity', 'area_sqm'], 'shops' => ['area_sqm'], 'apartments' => ['bedrooms', 'area_sqm']];
+
+    /**
      * Add rooms, shops and apartments in batches of alike units, each batch
-     * numbered up from its `first_number`. The property's room totals are
-     * refreshed.
+     * numbered up from its `first_number` and placed on its floor or in its
+     * block. The property's room totals are refreshed.
      *
      * @param  array{rooms?: list<array<string, mixed>>, shops?: list<array<string, mixed>>, apartments?: list<array<string, mixed>>}  $units
      * @return array{rooms: int, shops: int, apartments: int}
@@ -177,55 +189,13 @@ class Property extends Model
     public function addUnits(array $units): array
     {
         $added = ['rooms' => 0, 'shops' => 0, 'apartments' => 0];
-        $owner = ['property_id' => $this->id, 'company_id' => $this->company_id];
 
-        foreach ($units['rooms'] ?? [] as $batch) {
-            foreach (self::unitNumbers($batch['first_number'], (int) $batch['count']) as $number) {
-                $room = new Room([
-                    'room_number' => $number,
-                    'room_type_id' => $batch['room_type_id'],
-                    'capacity' => $batch['capacity'],
-                    'gender_policy' => $batch['gender_policy'] ?? null,
-                    'floor_number' => $batch['floor_number'] ?? null,
-                    'area_sqm' => $batch['area_sqm'] ?? null,
-                    'monthly_rent' => $batch['monthly_rent'] ?? null,
-                    'amenities' => [],
-                    'status' => 'active',
-                ]);
-                $room->forceFill($owner)->save();
-                $added['rooms']++;
-            }
-        }
-
-        foreach ($units['shops'] ?? [] as $batch) {
-            foreach (self::unitNumbers($batch['first_number'], (int) $batch['count']) as $number) {
-                (new Shop([
-                    'shop_number' => $number,
-                    'shop_type' => $batch['shop_type'] ?? null,
-                    'floor_number' => $batch['floor_number'] ?? null,
-                    'area_sqm' => $batch['area_sqm'] ?? null,
-                    'monthly_rent' => $batch['monthly_rent'] ?? null,
-                    'amenities' => [],
-                    'status' => 'vacant',
-                ]))->forceFill($owner)->save();
-                $added['shops']++;
-            }
-        }
-
-        foreach ($units['apartments'] ?? [] as $batch) {
-            foreach (self::unitNumbers($batch['first_number'], (int) $batch['count']) as $number) {
-                (new Apartment([
-                    'apartment_number' => $number,
-                    'bedrooms' => $batch['bedrooms'],
-                    'bathrooms' => $batch['bathrooms'],
-                    'furnishing_status' => $batch['furnishing_status'] ?? null,
-                    'floor_number' => $batch['floor_number'] ?? null,
-                    'area_sqm' => $batch['area_sqm'] ?? null,
-                    'monthly_rent' => $batch['monthly_rent'] ?? null,
-                    'amenities' => [],
-                    'status' => 'vacant',
-                ]))->forceFill($owner)->save();
-                $added['apartments']++;
+        foreach (array_keys($added) as $kind) {
+            foreach ($units[$kind] ?? [] as $batch) {
+                foreach (self::unitNumbers($batch['first_number'], (int) $batch['count']) as $number) {
+                    $this->createUnit($kind, $number, $batch);
+                    $added[$kind]++;
+                }
             }
         }
 
@@ -234,6 +204,135 @@ class Property extends Model
         }
 
         return $added;
+    }
+
+    /**
+     * Change the property's saved units as the edit form lists them. Units
+     * in `$removed` are removed. An edit with an `id` sets that unit's number,
+     * how many it sleeps (bedrooms for an apartment) and area; one without
+     * an `id` adds a unit on its own, on its floor or in its block. Changed
+     * numbers are cleared before they are set, so two units can swap
+     * numbers. The property's room totals are refreshed.
+     *
+     * @param  array<string, array<array-key, array<string, mixed>>>  $edits
+     * @param  array<string, list<int>>  $removed
+     * @return array{added: array<string, int>, changed: array<string, int>, removed: array<string, int>}
+     */
+    public function changeUnits(array $edits, array $removed): array
+    {
+        $none = array_fill_keys(array_keys(self::UNIT_NUMBER_COLUMNS), 0);
+        $counts = ['added' => $none, 'changed' => $none, 'removed' => $none];
+
+        foreach (self::UNIT_NUMBER_COLUMNS as $kind => $column) {
+            if (($removed[$kind] ?? []) !== []) {
+                $counts['removed'][$kind] = $this->{$kind}()->whereKey($removed[$kind])->delete();
+            }
+
+            $kindEdits = collect($edits[$kind] ?? []);
+            $byId = $kindEdits->filter(fn (array $edit) => isset($edit['id']))->keyBy('id');
+            $units = $this->{$kind}()->whereKey($byId->keys()->all())->get();
+
+            $units
+                ->filter(fn (Model $unit) => $unit->{$column} !== $byId[$unit->id]['number'])
+                ->each(fn (Model $unit) => $unit->forceFill([$column => "~{$unit->id}"])->saveQuietly());
+
+            foreach ($units as $unit) {
+                $edit = $byId[$unit->id];
+                $unit->fill([$column => $edit['number'], ...Arr::only($edit, self::UNIT_SIZE_FIELDS[$kind])]);
+
+                if ($unit->isDirty()) {
+                    $unit->save();
+                    $counts['changed'][$kind]++;
+                }
+            }
+
+            foreach ($kindEdits->reject(fn (array $edit) => isset($edit['id'])) as $edit) {
+                $this->createUnit($kind, $edit['number'], $edit);
+                $counts['added'][$kind]++;
+            }
+        }
+
+        if ($counts['added']['rooms'] + $counts['changed']['rooms'] + $counts['removed']['rooms'] > 0) {
+            $this->recalculateTotals();
+        }
+
+        return $counts;
+    }
+
+    /**
+     * The ids of the property's units that other records point at, so they
+     * can't be removed: rooms that contracts, short-term rentals, stays or
+     * maintenance jobs have used, and shops and apartments that contracts
+     * or maintenance jobs have used. Ended ones count too, because their
+     * invoices and history still name the unit.
+     *
+     * @return array{rooms: list<int>, shops: list<int>, apartments: list<int>}
+     */
+    public function unitsInUse(): array
+    {
+        $maintained = fn (string $column) => MaintenanceJob::query()->withoutGlobalScopes()->whereNotNull($column)->select($column);
+
+        return [
+            'rooms' => $this->rooms()
+                ->where(fn (Builder $rooms) => $rooms
+                    ->has('contractLines')
+                    ->orHas('roomRentals')
+                    ->orHas('occupancies')
+                    ->orWhereIn('id', $maintained('room_id')))
+                ->pluck('id')
+                ->all(),
+            'shops' => $this->shops()
+                ->where(fn (Builder $shops) => $shops->has('contractLines')->orWhereIn('id', $maintained('shop_id')))
+                ->pluck('id')
+                ->all(),
+            'apartments' => $this->apartments()
+                ->where(fn (Builder $apartments) => $apartments->has('contractLines')->orWhereIn('id', $maintained('apartment_id')))
+                ->pluck('id')
+                ->all(),
+        ];
+    }
+
+    /**
+     * Create a room, shop or apartment numbered `$number`, from a batch's
+     * details or those of a unit added on its own. What the form does not
+     * ask for gets its usual value: no rent, gender, shop type or
+     * furnishing, and one bathroom.
+     *
+     * @param  array<string, mixed>  $details
+     */
+    private function createUnit(string $kind, string $number, array $details): Model
+    {
+        $shared = [
+            'block' => $details['block'] ?? null,
+            'floor_number' => $details['floor_number'] ?? null,
+            'area_sqm' => $details['area_sqm'] ?? null,
+            'monthly_rent' => $details['monthly_rent'] ?? null,
+            'amenities' => [],
+        ];
+
+        $unit = match ($kind) {
+            'rooms' => new Room([
+                ...$shared,
+                'room_number' => $number,
+                'room_type_id' => $details['room_type_id'],
+                'capacity' => $details['capacity'],
+                'gender_policy' => $details['gender_policy'] ?? null,
+                'status' => 'active',
+            ]),
+            'shops' => new Shop([...$shared, 'shop_number' => $number, 'shop_type' => $details['shop_type'] ?? null, 'status' => 'vacant']),
+            'apartments' => new Apartment([
+                ...$shared,
+                'apartment_number' => $number,
+                'bedrooms' => $details['bedrooms'],
+                'bathrooms' => $details['bathrooms'] ?? 1,
+                'furnishing_status' => $details['furnishing_status'] ?? null,
+                'status' => 'vacant',
+            ]),
+        };
+
+        $unit->forceFill(['property_id' => $this->id, 'company_id' => $this->company_id])->save();
+
+        return $unit;
     }
 
     /**

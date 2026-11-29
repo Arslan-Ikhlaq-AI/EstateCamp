@@ -921,7 +921,8 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
 /**
  * Cheques as a short list for a side column: amount, which cheque under
  * which agreement (and who, with `showParty`), its date and status. Each
- * row opens the agreement the cheque belongs to.
+ * row opens the agreement the cheque belongs to; a cheque given without
+ * its agreement is a plain row.
  */
 export function ChequeList({ cheques, currency, showParty = false, empty }) {
     const { t, formatDate, formatMoney } = useTranslation();
@@ -933,43 +934,50 @@ export function ChequeList({ cheques, currency, showParty = false, empty }) {
 
     return (
         <ul className="-mx-2 flex flex-col">
-            {cheques.map((cheque) => (
-                <li key={cheque.id}>
-                    <Link
-                        href={cheque.agreement ? agreementHref(cheque.agreement) : '#'}
-                        className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    >
-                        <span
+            {cheques.map((cheque) => {
+                const Row = cheque.agreement ? Link : 'div';
+
+                return (
+                    <li key={cheque.id}>
+                        <Row
+                            {...(cheque.agreement && { href: agreementHref(cheque.agreement) })}
                             className={cn(
-                                'flex size-9 shrink-0 items-center justify-center rounded-xl',
-                                cheque.status === 'bounced'
-                                    ? 'bg-destructive/10 text-destructive'
-                                    : cheque.direction === 'received'
-                                      ? 'bg-success/10 text-success'
-                                      : 'bg-brand-cyan/12 text-brand-ink',
+                                'flex items-center gap-3 rounded-xl px-2 py-2.5',
+                                cheque.agreement && 'transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
                             )}
                         >
-                            {cheque.status === 'bounced' ? (
-                                <Undo2Icon className="size-4" />
-                            ) : cheque.direction === 'received' ? (
-                                <ArrowDownLeftIcon className="size-4" />
-                            ) : (
-                                <ArrowUpRightIcon className="size-4" />
-                            )}
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="truncate text-sm font-semibold tabular-nums">{formatMoney(cheque.amount, currency)}</span>
-                            <span className="truncate text-xs text-muted-foreground" dir="auto">
-                                {[showParty ? cheque.party?.name : null, label(cheque), cheque.agreement?.number].filter(Boolean).join(' · ')}
+                            <span
+                                className={cn(
+                                    'flex size-9 shrink-0 items-center justify-center rounded-xl',
+                                    cheque.status === 'bounced'
+                                        ? 'bg-destructive/10 text-destructive'
+                                        : cheque.direction === 'received'
+                                          ? 'bg-success/10 text-success'
+                                          : 'bg-brand-cyan/12 text-brand-ink',
+                                )}
+                            >
+                                {cheque.status === 'bounced' ? (
+                                    <Undo2Icon className="size-4" />
+                                ) : cheque.direction === 'received' ? (
+                                    <ArrowDownLeftIcon className="size-4" />
+                                ) : (
+                                    <ArrowUpRightIcon className="size-4" />
+                                )}
                             </span>
-                        </span>
-                        <span className="flex shrink-0 flex-col items-end gap-1">
-                            <span className="text-xs tabular-nums">{formatDate(cheque.chequeDate)}</span>
-                            <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} />
-                        </span>
-                    </Link>
-                </li>
-            ))}
+                            <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="truncate text-sm font-semibold tabular-nums">{formatMoney(cheque.amount, currency)}</span>
+                                <span className="truncate text-xs text-muted-foreground" dir="auto">
+                                    {[showParty ? cheque.party?.name : null, label(cheque), cheque.agreement?.number].filter(Boolean).join(' · ')}
+                                </span>
+                            </span>
+                            <span className="flex max-w-[45%] min-w-0 flex-col items-end gap-1">
+                                <span className="text-xs whitespace-nowrap tabular-nums">{formatDate(cheque.chequeDate)}</span>
+                                <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} />
+                            </span>
+                        </Row>
+                    </li>
+                );
+            })}
         </ul>
     );
 }

@@ -71,7 +71,7 @@ class CompanyOnboardingController extends Controller
         return Inertia::render('Onboarding/Start', [
             'completed' => $request->session()->get('onboarding'),
             'roles' => collect(UserRole::BUILT_IN)->map(fn (array $role, string $value) => ['value' => $value, ...$role])->values(),
-            'countries' => $this->countries(),
+            'countries' => self::countries(),
             'maxTeam' => CompanyOnboardingRequest::MAX_TEAM,
             'termsVersion' => Company::TERMS_VERSION,
             'requiresEmailCode' => config('onboarding.require_email_code'),
@@ -81,11 +81,12 @@ class CompanyOnboardingController extends Controller
     /**
      * Every country, with its time zones (the main one first) and its
      * currency where PHP's intl extension knows it: what a company works in
-     * is set by its country. Country names are left to the browser.
+     * is set by its country. Country names are left to the browser. The
+     * property form offers the same countries.
      *
      * @return list<array{code: string, currency: ?string, timezones: list<string>}>
      */
-    private function countries(): array
+    public static function countries(): array
     {
         return Cache::remember('onboarding.countries', now()->addDay(), function (): array {
             $zonesByCountry = [];
@@ -103,7 +104,7 @@ class CompanyOnboardingController extends Controller
 
             return collect($zonesByCountry)->map(fn (array $zones, string $code): array => [
                 'code' => $code,
-                'currency' => $this->currencyOf($code),
+                'currency' => self::currencyOf($code),
                 'timezones' => array_values(array_unique([...array_intersect([self::MAIN_TIMEZONES[$code] ?? null], $zones), ...$zones])),
             ])->values()->all();
         });
@@ -113,7 +114,7 @@ class CompanyOnboardingController extends Controller
      * The currency used in a country, or null when the intl extension is
      * missing or the country has none of its own.
      */
-    private function currencyOf(string $countryCode): ?string
+    private static function currencyOf(string $countryCode): ?string
     {
         if (! class_exists(NumberFormatter::class)) {
             return null;

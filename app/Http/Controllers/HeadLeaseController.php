@@ -15,9 +15,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class HeadLeaseController extends Controller
 {
@@ -118,6 +121,7 @@ class HeadLeaseController extends Controller
             ])->save();
 
             $lease->syncCheques($request->chequeEntries(), $request->user());
+            $lease->recordDeposit($request->depositPayment());
             $lease->syncPropertyLease();
             $this->addDocuments($lease, $request);
 
@@ -154,14 +158,13 @@ class HeadLeaseController extends Controller
             ->withOccupancy()
             ->withCount(['shops', 'apartments'])
             ->firstOrFail();
-        $toPay = $cheques->whereIn('status', ['pending', 'issued']);
-        $next = $toPay->sortBy('cheque_date')->first();
 
         return Inertia::render('HeadLeases/Show', [
             'currency' => $headLease->company->default_currency,
             'lease' => [
                 ...self::leaseDetails($headLease),
                 'securityDeposit' => $headLease->security_deposit === null ? null : (float) $headLease->security_deposit,
+                'deposit' => $headLease->depositDetails(),
                 'noticePeriodDays' => $headLease->notice_period_days,
                 'notes' => $headLease->notes,
                 'landlord' => [
@@ -171,13 +174,7 @@ class HeadLeaseController extends Controller
                 'renewedFrom' => $headLease->renewedFrom ? ['id' => $headLease->renewedFrom->id, 'number' => $headLease->renewedFrom->lease_number] : null,
                 'renewal' => $headLease->renewal ? ['id' => $headLease->renewal->id, 'number' => $headLease->renewal->lease_number] : null,
             ],
-            'stats' => [
-                'paid' => (float) $cheques->where('status', 'cleared')->sum('amount'),
-                'outstanding' => (float) $toPay->sum('amount'),
-                'overdue' => $toPay->filter(fn (Cheque $cheque) => $cheque->isOverdue())->count(),
-                'toWrite' => $cheques->filter(fn (Cheque $cheque) => $cheque->isDueNow())->count(),
-                'nextPayment' => $next ? ['dueDate' => $next->cheque_date->toDateString(), 'amount' => (float) $next->amount] : null,
-            ],
+            'stats' => self::chequeFigures($cheques),
             'property' => [
                 ...$property->only(['id', 'name', 'code', 'cover_image_url', 'status', 'area', 'city', 'address', 'total_floors', 'total_units']),
                 'type' => $property->propertyType?->only(['name', 'slug']),
@@ -215,6 +212,7 @@ class HeadLeaseController extends Controller
                 ]),
                 'start_date' => $headLease->start_date->toDateString(),
                 'end_date' => $headLease->end_date->toDateString(),
+                ...$headLease->depositDetails(),
                 'hasLockedCheques' => $headLease->cheques()->whereNotIn('status', Cheque::EDITABLE_STATUSES)->exists(),
                 'cheques' => $headLease->cheques()->whereNull('replaces_id')->with('chequeStatus:id,name,slug,color,stage')->get()->map(fn (Cheque $cheque) => ChequeController::formDetails($cheque)),
             ],
@@ -240,6 +238,7 @@ class HeadLeaseController extends Controller
             $termsChanged = $headLease->wasChanged(['start_date', 'end_date', 'annual_rent', 'payments_per_year', 'security_deposit']);
             $rebuilt = $headLease->syncCheques($request->chequeEntries(), $request->user());
 
+            $headLease->recordDeposit($request->depositPayment());
             $headLease->syncPropertyLease();
             $this->addDocuments($headLease, $request);
 
@@ -253,6 +252,21 @@ class HeadLeaseController extends Controller
         };
 
         return to_route('head-leases.show', $headLease)->with('success', $message);
+    }
+
+    /**
+     * A photo of how the security deposit was paid: the receipt, transfer
+     * or cheque's front, or the cheque's back.
+     */
+    public function depositImage(Request $request, HeadLease $headLease, string $side): StreamedResponse
+    {
+        $this->ensureSameCompany($request, $headLease);
+
+        $path = $headLease->{"deposit_{$side}_image_path"};
+
+        abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
+
+        return Storage::disk(Cheque::IMAGE_DISK)->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     /**
@@ -386,6 +400,28 @@ class HeadLeaseController extends Controller
             'installmentAmount' => round((float) $lease->annual_rent / $lease->payments_per_year, 2),
             'status' => $lease->status,
             'daysLeft' => (int) today()->diffInDays($lease->end_date, false),
+        ];
+    }
+
+    /**
+     * What a lease's cheques come to: paid (cleared), still to pay (not yet
+     * written or not yet cashed by the landlord), how many of those are
+     * overdue or waiting to be written, and the next one due.
+     *
+     * @param  Collection<int, Cheque>  $cheques
+     * @return array{paid: float, outstanding: float, overdue: int, toWrite: int, nextPayment: array{dueDate: string, amount: float}|null}
+     */
+    public static function chequeFigures(Collection $cheques): array
+    {
+        $toPay = $cheques->whereIn('status', ['pending', 'issued']);
+        $next = $toPay->sortBy('cheque_date')->first();
+
+        return [
+            'paid' => (float) $cheques->where('status', 'cleared')->sum('amount'),
+            'outstanding' => (float) $toPay->sum('amount'),
+            'overdue' => $toPay->filter(fn (Cheque $cheque) => $cheque->isOverdue())->count(),
+            'toWrite' => $cheques->filter(fn (Cheque $cheque) => $cheque->isDueNow())->count(),
+            'nextPayment' => $next ? ['dueDate' => $next->cheque_date->toDateString(), 'amount' => (float) $next->amount] : null,
         ];
     }
 }

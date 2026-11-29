@@ -107,7 +107,7 @@ class TenantContractController extends Controller
                 'deposits' => round((float) $live->sum('security_deposit'), 2),
                 'invoiced' => round((float) $contracts->sum('invoiced'), 2),
                 'balance' => round((float) $contracts->sum('balance'), 2),
-                'cheques' => $this->chequeSummary($contracts->flatMap->cheques),
+                'cheques' => self::chequeSummary($contracts->flatMap->cheques),
             ],
             'chequeStatuses' => ChequeController::statusOptions(),
             'banks' => ChequeController::knownBanks($property->company),
@@ -179,7 +179,7 @@ class TenantContractController extends Controller
             ])->all(),
             'documents' => $contract->documents->map(fn (ContractDocument $document) => ContractController::documentDetails($document))->all(),
             'cheques' => $contract->cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all(),
-            'chequeSummary' => $this->chequeSummary($contract->cheques),
+            'chequeSummary' => self::chequeSummary($contract->cheques),
         ];
     }
 
@@ -219,7 +219,7 @@ class TenantContractController extends Controller
      * @param  Collection<int, Cheque>  $cheques
      * @return array{stages: array<string, array{count: int, amount: float}>, overdue: array{count: int, amount: float}}
      */
-    private function chequeSummary(Collection $cheques): array
+    public static function chequeSummary(Collection $cheques): array
     {
         $figures = fn (Collection $some) => ['count' => $some->count(), 'amount' => round((float) $some->sum('amount'), 2)];
 

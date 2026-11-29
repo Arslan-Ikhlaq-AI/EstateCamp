@@ -101,11 +101,11 @@ export function MoneyField({ id, label, value, onChange, currency, suffix, place
 /**
  * A labelled multi-line text box.
  */
-export function TextareaField({ id, label, value, onChange, error, description, optional, rows = 3, className }) {
+export function TextareaField({ id, label, value, onChange, error, description, optional, rows = 3, className, ...props }) {
     return (
         <Field data-invalid={error ? true : undefined} className={className}>
             <OptionalLabel id={id} label={label} optional={optional} />
-            <Textarea id={id} rows={rows} value={value ?? ''} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error)} />
+            <Textarea id={id} rows={rows} value={value ?? ''} onChange={(event) => onChange(event.target.value)} aria-invalid={Boolean(error)} {...props} />
             {description && !error && <FieldDescription>{description}</FieldDescription>}
             <FieldError>{error}</FieldError>
         </Field>

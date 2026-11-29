@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Property;
+use App\Models\Room;
 use App\Models\Shop;
 use App\Models\User;
 use Database\Seeders\PortfolioSeeder;
@@ -148,6 +149,25 @@ describe('for the seeded demo company', function () {
                 ->where('propertyId', $this->jebelAli->id)
                 ->has('properties', 2)
                 ->has('types')
+            );
+    });
+
+    test('puts a property\'s first shop on the floors its rooms were added on', function () {
+        $byFloor = Property::factory()->create(['company_id' => $this->alQuoz->company_id]);
+        Room::factory()->create(['property_id' => $byFloor->id, 'room_number' => '101', 'floor_number' => 1, 'block' => null]);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('shops.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where("layouts.{$byFloor->id}", [
+                    'mode' => 'floor',
+                    'guessed' => true,
+                    'count' => 0,
+                    'next' => 'S-01',
+                    'floors' => [['floor' => 1, 'count' => 0, 'next' => null, 'block' => null]],
+                    'blocks' => [],
+                ])
+                ->where("layouts.{$this->alQuoz->id}.mode", 'block')
             );
     });
 

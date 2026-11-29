@@ -83,7 +83,7 @@ return [
             'properties' => [
                 'view' => ['properties.index', 'properties.show', 'properties.allocation'],
                 'create' => ['properties.create', 'properties.store'],
-                'edit' => ['properties.edit', 'properties.update'],
+                'edit' => ['properties.edit', 'properties.update', 'head-leases.deposit-image'],
             ],
             'rooms' => [
                 'view' => ['rooms.index'],
@@ -139,7 +139,7 @@ return [
                 'edit' => ['landlords.edit', 'landlords.update'],
             ],
             'head_leases' => [
-                'view' => ['head-leases.index', 'head-leases.show'],
+                'view' => ['head-leases.index', 'head-leases.show', 'head-leases.deposit-image'],
                 'create' => ['head-leases.create', 'head-leases.store'],
                 'edit' => ['head-leases.edit', 'head-leases.update'],
             ],

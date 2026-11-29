@@ -1,173 +1,211 @@
-import DataTable from '@/Components/DataTable';
-import { ContractStatusBadge, LeaseStatusBadge } from '@/Components/LeasingBadges';
+import ChequeSchedule from '@/Components/ChequeSchedule';
+import { SectionCard } from '@/Components/DetailCards';
+import { ContractStatusBadge, ToneBadge } from '@/Components/LeasingBadges';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useLeasingFormat } from '@/hooks/use-leasing-format';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { Link } from '@inertiajs/react';
-import { FileSignatureIcon } from 'lucide-react';
+import {
+    Building2Icon,
+    CalendarClockIcon,
+    ChevronDownIcon,
+    ChevronsDownUpIcon,
+    ChevronsUpDownIcon,
+    CircleAlertIcon,
+    ExternalLinkIcon,
+    FileTextIcon,
+    InfoIcon,
+    UserIcon,
+} from 'lucide-react';
+import { useState } from 'react';
+import SectionLink from './SectionLink';
+import { ChequeBar, StageCounts } from './TenantClientCard';
 
 /**
- * Leases and contracts ending within this many days have their days left flagged.
+ * Contracts ending within this many days have their days left flagged.
  */
 const ENDING_SOON_DAYS = 90;
 
-function EmptyLine({ children }) {
-    return <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5 lg:px-6">{children}</p>;
-}
-
 /**
- * The term, with the days left under a running one.
+ * One client contract as a row that opens: its number and status, the
+ * client, its term and what it rents here, how far its cheques have got
+ * and its rent a month here. Open, it lists every cheque of the contract,
+ * each of which can be marked cashed, recorded, cancelled or replaced in
+ * place. Without cheques to show, the row stays closed.
  */
-function TermCell({ record, isRunning }) {
-    const { t } = useTranslation();
-    const { period } = useLeasingFormat();
+function ContractRow({ contract, currency, chequeStatuses, banks, isOpen, onOpenChange }) {
+    const { t, formatCurrency, formatNumber } = useTranslation();
+    const { period, unitsSummary } = useLeasingFormat();
+    const can = useCan();
+    const hasCheques = contract.cheques !== null;
+    const endsSoon = contract.status === 'active' && contract.daysLeft >= 0 && contract.daysLeft <= ENDING_SOON_DAYS;
+    const ClientIcon = contract.client.type === 'company' ? Building2Icon : UserIcon;
+    const details = [
+        period(contract.startDate, contract.endDate),
+        unitsSummary(contract.units),
+        contract.staying > 0 && t('leasing.holdings.staying', { count: formatNumber(contract.staying) }),
+    ]
+        .filter(Boolean)
+        .join(' · ');
 
     return (
-        <div className="flex flex-col text-sm whitespace-nowrap">
-            <span>{period(record.startDate, record.endDate)}</span>
-            {isRunning && (
-                <span className={record.daysLeft <= ENDING_SOON_DAYS ? 'text-xs text-warning' : 'text-xs text-muted-foreground'}>
-                    {t('leasing.common.daysLeft', { count: record.daysLeft })}
-                </span>
+        <Collapsible open={isOpen} onOpenChange={onOpenChange}>
+            <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:gap-6 lg:px-6">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/8 text-primary dark:bg-primary/20 dark:text-brand-cyan">
+                        <FileTextIcon aria-hidden="true" className="size-4" />
+                    </span>
+                    <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                            {can('contracts.view') ? (
+                                <Link href={route('contracts.show', contract.id)} className="font-semibold underline-offset-4 hover:text-brand-ink hover:underline">
+                                    {contract.number}
+                                </Link>
+                            ) : (
+                                <span className="font-semibold">{contract.number}</span>
+                            )}
+                            <ContractStatusBadge status={contract.status} />
+                            {endsSoon && (
+                                <ToneBadge tone="warning" icon={CalendarClockIcon}>
+                                    {t('leasing.common.daysLeft', { count: contract.daysLeft })}
+                                </ToneBadge>
+                            )}
+                        </div>
+                        <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+                            <ClientIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                            {can('clients.view') ? (
+                                <Link href={route('clients.show', contract.client.id)} dir="auto" className="truncate underline-offset-4 hover:text-brand-ink hover:underline">
+                                    {contract.client.name}
+                                </Link>
+                            ) : (
+                                <span dir="auto" className="truncate">
+                                    {contract.client.name}
+                                </span>
+                            )}
+                        </span>
+                        <span className="text-xs text-muted-foreground tabular-nums">{details}</span>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 ps-12 lg:flex-nowrap lg:ps-0">
+                    {hasCheques && (
+                        <div className="flex items-center gap-2 sm:w-64">
+                            <ChequeBar stages={contract.chequeSummary.stages} total={contract.cheques.filter((cheque) => cheque.status !== 'cancelled').length} />
+                            {contract.chequeSummary.overdue.count > 0 && (
+                                <ToneBadge tone="danger" icon={CircleAlertIcon}>
+                                    {t('propertyShow.contracts.overdue', { count: formatNumber(contract.chequeSummary.overdue.count) })}
+                                </ToneBadge>
+                            )}
+                        </div>
+                    )}
+                    <div className="flex min-w-28 flex-col items-end">
+                        <span className="font-bold whitespace-nowrap tabular-nums">{formatCurrency(contract.monthlyValue, currency)}</span>
+                        <span className="text-xs text-muted-foreground">{t('propertyShow.clients.perMonth')}</span>
+                    </div>
+                    {hasCheques && (
+                        <CollapsibleTrigger render={<Button variant={isOpen ? 'secondary' : 'outline'} size="sm" className="group min-w-36 justify-between" />}>
+                            {isOpen ? t('propertyShow.contracts.hideCheques') : t('propertyShow.contracts.showCheques', { count: contract.cheques.length })}
+                            <span className="sr-only"> {contract.number}</span>
+                            <ChevronDownIcon data-icon="inline-end" className="transition-transform group-data-[panel-open]:rotate-180" />
+                        </CollapsibleTrigger>
+                    )}
+                </div>
+            </div>
+
+            {hasCheques && (
+                <CollapsibleContent>
+                    <div className="flex flex-col gap-4 border-t bg-muted/25 px-4 py-5 sm:px-5 lg:px-6">
+                        <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/[0.08]">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
+                                <h4 className="me-auto font-heading text-[0.9375rem] font-semibold">{t('propertyShow.contracts.cheques')}</h4>
+                                <StageCounts summary={contract.chequeSummary} />
+                            </div>
+                            {contract.cheques.length > 0 ? (
+                                <ChequeSchedule cheques={contract.cheques} currency={currency} statuses={chequeStatuses} banks={banks} quickSettle />
+                            ) : (
+                                <p className="px-4 py-4 text-sm text-muted-foreground">{t('propertyShow.contracts.noCheques')}</p>
+                            )}
+                        </div>
+                        {can('contracts.view') && (
+                            <Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link href={route('contracts.show', contract.id)} />}>
+                                <ExternalLinkIcon data-icon="inline-start" />
+                                {t('propertyShow.contracts.open')}
+                            </Button>
+                        )}
+                    </div>
+                </CollapsibleContent>
             )}
-        </div>
+        </Collapsible>
     );
 }
 
 /**
  * Every client contract renting units in the property, live ones first,
- * with its client, what it rents here, how many are staying and its
- * monthly value here.
+ * each opening to all of its cheques. Above them, how many cheques the
+ * contracts have at each stage (`summary`), and a button to open or close
+ * them all.
  */
-export function ClientContracts({ contracts, currency }) {
-    const { t, formatNumber, formatCurrency } = useTranslation();
-    const { unitsSummary } = useLeasingFormat();
-
-    if (contracts.length === 0) {
-        return <EmptyLine>{t('propertyShow.contracts.empty')}</EmptyLine>;
-    }
-
-    return (
-        <DataTable
-            rows={contracts}
-            columns={[
-                {
-                    id: 'number',
-                    header: t('propertyShow.contracts.columns.contract'),
-                    cell: (contract) => (
-                        <div className="flex max-w-52 flex-col">
-                            <Link href={route('contracts.show', contract.id)} className="font-medium whitespace-nowrap underline-offset-4 hover:text-brand-ink hover:underline">
-                                {contract.number}
-                            </Link>
-                            <Link
-                                href={route('clients.show', contract.client.id)}
-                                dir="auto"
-                                className="truncate text-xs text-muted-foreground underline-offset-4 hover:text-brand-ink hover:underline"
-                            >
-                                {contract.client.name}
-                            </Link>
-                        </div>
-                    ),
-                },
-                { id: 'term', header: t('leasing.contracts.columns.term'), cell: (contract) => <TermCell record={contract} isRunning={contract.status === 'active'} /> },
-                {
-                    id: 'units',
-                    header: t('propertyShow.contracts.columns.units'),
-                    cell: (contract) => (
-                        <div className="flex flex-col text-sm">
-                            <span>{unitsSummary(contract.units) || '—'}</span>
-                            {contract.staying > 0 && <span className="text-xs text-muted-foreground">{t('leasing.holdings.staying', { count: formatNumber(contract.staying) })}</span>}
-                        </div>
-                    ),
-                },
-                {
-                    id: 'monthly',
-                    header: t('propertyShow.contracts.columns.monthly'),
-                    align: 'end',
-                    cell: (contract) => <span className="font-medium whitespace-nowrap tabular-nums">{formatCurrency(contract.monthlyValue, currency)}</span>,
-                },
-                { id: 'status', header: t('leasing.common.status'), cell: (contract) => <ContractStatusBadge status={contract.status} /> },
-            ]}
-        />
-    );
-}
-
-/**
- * The head leases the property is rented under, newest first, with the
- * landlord, the rent, what has been paid and when the next cheque is due.
- * With none yet, a link to record one for the property.
- */
-export function HeadLeases({ leases, currency, propertyId }) {
-    const { t, formatDate, formatCurrency } = useTranslation();
+export function ClientContracts({ property, contracts, summary, chequeStatuses, banks, currency }) {
+    const { t } = useTranslation();
     const can = useCan();
-
-    if (leases.length === 0) {
-        return (
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-5 lg:px-6">
-                <p className="text-sm text-muted-foreground">{t('propertyShow.leases.empty')}</p>
-                {can('head_leases.create') && (
-                    <Button variant="outline" size="sm" nativeButton={false} render={<Link href={route('head-leases.create', { property: propertyId })} />}>
-                        <FileSignatureIcon data-icon="inline-start" />
-                        {t('propertyShow.leases.add')}
-                    </Button>
-                )}
-            </div>
-        );
-    }
+    const [openIds, setOpenIds] = useState([]);
+    const withCheques = contracts.filter((contract) => contract.cheques !== null);
+    const allOpen = withCheques.length > 0 && withCheques.every((contract) => openIds.includes(contract.id));
+    const mayMove = can('cheques.status') && withCheques.some((contract) => contract.cheques.length > 0);
 
     return (
-        <DataTable
-            rows={leases}
-            columns={[
-                {
-                    id: 'number',
-                    header: t('propertyShow.leases.columns.lease'),
-                    cell: (lease) => (
-                        <div className="flex max-w-52 flex-col">
-                            <Link href={route('head-leases.show', lease.id)} className="font-medium whitespace-nowrap underline-offset-4 hover:text-brand-ink hover:underline">
-                                {lease.number}
-                            </Link>
-                            <Link
-                                href={route('landlords.show', lease.landlordId)}
-                                dir="auto"
-                                className="truncate text-xs text-muted-foreground underline-offset-4 hover:text-brand-ink hover:underline"
-                            >
-                                {lease.landlordName}
-                            </Link>
-                            {lease.ejariNumber && <span className="text-xs whitespace-nowrap text-muted-foreground">{t('leasing.common.ejari', { number: lease.ejariNumber })}</span>}
-                        </div>
-                    ),
-                },
-                { id: 'term', header: t('leasing.headLeases.columns.term'), cell: (lease) => <TermCell record={lease} isRunning={lease.status === 'active'} /> },
-                {
-                    id: 'rent',
-                    header: t('leasing.headLeases.columns.annualRent'),
-                    align: 'end',
-                    cell: (lease) => (
-                        <div className="flex flex-col items-end whitespace-nowrap">
-                            <span className="font-medium tabular-nums">{formatCurrency(lease.annualRent, currency)}</span>
-                            <span className="text-xs text-muted-foreground tabular-nums">
-                                {t('leasing.headLeases.instalments', { count: lease.paymentsPerYear, amount: formatCurrency(lease.installmentAmount, currency) })}
-                            </span>
-                        </div>
-                    ),
-                },
-                {
-                    id: 'paid',
-                    header: t('propertyShow.leases.columns.paid'),
-                    align: 'end',
-                    cell: (lease) => (
-                        <div className="flex flex-col items-end whitespace-nowrap">
-                            <span className="tabular-nums">{formatCurrency(lease.paidAmount, currency)}</span>
-                            {lease.nextDueDate && (
-                                <span className="text-xs text-muted-foreground tabular-nums">{t('propertyShow.leases.nextDue', { date: formatDate(lease.nextDueDate) })}</span>
+        <SectionCard
+            icon={FileTextIcon}
+            iconTone="navy"
+            title={t('propertyShow.contracts.title')}
+            description={t('propertyShow.contracts.description')}
+            action={can('contracts.view') && <SectionLink href={route('properties.tenant-contracts', property.id)}>{t('properties.actions.tenantContracts')}</SectionLink>}
+            flush
+        >
+            {contracts.length === 0 ? (
+                <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5 lg:px-6">{t('propertyShow.contracts.empty')}</p>
+            ) : (
+                <>
+                    <div className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:px-6">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                            <span className="text-sm font-semibold">{t('propertyShow.contracts.count', { count: contracts.length })}</span>
+                            {summary && <StageCounts summary={summary} />}
+                            {withCheques.length > 1 && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="ms-auto"
+                                    onClick={() => setOpenIds(allOpen ? [] : withCheques.map((contract) => contract.id))}
+                                >
+                                    {allOpen ? <ChevronsDownUpIcon data-icon="inline-start" /> : <ChevronsUpDownIcon data-icon="inline-start" />}
+                                    {allOpen ? t('propertyShow.contracts.closeAll') : t('propertyShow.contracts.openAll')}
+                                </Button>
                             )}
                         </div>
-                    ),
-                },
-                { id: 'status', header: t('leasing.headLeases.columns.status'), cell: (lease) => <LeaseStatusBadge status={lease.status} /> },
-            ]}
-        />
+                        {mayMove && (
+                            <p className="flex items-start gap-2 text-[0.8125rem] text-muted-foreground">
+                                <InfoIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                                {t('propertyShow.contracts.chequesHint')}
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex flex-col divide-y border-t">
+                        {contracts.map((contract) => (
+                            <ContractRow
+                                key={contract.id}
+                                contract={contract}
+                                currency={currency}
+                                chequeStatuses={chequeStatuses}
+                                banks={banks}
+                                isOpen={openIds.includes(contract.id)}
+                                onOpenChange={(isOpen) => setOpenIds((ids) => (isOpen ? [...ids, contract.id] : ids.filter((id) => id !== contract.id)))}
+                            />
+                        ))}
+                    </div>
+                </>
+            )}
+        </SectionCard>
     );
 }

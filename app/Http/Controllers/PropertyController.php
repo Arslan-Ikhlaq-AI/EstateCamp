@@ -6,11 +6,15 @@ use App\Http\Controllers\Concerns\ReadsPropertyMoney;
 use App\Http\Requests\PropertyRequest;
 use App\Models\Apartment;
 use App\Models\Cheque;
+use App\Models\Client;
 use App\Models\Company;
 use App\Models\Contract;
 use App\Models\ContractLine;
 use App\Models\HeadLease;
 use App\Models\Landlord;
+use App\Models\MaintenanceContract;
+use App\Models\MaintenanceJob;
+use App\Models\Occupancy;
 use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\PropertyType;
@@ -21,12 +25,14 @@ use App\Models\Shop;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -46,7 +52,7 @@ class PropertyController extends Controller
     /**
      * Columns matched by the search box.
      */
-    private const SEARCHABLE_COLUMNS = ['name', 'code', 'area', 'city', 'building_name', 'makani_number'];
+    private const SEARCHABLE_COLUMNS = ['name', 'code', 'address', 'area', 'city', 'building_name', 'makani_number'];
 
     /**
      * List the company's properties with search, filters, sorting and paging.
@@ -112,13 +118,18 @@ class PropertyController extends Controller
             return [$property, $property->addUnits($request->validated('units', []))];
         });
 
-        return to_route('properties.index')->with('success', trim("{$property->name} was added. {$this->unitsAddedMessage($added)}"));
+        return to_route('properties.index')->with('success', trim("{$property->name} was added. {$this->unitsMessage($added)}"));
     }
 
     /**
-     * Show a property: its details, every unit by how full it is, which
-     * clients rent which of its units under which contracts, the landlord
-     * and head leases it is rented under, and its documents.
+     * Show a property: its details, every unit by how full it is, this
+     * month's rent, the landlord with every head lease and its cheques,
+     * every client contract with its cheques, the short-term rentals, who
+     * rents what, its money over the last year, its upkeep and its
+     * documents. Cheques come with the company's statuses and known banks,
+     * so they can be paid, cashed, cancelled or recorded in place. Cheques,
+     * money and upkeep come only to those who may open the pages they come
+     * from.
      */
     public function show(Request $request, Property $property): Response
     {
@@ -138,11 +149,23 @@ class PropertyController extends Controller
             ->withCount($this->documentCounts())
             ->firstOrFail();
         $lease = $property->currentLease();
+        $clients = $this->clientShares($property);
+        $mayViewLeaseCheques = Gate::any(['head_leases.view', 'cheques.view']);
+        $mayViewClientCheques = Gate::any(['cheques.view', 'contracts.view']);
+        $contractModels = $this->contracts($property, $mayViewClientCheques);
+        $contracts = $contractModels->map(fn (Contract $contract) => [
+            ...ContractController::listDetails($contract),
+            'cheques' => $mayViewClientCheques ? $contract->cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all() : null,
+            'chequeSummary' => $mayViewClientCheques ? TenantContractController::chequeSummary($contract->cheques) : null,
+        ])->all();
+        $rentals = Gate::allows('rentals.view') ? $this->shortTermRentals($property) : [];
 
         return Inertia::render('Properties/Show', [
             'currency' => $property->company->default_currency,
             'property' => [
                 ...$this->propertyDetails($property),
+                'countryCode' => $property->country_code,
+                'createdAt' => $property->created_at?->toDateString(),
                 'shops' => $property->shops_count,
                 'apartments' => $property->apartments_count,
                 'occupancy' => $this->occupancyBreakdown($property),
@@ -155,20 +178,18 @@ class PropertyController extends Controller
                 'notes' => $property->notes,
                 'lease' => $lease ? ['id' => $lease->id, 'number' => $lease->lease_number] : null,
             ],
+            'rent' => $this->rentStatement($property, $lease),
+            'tenancy' => $this->tenancy($property, $clients, $contracts),
             'landlord' => $this->landlordDetails($property),
-            'leases' => $property->headLeases()
-                ->with(['property:id,name,code', 'landlord:id,name'])
-                ->withSum(['cheques as paid_amount' => fn (Builder $cheques) => $cheques->where('status', 'cleared')], 'amount')
-                ->withMin(['cheques as next_due_date' => fn (Builder $cheques) => $cheques->whereIn('status', ['pending', 'issued'])], 'cheque_date')
-                ->orderByDesc('start_date')
-                ->get()
-                ->map(fn (HeadLease $lease) => [
-                    ...HeadLeaseController::leaseDetails($lease),
-                    'paidAmount' => (float) $lease->paid_amount,
-                    'nextDueDate' => $lease->next_due_date ? substr($lease->next_due_date, 0, 10) : null,
-                ]),
-            'contracts' => $this->contracts($property),
-            'clients' => $this->clientShares($property),
+            'leases' => $this->leases($property, $mayViewLeaseCheques),
+            'contracts' => $contracts,
+            'contractCheques' => $mayViewClientCheques ? TenantContractController::chequeSummary($contractModels->flatMap->cheques) : null,
+            'chequeStatuses' => $mayViewLeaseCheques || $mayViewClientCheques ? ChequeController::statusOptions() : [],
+            'banks' => $mayViewLeaseCheques || $mayViewClientCheques ? ChequeController::knownBanks($property->company) : [],
+            'clients' => $clients,
+            'rentals' => $rentals,
+            'money' => Gate::any(['property_payments.view', 'analyze.view']) ? $this->moneyOverYear($property) : null,
+            'upkeep' => $this->upkeep($property),
             'documents' => $property->documents->map(fn (PropertyDocument $document) => [
                 'id' => $document->id,
                 ...$document->only(['document_type', 'title', 'document_number', 'file_url', 'head_lease_id']),
@@ -190,6 +211,7 @@ class PropertyController extends Controller
 
         return Inertia::render('Properties/Form', [
             'unitSummary' => $this->unitSummary($property),
+            'existingUnits' => $this->existingUnits($property),
             'property' => [
                 'id' => $property->id,
                 ...$property->only([
@@ -205,6 +227,7 @@ class PropertyController extends Controller
                 'lease_start_date' => $property->lease_start_date?->toDateString(),
                 'lease_end_date' => $property->lease_end_date?->toDateString(),
                 ...($lease?->only(PropertyRequest::LEASE_TERMS) ?? []),
+                ...($lease?->depositDetails() ?? []),
                 'lease' => $lease ? [
                     'id' => $lease->id,
                     'number' => $lease->lease_number,
@@ -227,18 +250,27 @@ class PropertyController extends Controller
     }
 
     /**
-     * Save changes to a property and its documents.
+     * Save changes to a property, its documents and its units: saved units
+     * are changed or removed first, then new ones are added.
      */
     public function update(PropertyRequest $request, Property $property): RedirectResponse
     {
-        $added = DB::transaction(function () use ($request, $property) {
+        $counts = DB::transaction(function () use ($request, $property) {
             $property->update($this->propertyAttributes($request, $property->company));
             $this->syncDocuments($property, $request, $this->syncLease($property, $request));
 
-            return $property->addUnits($request->validated('units', []));
+            $counts = $property->changeUnits($request->validated('unit_edits', []), $request->validated('removed_units', []));
+
+            foreach ($property->addUnits($request->validated('units', [])) as $kind => $added) {
+                $counts['added'][$kind] += $added;
+            }
+
+            return $counts;
         });
 
-        return to_route('properties.index')->with('success', trim("{$property->name} was updated. {$this->unitsAddedMessage($added)}"));
+        $changes = collect($counts)->map($this->unitsMessage(...))->filter()->join(' ');
+
+        return to_route('properties.index')->with('success', trim("{$property->name} was updated. {$changes}"));
     }
 
     /**
@@ -260,22 +292,60 @@ class PropertyController extends Controller
     }
 
     /**
-     * "5 rooms and 2 shops were added." for what a save created, or nothing.
+     * The property's rooms, shops and apartments for the edit form to list
+     * floor by floor or block by block, in number order. A `locked` unit
+     * has records pointing at it, so it can't be removed; `staying` is how
+     * many people are in a room today, the fewest it can sleep.
      *
-     * @param  array{rooms: int, shops: int, apartments: int}  $added
+     * @return array<string, list<array<string, mixed>>>
      */
-    private function unitsAddedMessage(array $added): string
+    private function existingUnits(Property $property): array
+    {
+        $locked = array_map(array_flip(...), $property->unitsInUse());
+        $staying = Occupancy::query()
+            ->current()
+            ->whereIn('room_id', $property->rooms()->select('id'))
+            ->toBase()
+            ->selectRaw('room_id, count(*) as people')
+            ->groupBy('room_id')
+            ->pluck('people', 'room_id');
+        $sizes = ['rooms' => ['capacity', 'room_type_id'], 'shops' => [], 'apartments' => ['bedrooms']];
+
+        return collect(Property::UNIT_NUMBER_COLUMNS)
+            ->map(fn (string $column, string $kind) => $property->{$kind}()
+                ->get(['id', $column, 'floor_number', 'block', 'area_sqm', ...$sizes[$kind]])
+                ->sortBy($column, SORT_NATURAL | SORT_FLAG_CASE)
+                ->map(fn (Room|Shop|Apartment $unit) => [
+                    'id' => $unit->id,
+                    'number' => $unit->{$column},
+                    ...$unit->only(['floor_number', 'block', ...$sizes[$kind]]),
+                    'area_sqm' => $unit->area_sqm === null ? null : (float) $unit->area_sqm,
+                    'locked' => isset($locked[$kind][$unit->id]),
+                    ...($kind === 'rooms' ? ['staying' => (int) ($staying[$unit->id] ?? 0)] : []),
+                ])
+                ->values()
+                ->all())
+            ->all();
+    }
+
+    /**
+     * "5 rooms and 2 shops were added." for what a save added, removed or
+     * changed (`$change`), or nothing.
+     *
+     * @param  array{rooms: int, shops: int, apartments: int}  $counts
+     */
+    private function unitsMessage(array $counts, string $change = 'added'): string
     {
         $parts = collect(['rooms' => 'room', 'shops' => 'shop', 'apartments' => 'apartment'])
-            ->filter(fn (string $noun, string $kind) => $added[$kind] > 0)
-            ->map(fn (string $noun, string $kind) => $added[$kind].' '.Str::plural($noun, $added[$kind]))
+            ->filter(fn (string $noun, string $kind) => $counts[$kind] > 0)
+            ->map(fn (string $noun, string $kind) => $counts[$kind].' '.Str::plural($noun, $counts[$kind]))
             ->values();
 
         if ($parts->isEmpty()) {
             return '';
         }
 
-        return $parts->join(', ', ' and ').(array_sum($added) === 1 ? ' was added.' : ' were added.');
+        return $parts->join(', ', ' and ').(array_sum($counts) === 1 ? ' was ' : ' were ')."{$change}.";
     }
 
     /**
@@ -296,15 +366,34 @@ class PropertyController extends Controller
                 ->where('is_active', true)
                 ->orderBy('sort_order')
                 ->get(['id', 'name', 'slug']),
-            'statuses' => self::STATUSES,
             'documentTypes' => PropertyDocument::TYPES,
             'requiredDocumentTypes' => PropertyDocument::REQUIRED_TYPES,
             'roomTypes' => RoomType::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'slug']),
-            'genderPolicies' => Room::GENDER_POLICIES,
-            'shopTypes' => Shop::TYPES,
-            'furnishingStatuses' => Apartment::FURNISHING_STATUSES,
             'paymentsPerYear' => HeadLease::PAYMENTS_PER_YEAR,
+            'countries' => array_column(CompanyOnboardingController::countries(), 'code'),
+            'defaultLocation' => ['country_code' => $company->country_code ?: 'AE', 'city' => $company->city ?? ''],
+            'places' => $this->knownPlaces($company),
         ];
+    }
+
+    /**
+     * The cities the company's properties are in, most used first, offered
+     * as one-tap picks on the property form.
+     *
+     * @return list<array{country_code: string, city: string}>
+     */
+    private function knownPlaces(Company $company): array
+    {
+        return $company->properties()
+            ->whereNotNull('city')
+            ->groupBy('country_code', 'city')
+            ->orderByRaw('count(*) desc')
+            ->orderBy('city')
+            ->limit(30)
+            ->toBase()
+            ->get(['country_code', 'city'])
+            ->map(fn (object $place) => ['country_code' => $place->country_code, 'city' => $place->city])
+            ->all();
     }
 
     /**
@@ -448,24 +537,50 @@ class PropertyController extends Controller
     /**
      * Every client contract that rents something in the property, live ones
      * first. Their units, monthly value and the people staying count only
-     * what they rent here.
+     * what they rent here. `$withCheques` loads each contract's cheques,
+     * which cover the whole contract, also where it rents elsewhere.
      *
-     * @return list<array<string, mixed>>
+     * @return Collection<int, Contract>
      */
-    private function contracts(Property $property): array
+    private function contracts(Property $property, bool $withCheques): Collection
     {
         $here = fn (Builder|HasMany $lines) => $lines->where('contract_lines.property_id', $property->id);
 
         return Contract::query()
             ->whereHas('lines', $here)
-            ->with(['client:id,name,client_type', 'lines' => $here])
+            ->with([
+                'client:id,name,client_type',
+                'lines' => $here,
+                ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => $this->scheduleOrder($cheques)] : []),
+            ])
             ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $here($stays->whereNull('check_out_date'))])
             ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->get()
-            ->map(fn (Contract $contract) => ContractController::listDetails($contract))
-            ->all();
+            ->each(fn (Contract $contract) => $withCheques && $contract->cheques->each(fn (Cheque $cheque) => $cheque->setRelation('chequeable', $contract)));
+    }
+
+    /**
+     * An agreement's cheques with what the cheque pages need to show and
+     * update them, the deposit first and then in schedule order.
+     *
+     * @param  MorphMany<Cheque, Contract|HeadLease>  $cheques
+     * @return MorphMany<Cheque, Contract|HeadLease>
+     */
+    private function scheduleOrder(MorphMany $cheques): MorphMany
+    {
+        return $cheques
+            ->with([
+                'chequeStatus:id,name,slug,color,stage',
+                'replacement:id,replaces_id',
+                'payment:id,cheque_id,payment_number',
+                'rentalPayment:id,cheque_id,receipt_number,status',
+                ...ChequeController::historyRelations(),
+            ])
+            ->orderByRaw("case when purpose = 'security_deposit' then 0 else 1 end")
+            ->orderBy('sequence')
+            ->orderBy('id');
     }
 
     /**
@@ -476,7 +591,7 @@ class PropertyController extends Controller
      */
     private function propertyAttributes(PropertyRequest $request, Company $company): array
     {
-        $attributes = Arr::except($request->validated(), ['cover_image', 'documents', 'cheques', 'landlord_mode', 'new_landlord', 'units', ...PropertyRequest::LEASE_TERMS]);
+        $attributes = Arr::except($request->validated(), ['cover_image', 'documents', 'cheques', 'landlord_mode', 'new_landlord', 'units', 'unit_edits', 'removed_units', ...PropertyRequest::LEASE_TERMS]);
 
         if ($request->validated('landlord_mode') === 'new') {
             $attributes['landlord_id'] = $company->landlords()->create($request->validated('new_landlord'))->id;
@@ -490,14 +605,19 @@ class PropertyController extends Controller
     }
 
     /**
-     * Create or update the head lease of a leased property from the terms
-     * and cheques entered with it.
+     * Create or update the head lease of a leased property from the terms,
+     * cheques and deposit payment entered with it.
      */
     private function syncLease(Property $property, PropertyRequest $request): ?HeadLease
     {
-        return $property->ownership_type === 'leased'
-            ? $property->syncHeadLease($request->safe()->only(PropertyRequest::LEASE_TERMS), $request->chequeEntries(), $request->user())
-            : null;
+        if ($property->ownership_type !== 'leased') {
+            return null;
+        }
+
+        $lease = $property->syncHeadLease($request->safe()->only(PropertyRequest::LEASE_TERMS), $request->chequeEntries(), $request->user());
+        $lease->recordDeposit($request->depositPayment());
+
+        return $lease;
     }
 
     /**
@@ -722,25 +842,7 @@ class PropertyController extends Controller
     {
         $from = CarbonImmutable::today()->startOfMonth();
         $to = $from->endOfMonth();
-
-        $contractRent = ContractLine::query()
-            ->whereIn('property_id', $propertyIds)
-            ->whereDate('start_date', '<=', $to)
-            ->whereDate('end_date', '>=', $from)
-            ->whereHas('contract', fn (Builder $contracts) => $contracts
-                ->whereNot('status', 'draft')
-                ->where(fn (Builder $running) => $running->whereNull('terminated_on')->orWhereDate('terminated_on', '>', $from)))
-            ->groupBy('property_id')
-            ->selectRaw('property_id, sum(monthly_rate) as total')
-            ->pluck('total', 'property_id');
-
-        $shortTermRent = RoomRental::query()
-            ->whereIn('property_id', $propertyIds)
-            ->whereDate('start_date', '<=', $to)
-            ->where(fn (Builder $running) => $running->whereNull('moved_out_on')->orWhereDate('moved_out_on', '>', $from))
-            ->groupBy('property_id')
-            ->selectRaw('property_id, sum(monthly_rent) as total')
-            ->pluck('total', 'property_id');
+        ['contracts' => $contractRent, 'shortTerm' => $shortTermRent] = $this->runningRent($propertyIds, $from, $to);
 
         $received = $this->propertyMoney($company, $from->toDateString(), $to->toDateString())
             ->where('side', 'revenue')
@@ -753,6 +855,240 @@ class PropertyController extends Controller
 
             return [$id => ['expected' => $expected, 'received' => $paid, 'pending' => round(max(0, $expected - $paid), 2)]];
         })->all();
+    }
+
+    /**
+     * What the contracts and the short-term rentals running between `$from`
+     * and `$to` charge a month in each property, by property id. Draft
+     * contracts and those terminated before `$from` charge nothing.
+     *
+     * @param  list<int>  $propertyIds
+     * @return array{contracts: Collection<int, mixed>, shortTerm: Collection<int, mixed>}
+     */
+    private function runningRent(array $propertyIds, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        return [
+            'contracts' => ContractLine::query()
+                ->whereIn('property_id', $propertyIds)
+                ->whereDate('start_date', '<=', $to)
+                ->whereDate('end_date', '>=', $from)
+                ->whereHas('contract', fn (Builder $contracts) => $contracts
+                    ->whereNot('status', 'draft')
+                    ->where(fn (Builder $running) => $running->whereNull('terminated_on')->orWhereDate('terminated_on', '>', $from)))
+                ->groupBy('property_id')
+                ->selectRaw('property_id, sum(monthly_rate) as total')
+                ->pluck('total', 'property_id'),
+            'shortTerm' => RoomRental::query()
+                ->whereIn('property_id', $propertyIds)
+                ->whereDate('start_date', '<=', $to)
+                ->where(fn (Builder $running) => $running->whereNull('moved_out_on')->orWhereDate('moved_out_on', '>', $from))
+                ->groupBy('property_id')
+                ->selectRaw('property_id, sum(monthly_rent) as total')
+                ->pluck('total', 'property_id'),
+        ];
+    }
+
+    /**
+     * This month's rent at the property: the estimate, what came in and
+     * what is pending (as on the list), the estimate's part from contracts
+     * and from short-term rentals, and for a property rented under a
+     * running lease what that lease costs a month.
+     *
+     * @return array{expected: float, received: float, pending: float, contracts: float, shortTerm: float, landlord: float|null}
+     */
+    private function rentStatement(Property $property, ?HeadLease $lease): array
+    {
+        $from = CarbonImmutable::today()->startOfMonth();
+        $running = $this->runningRent([$property->id], $from, $from->endOfMonth());
+
+        return [
+            ...$this->rentThisMonth($property->company, [$property->id])[$property->id],
+            'contracts' => round((float) ($running['contracts'][$property->id] ?? 0), 2),
+            'shortTerm' => round((float) ($running['shortTerm'][$property->id] ?? 0), 2),
+            'landlord' => $lease?->status === 'active' ? round((float) $lease->annual_rent / 12, 2) : null,
+        ];
+    }
+
+    /**
+     * Who rents in the property and how many stay there: the clients
+     * holding its units under live or draft contracts or renting its rooms
+     * short-term (companies and individuals apart), its contracts by status,
+     * the running short-term rentals, and the people staying now against
+     * the places its rooms in service sleep. The counts are the same for
+     * everyone who may see the property, whether or not they may open the
+     * rentals themselves.
+     *
+     * @param  list<array<string, mixed>>  $clients  from clientShares()
+     * @param  list<array<string, mixed>>  $contracts  from contracts()
+     * @return array{clients: int, companies: int, individuals: int, contracts: array<string, int>, rentals: int, staying: int, places: int}
+     */
+    private function tenancy(Property $property, array $clients, array $contracts): array
+    {
+        $running = RoomRental::query()
+            ->where('property_id', $property->id)
+            ->where('status', 'active')
+            ->with('client:id,client_type')
+            ->get(['id', 'client_id']);
+        $renters = collect($clients)
+            ->map(fn (array $client) => ['id' => $client['id'], 'type' => $client['type']])
+            ->concat($running->pluck('client')->filter()->map(fn (Client $client) => ['id' => $client->id, 'type' => $client->client_type]))
+            ->unique('id');
+        $statuses = collect($contracts)->countBy('status');
+
+        return [
+            'clients' => $renters->count(),
+            'companies' => $renters->where('type', 'company')->count(),
+            'individuals' => $renters->where('type', 'individual')->count(),
+            'contracts' => array_combine(Contract::STATUSES, array_map(fn (string $status) => $statuses->get($status, 0), Contract::STATUSES)),
+            'rentals' => $running->count(),
+            'staying' => Occupancy::query()
+                ->whereNull('check_out_date')
+                ->whereIn('room_id', $property->rooms()->select('id'))
+                ->count(),
+            'places' => (int) $property->rooms()->where('status', 'active')->sum('capacity'),
+        ];
+    }
+
+    /**
+     * The short-term rentals running in the property's rooms, the latest
+     * first, each with where its rent stands.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function shortTermRentals(Property $property): array
+    {
+        return RoomRental::query()
+            ->where('property_id', $property->id)
+            ->where('status', 'active')
+            ->with(RoomRentalController::listRelations())
+            ->withSum(['payments as rent_paid' => fn (Builder $payments) => $payments->where('status', 'cleared')->where('purpose', 'rent')], 'amount')
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (RoomRental $rental) => RoomRentalController::listDetails($rental, $rental->rentStanding()))
+            ->all();
+    }
+
+    /**
+     * Every head lease of the property, the newest first, with its terms.
+     * `$withCheques` adds the deposit given to the landlord, what has been
+     * paid, is left to pay and is due next, and every cheque of its
+     * schedule.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function leases(Property $property, bool $withCheques): array
+    {
+        return $property->headLeases()
+            ->with([
+                'landlord:id,name',
+                'renewedFrom:id,lease_number',
+                ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => $this->scheduleOrder($cheques)] : []),
+            ])
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(function (HeadLease $lease) use ($property, $withCheques) {
+                $lease->setRelation('property', $property);
+                $details = [
+                    ...HeadLeaseController::leaseDetails($lease),
+                    'noticePeriodDays' => $lease->notice_period_days,
+                    'renewedFrom' => $lease->renewedFrom ? ['id' => $lease->renewedFrom->id, 'number' => $lease->renewedFrom->lease_number] : null,
+                ];
+
+                if (! $withCheques) {
+                    return [...$details, 'cheques' => null];
+                }
+
+                $cheques = $lease->cheques->each(fn (Cheque $cheque) => $cheque->setRelation('chequeable', $lease));
+
+                return [
+                    ...$details,
+                    'securityDeposit' => $lease->security_deposit === null ? null : (float) $lease->security_deposit,
+                    'deposit' => $lease->depositDetails(),
+                    ...HeadLeaseController::chequeFigures($cheques),
+                    'cheques' => $cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all(),
+                ];
+            })
+            ->all();
+    }
+
+    /**
+     * What the property earned and spent in each of the last twelve
+     * months, this one included, and over them all by kind (see
+     * ReadsPropertyMoney).
+     *
+     * @return array{from: string, to: string, months: list<array{month: string, income: float, expenses: float}>, income: array<string, float>, expenses: array<string, float>}
+     */
+    private function moneyOverYear(Property $property): array
+    {
+        $from = CarbonImmutable::today()->startOfMonth()->subMonths(11);
+        $to = CarbonImmutable::today()->endOfMonth();
+        $money = $this->propertyMoney($property->company, $from->toDateString(), $to->toDateString())->where('property', $property->id);
+        $total = fn (Collection $rows) => round((float) $rows->sum('amount'), 2);
+        $byKind = fn (string $side) => collect(self::MONEY_KINDS[$side])->mapWithKeys(fn (string $kind) => [$kind => $total($money->where('kind', $kind))])->all();
+
+        return [
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'months' => collect(range(0, 11))->map(function (int $offset) use ($from, $money, $total) {
+                $month = $from->addMonths($offset)->format('Y-m');
+                $inMonth = $money->filter(fn (array $row) => str_starts_with($row['date'], $month));
+
+                return ['month' => $month, 'income' => $total($inMonth->where('side', 'revenue')), 'expenses' => $total($inMonth->where('side', 'expense'))];
+            })->all(),
+            'income' => $byKind('revenue'),
+            'expenses' => $byKind('expense'),
+        ];
+    }
+
+    /**
+     * How the property is looked after: how many reported problems are
+     * open, being worked on and were fixed this year, and its maintenance
+     * contracts running or about to start. Each part only for those who may
+     * see it; null for someone who may see neither.
+     *
+     * @return array{jobs: array{open: int, inProgress: int, fixedThisYear: int}|null, contracts: list<array<string, mixed>>}|null
+     */
+    private function upkeep(Property $property): ?array
+    {
+        $mayViewJobs = Gate::allows('maintenance.view');
+        $services = array_values(array_filter(MaintenanceContract::SERVICES, fn (string $service) => Gate::any(["amc_{$service}.view", 'amc_visits.view'])));
+
+        if (! $mayViewJobs && $services === []) {
+            return null;
+        }
+
+        $jobs = fn (string $stage) => MaintenanceJob::query()->where('property_id', $property->id)->inStage($stage);
+
+        return [
+            'jobs' => $mayViewJobs ? [
+                'open' => $jobs('open')->count(),
+                'inProgress' => $jobs('in_progress')->count(),
+                'fixedThisYear' => $jobs('completed')->whereYear('completed_on', today()->year)->count(),
+            ] : null,
+            'contracts' => MaintenanceContract::query()
+                ->where('property_id', $property->id)
+                ->whereIn('service', $services)
+                ->inState(['upcoming', 'active', 'expiring'])
+                ->with('visits')
+                ->orderBy('start_date')
+                ->get()
+                ->sortBy(fn (MaintenanceContract $contract) => array_search($contract->service, MaintenanceContract::SERVICES, true))
+                ->map(fn (MaintenanceContract $contract) => [
+                    'id' => $contract->id,
+                    'number' => $contract->contract_number,
+                    'service' => $contract->service,
+                    'vendor' => $contract->vendor_name,
+                    'state' => $contract->state(),
+                    'startsOn' => $contract->start_date->toDateString(),
+                    'endsOn' => $contract->end_date->toDateString(),
+                    'value' => (float) $contract->contract_value,
+                    'nextVisitOn' => $contract->nextVisitOn()?->toDateString(),
+                ])
+                ->values()
+                ->all(),
+        ];
     }
 
     /**

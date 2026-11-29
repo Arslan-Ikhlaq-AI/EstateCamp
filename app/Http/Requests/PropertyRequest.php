@@ -4,23 +4,27 @@ namespace App\Http\Requests;
 
 use App\Http\Controllers\PropertyController;
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
+use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
+use App\Http\Requests\Concerns\ValidatesUnitEdits;
 use App\Models\Apartment;
 use App\Models\HeadLease;
 use App\Models\Landlord;
 use App\Models\Property;
 use App\Models\PropertyDocument;
+use App\Models\PropertyType;
 use App\Models\Room;
 use App\Models\Shop;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PropertyRequest extends FormRequest
 {
-    use ValidatesChequeSchedule;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesUnitEdits;
 
     /**
      * How the required documents are named in error messages.
@@ -61,12 +65,34 @@ class PropertyRequest extends FormRequest
     public const FACILITIES = ['medical_rooms', 'kitchens', 'washrooms', 'supervisor_rooms'];
 
     /**
+     * The older separate parts of an address, now written in the full address.
+     */
+    public const ADDRESS_PARTS = ['area', 'street', 'building_name'];
+
+    /**
      * Landlord, lease and cheque details only apply to leased properties. A
      * leased property either picks one of the company's landlords
      * (`existing`) or brings the details of a new one (`new`).
+     *
+     * The form does not ask for the type or status: a new property is
+     * worker accommodation and active, and an edited one keeps its own.
+     *
+     * Nor does it ask for the area, street or building on their own: they
+     * are written in the one full address (the form adds an edited
+     * property's old ones to it), so those columns are cleared on save.
      */
     protected function prepareForValidation(): void
     {
+        $property = $this->route('property');
+
+        if (! $this->filled('property_type_id')) {
+            $this->merge(['property_type_id' => $property instanceof Property ? $property->property_type_id : PropertyType::defaultId()]);
+        }
+
+        if (! $this->filled('status')) {
+            $this->merge(['status' => $property instanceof Property ? $property->status : 'active']);
+        }
+
         if ($this->input('ownership_type') !== 'leased') {
             $this->merge([
                 'landlord_mode' => null,
@@ -75,6 +101,7 @@ class PropertyRequest extends FormRequest
                 'lease_start_date' => null,
                 'lease_end_date' => null,
                 'cheques' => [],
+                'deposit_method' => null,
                 ...array_fill_keys(self::LEASE_TERMS, null),
             ]);
         } elseif ($this->input('landlord_mode') === 'new') {
@@ -86,6 +113,34 @@ class PropertyRequest extends FormRequest
         if ($this->filled('country_code')) {
             $this->merge(['country_code' => strtoupper($this->input('country_code'))]);
         }
+
+        $this->merge(array_fill_keys(self::ADDRESS_PARTS, null));
+
+        $this->dropEmptyBatches();
+        $this->prepareUnitEdits($property instanceof Property ? $property : null);
+    }
+
+    /**
+     * Floors and blocks are shared by rooms, shops and apartments, so the
+     * form sends a row for every floor (or block) of every kind. A row left
+     * without "how many" adds nothing there and is dropped. The other rows
+     * keep their places in the list, so their errors still point at them.
+     */
+    private function dropEmptyBatches(): void
+    {
+        $units = $this->input('units');
+
+        if (! is_array($units)) {
+            return;
+        }
+
+        foreach ($units as $kind => $batches) {
+            if (is_array($batches)) {
+                $units[$kind] = array_filter($batches, fn (mixed $batch) => ! is_array($batch) || ! in_array($batch['count'] ?? null, [null, '', '0', 0], true));
+            }
+        }
+
+        $this->merge(['units' => $units]);
     }
 
     /**
@@ -150,6 +205,7 @@ class PropertyRequest extends FormRequest
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'notice_period_days' => ['nullable', 'integer', 'between:0,730'],
             ...$this->chequeRules(),
+            ...$this->depositRules(),
 
             'notes' => ['nullable', 'string', 'max:5000'],
 
@@ -168,24 +224,28 @@ class PropertyRequest extends FormRequest
             'documents.*.notes' => ['nullable', 'string', 'max:2000'],
 
             ...$this->unitRules(),
+            ...$this->unitEditRules($property instanceof Property ? $property : null),
         ];
     }
 
     /**
      * Rooms, shops and apartments added in batches: `count` alike units
-     * numbered up from `first_number`, which must end in a digit. A batch
-     * can be as large as the largest property; the property's own number of
-     * units is checked after.
+     * numbered up from `first_number`, which must end in a digit. The form
+     * sends one batch per floor or per block, so a kind can have as many
+     * batches as a building has floors, up to a hundred. A batch can be as
+     * large as the largest property; the property's own number of units is
+     * checked after.
      *
      * @return array<string, array<mixed>>
      */
     private function unitRules(): array
     {
         $batch = fn (string $kind) => [
-            "units.{$kind}" => ['array', 'max:20'],
+            "units.{$kind}" => ['array', 'max:100'],
             "units.{$kind}.*.count" => ['required', 'integer', 'between:1,10000'],
             "units.{$kind}.*.first_number" => ['required', 'string', 'max:25', 'regex:/\d$/'],
             "units.{$kind}.*.floor_number" => ['nullable', 'integer', 'between:-5,200'],
+            "units.{$kind}.*.block" => ['nullable', 'string', 'max:50'],
             "units.{$kind}.*.area_sqm" => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ];
 
@@ -209,11 +269,13 @@ class PropertyRequest extends FormRequest
 
     /**
      * Every required document type must be listed, as a new upload or one of
-     * the property's saved documents. Each batch's numbers must be free: not
-     * used by a unit of the same kind already in the property, nor by an
-     * earlier batch in this request. The property's units, saved and new,
-     * must not outnumber its unit total. And a leased property's lease must
-     * not overlap another of its leases.
+     * the property's saved documents. Saved units being removed must have no
+     * records, and edited rooms must sleep the people staying in them. Each
+     * edited or added number must be free: not kept by a unit of the same
+     * kind already in the property, nor taken by an earlier edit or batch in
+     * this request. The property's units, saved and new, must not outnumber
+     * its unit total. And a leased property's lease must not overlap another
+     * of its leases.
      *
      * @return array<int, Closure>
      */
@@ -261,22 +323,21 @@ class PropertyRequest extends FormRequest
             },
             function (Validator $validator) {
                 $hasUnitErrors = collect($validator->errors()->keys())
-                    ->contains(fn (string $key) => str_starts_with($key, 'units') || $key === 'total_units');
+                    ->contains(fn (string $key) => Str::startsWith($key, ['units', 'unit_edits', 'removed_units']) || $key === 'total_units');
 
                 if ($hasUnitErrors) {
                     return;
                 }
 
                 $property = $this->route('property');
-                $kinds = [
-                    'rooms' => ['column' => 'room_number', 'label' => 'Room'],
-                    'shops' => ['column' => 'shop_number', 'label' => 'Shop'],
-                    'apartments' => ['column' => 'apartment_number', 'label' => 'Apartment'],
-                ];
 
-                foreach ($kinds as $kind => ['column' => $column, 'label' => $label]) {
+                if ($property instanceof Property) {
+                    $this->checkUnitEdits($validator, $property);
+                }
+
+                foreach (self::UNIT_LABELS as $kind => $label) {
                     $taken = $property instanceof Property
-                        ? $property->{$kind}()->pluck($column)->map(fn (string $number) => mb_strtolower($number))->all()
+                        ? $this->checkEditedNumbers($validator, $kind, $this->keptUnitNumbers($property, $kind))
                         : [];
 
                     foreach ($this->input("units.{$kind}", []) as $index => $batch) {
@@ -297,7 +358,7 @@ class PropertyRequest extends FormRequest
                     $adding = collect($this->input('units', []))
                         ->flatten(1)
                         ->sum(fn (array $batch) => (int) $batch['count']);
-                    $planned = ($property instanceof Property ? $property->unitCount() : 0) + $adding;
+                    $planned = ($property instanceof Property ? $property->unitCount() + $this->unitEditBalance() : 0) + $adding;
 
                     if ($planned > $totalUnits) {
                         $validator->errors()->add('total_units', "The property holds {$totalUnits} units, but it would have {$planned} rooms, shops and apartments.");
@@ -324,6 +385,7 @@ class PropertyRequest extends FormRequest
     {
         return [
             'property_type_id' => 'property type',
+            'country_code' => 'country',
             'landlord_id' => 'landlord',
             'new_landlord.landlord_type' => 'landlord type',
             'new_landlord.name' => 'landlord name',
@@ -345,10 +407,15 @@ class PropertyRequest extends FormRequest
             'washrooms' => 'number of washrooms',
             'supervisor_rooms' => 'number of supervisor rooms',
             'units.*.*.count' => 'how many',
-            'units.*.*.first_number' => 'first number',
+            'units.*.*.first_number' => 'prefix',
+            'units.*.*.floor_number' => 'floor',
+            'units.*.*.block' => 'block',
+            'units.*.*.area_sqm' => 'area',
             'units.rooms.*.room_type_id' => 'room type',
             'units.rooms.*.capacity' => 'people per room',
+            ...$this->unitEditAttributes(),
             ...$this->chequeAttributes(),
+            ...$this->depositAttributes(),
         ];
     }
 }

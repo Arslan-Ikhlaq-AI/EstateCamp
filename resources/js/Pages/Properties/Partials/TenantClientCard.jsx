@@ -94,7 +94,7 @@ function PanelSection({ title, children }) {
  * A contract's cheques as one thin bar split by stage (cancelled ones left
  * out), with how many have cleared.
  */
-function ChequeBar({ stages, total }) {
+export function ChequeBar({ stages, total }) {
     const { t, formatNumber } = useTranslation();
     const shown = CHEQUE_STAGES.filter((stage) => stage.key !== 'cancelled' && stages[stage.key].count > 0);
 
@@ -124,7 +124,7 @@ function ChequeBar({ stages, total }) {
  * How many of a contract's cheques are at each stage, and how many are
  * past their date, as small labelled counts.
  */
-function StageCounts({ summary }) {
+export function StageCounts({ summary }) {
     const { t, formatNumber } = useTranslation();
 
     return (

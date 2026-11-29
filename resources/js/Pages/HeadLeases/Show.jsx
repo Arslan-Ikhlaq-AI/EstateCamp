@@ -59,6 +59,46 @@ function UnitTile({ icon: Icon, label, value, detail, href }) {
     );
 }
 
+/**
+ * The security deposit given to the landlord and how it was paid, with
+ * its photos: the receipt or transfer, or both sides of the cheque.
+ */
+function DepositCard({ deposit, amount, currency }) {
+    const { t, formatCurrency, formatDate } = useTranslation();
+    const isCheque = deposit.deposit_method === 'cheque';
+    const photos = [deposit.deposit_front_image_url, deposit.deposit_back_image_url].filter(Boolean);
+
+    return (
+        <SectionCard title={t('leasing.deposit.title')}>
+            <div className="flex flex-col gap-4">
+                <DetailList
+                    columns={1}
+                    rows={[
+                        { label: t('leasing.deposit.amount'), value: formatCurrency(amount, currency) },
+                        { label: t('leasing.deposit.show.paidBy'), value: deposit.deposit_method ? t(`leasing.deposit.methods.${deposit.deposit_method}`) : t('leasing.deposit.show.notRecorded') },
+                        ...(isCheque
+                            ? [
+                                  { label: t('leasing.cheques.fields.number'), value: deposit.deposit_cheque_number && <span className="font-mono">{deposit.deposit_cheque_number}</span> },
+                                  { label: t('leasing.cheques.fields.bank'), value: deposit.deposit_bank_name },
+                                  { label: t('leasing.cheques.fields.chequeDate'), value: deposit.deposit_cheque_date ? formatDate(deposit.deposit_cheque_date) : t('leasing.deposit.openCheque') },
+                              ]
+                            : []),
+                    ]}
+                />
+                {photos.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                        {photos.map((url) => (
+                            <a key={url} href={url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-lg ring-1 ring-foreground/10 transition-opacity hover:opacity-90">
+                                <img src={url} alt={t('leasing.deposit.show.photo')} className="aspect-[2.2/1] w-full object-cover" />
+                            </a>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </SectionCard>
+    );
+}
+
 export default function Show({ lease, property, documents, stats, cheques, banks, chequeStatuses, currency }) {
     const { t, tOr, formatCurrency, formatMoney, formatDate, formatNumber, formatPercent } = useTranslation();
     const can = useCan();
@@ -281,7 +321,6 @@ export default function Show({ lease, property, documents, stats, cheques, banks
                                     value: t('leasing.headLeases.instalments', { count: lease.paymentsPerYear, amount: formatCurrency(lease.installmentAmount, currency) }),
                                 },
                                 { label: t('leasing.common.ejariNumber'), value: lease.ejariNumber },
-                                { label: t('leasing.common.securityDeposit'), value: lease.securityDeposit === null ? null : formatCurrency(lease.securityDeposit, currency) },
                                 {
                                     label: t('leasing.headLeases.form.fields.noticeDays'),
                                     value: lease.noticePeriodDays === null ? null : t('leasing.common.days', { count: lease.noticePeriodDays }),
@@ -305,6 +344,8 @@ export default function Show({ lease, property, documents, stats, cheques, banks
                             ]}
                         />
                     </SectionCard>
+
+                    {lease.securityDeposit > 0 && <DepositCard deposit={lease.deposit} amount={lease.securityDeposit} currency={currency} />}
 
                     <SectionCard title={t('leasing.headLeases.show.landlord')}>
                         <DetailList

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\DescribesUnitLayouts;
 use App\Http\Controllers\Concerns\FiltersByClient;
 use App\Http\Requests\ShopRequest;
 use App\Models\Company;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class ShopController extends Controller
 {
-    use FiltersByClient;
+    use DescribesUnitLayouts, FiltersByClient;
 
     public const SORTS = ['shop', 'rent', 'area', 'floor', 'created'];
 
@@ -148,6 +149,7 @@ class ShopController extends Controller
         return [
             'currency' => $company->default_currency,
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
+            'layouts' => $this->unitLayouts($company, 'shops'),
             'statuses' => Shop::STATUSES,
             'types' => Shop::TYPES,
             'amenities' => Shop::AMENITIES,

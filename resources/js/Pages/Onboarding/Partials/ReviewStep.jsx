@@ -127,7 +127,7 @@ export default function ReviewStep({ form, roles, logoPreview, termsVersion, onE
                 />
                 <div className="flex flex-col gap-1">
                     <FieldLabel htmlFor="terms" className="block text-sm leading-relaxed font-medium">
-                        I am authorised to register {data.name.trim() || 'this company'} and accept the EstateCamp{' '}
+                        I am authorised to register {data.name.trim() || 'this company'}, and on its behalf I have read and accept the{' '}
                         <button
                             id="terms_version"
                             type="button"
@@ -136,7 +136,7 @@ export default function ReviewStep({ form, roles, logoPreview, termsVersion, onE
                         >
                             Terms of Service
                         </button>
-                        , including how personal data is handled.
+                        , including my company’s responsibility for its data, contracts and users.
                     </FieldLabel>
                     {form.errors.terms && <FieldError id="terms-error">{form.errors.terms}</FieldError>}
                     {form.errors.terms_version && <FieldError>{form.errors.terms_version}</FieldError>}

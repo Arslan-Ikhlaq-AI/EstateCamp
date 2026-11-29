@@ -1,6 +1,7 @@
-import { FormSection, TextField } from '@/Components/FormFields';
+import { FormSection } from '@/Components/FormFields';
 import { FormActions } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
+import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -193,7 +194,7 @@ function PhotoPicker({ existing, keepIds, files, onKeepChange, onFilesChange, er
     );
 }
 
-export default function Form({ room, propertyId, currency, properties, roomTypes, statuses, genderPolicies, amenities }) {
+export default function Form({ room, propertyId, currency, properties, layouts, roomTypes, statuses, genderPolicies, amenities }) {
     const { t, tOr } = useTranslation();
     const isEditing = room !== null;
     const form = useForm(initialData(room, propertyId, roomTypes));
@@ -204,13 +205,6 @@ export default function Form({ room, propertyId, currency, properties, roomTypes
     const title = isEditing ? t('roomForm.editTitle') : t('roomForm.addTitle');
     const capacity = Math.max(Number(data.capacity) || 0, 0);
     const isOccupied = Boolean(room?.is_occupied);
-
-    const bind = (field) => ({
-        id: field,
-        value: data[field],
-        onChange: (value) => setData(field, value),
-        error: errors[field],
-    });
 
     const coverUrl = useMemo(() => {
         const kept = room?.photos.find((photo) => data.keep_photos.includes(photo.id));
@@ -308,9 +302,19 @@ export default function Form({ room, propertyId, currency, properties, roomTypes
                                     </Select>
                                     <FieldError>{errors.property_id}</FieldError>
                                 </Field>
-                                <TextField {...bind('room_number')} label={t('roomForm.fields.roomNumber')} placeholder="101" required />
-                                <TextField {...bind('block')} label={t('roomForm.fields.block')} placeholder="A" optional />
-                                <TextField {...bind('floor_number')} type="number" inputMode="numeric" label={t('roomForm.fields.floor')} placeholder="1" optional />
+                                <div className="sm:col-span-3">
+                                    <UnitPlacement
+                                        key={data.property_id ?? 'none'}
+                                        layout={layouts[data.property_id] ?? null}
+                                        values={{ number: data.room_number, floor_number: data.floor_number, block: data.block }}
+                                        onChange={(patch) => setData((values) => ({ ...values, ...placementFields(patch, 'room_number') }))}
+                                        errors={{ number: errors.room_number, floor_number: errors.floor_number, block: errors.block }}
+                                        labels={{ number: t('roomForm.fields.roomNumber'), floor: t('roomForm.fields.floor') }}
+                                        numberId="room_number"
+                                        numberPlaceholder="101"
+                                        autoFill={!isEditing || data.property_id !== room.property_id}
+                                    />
+                                </div>
                             </FieldGroup>
                         </FormSection>
 

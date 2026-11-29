@@ -1,12 +1,12 @@
-import RoomBar from '@/Components/RoomBar';
+import RoomBar, { ROOM_SEGMENTS } from '@/Components/RoomBar';
 import PropertyCover from '@/Components/PropertyCover';
 import RadialGauge from '@/Components/RadialGauge';
-import { Badge } from '@/components/ui/badge';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { MapPinIcon } from 'lucide-react';
-import { ComplianceBadge, StatusBadge } from './PropertyBadges';
+import { ArrowUpRightIcon, MapPinIcon, ShieldCheckIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ComplianceBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
 import PropertyQuickLinks from './PropertyQuickLinks';
 
@@ -60,107 +60,221 @@ export function RentFigures({ rent, currency, className }) {
     );
 }
 
-function Detail({ label, children }) {
+/**
+ * The property's status as a small frosted pill for the cover picture.
+ */
+function CoverStatus({ status }) {
+    const { t } = useTranslation();
+    const tones = {
+        active: { dot: 'bg-emerald-400', label: t('status.active') },
+        under_maintenance: { dot: 'bg-amber-400', label: t('properties.status.under_maintenance') },
+        inactive: { dot: 'bg-slate-300', label: t('status.inactive') },
+    };
+    const tone = tones[status] ?? tones.active;
+
     return (
-        <div className="flex min-h-10 items-center justify-between gap-3 py-1.5">
-            <dt className="shrink-0 text-[0.8125rem] font-medium text-muted-foreground">{label}</dt>
-            <dd className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">{children}</dd>
-        </div>
+        <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-black/35 px-2.5 text-[0.75rem] font-semibold text-white ring-1 ring-white/20 backdrop-blur-md">
+            <span aria-hidden="true" className="relative flex size-1.5">
+                {status === 'active' && <span className="absolute inset-0 rounded-full bg-emerald-400 motion-safe:animate-ping-soft" />}
+                <span className={cn('relative size-1.5 rounded-full', tone.dot)} />
+            </span>
+            {tone.label}
+        </span>
     );
 }
 
-function PropertyGridCard({ property, currency }) {
+/**
+ * Occupied, vacant and out-of-service room counts under the room bar.
+ */
+function RoomCounts({ rooms }) {
+    const { t, formatNumber } = useTranslation();
+
+    return (
+        <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {ROOM_SEGMENTS.filter(({ key }) => key !== 'outOfService' || rooms[key] > 0).map(({ key, swatch }) => (
+                <li key={key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span aria-hidden="true" className={cn('size-2 rounded-[3px]', swatch)} />
+                    {t(`dashboard.roomStates.${key}`)}
+                    <span className="font-semibold text-foreground tabular-nums">{formatNumber(rooms[key])}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/**
+ * This month's rent on a grid card: the estimated amount as the headline,
+ * a bar of how much of it came in, then received and pending side by side.
+ * Amounts wrap instead of being cut short.
+ */
+function RentPanel({ rent, currency }) {
+    const { t, formatCurrency, formatPercent } = useTranslation();
+    const share = rent.expected > 0 ? Math.min(100, (rent.received / rent.expected) * 100) : null;
+    const [isDrawn, setIsDrawn] = useState(false);
+
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => setIsDrawn(true));
+
+        return () => cancelAnimationFrame(frame);
+    }, []);
+
+    return (
+        <section className="flex flex-col gap-3 rounded-xl border border-border/80 bg-linear-to-b from-muted/70 to-muted/20 p-3.5">
+            <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t('properties.rent.title')}</span>
+                    <span className="font-heading text-[1.375rem] leading-tight font-extrabold tracking-tight break-words tabular-nums">
+                        {formatCurrency(rent.expected, currency)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{t('properties.columns.expected')}</span>
+                </div>
+                {share !== null && (
+                    <span
+                        className={cn(
+                            'mt-0.5 inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-bold tabular-nums',
+                            share >= 100 ? 'bg-success/12 text-success' : 'bg-gold/18 text-gold-ink',
+                        )}
+                    >
+                        {t('properties.rent.share', { percent: formatPercent(share) })}
+                    </span>
+                )}
+            </div>
+
+            <div className="h-2 overflow-hidden rounded-full bg-gold/25">
+                <div
+                    className="h-full rounded-full bg-linear-to-r from-emerald-500 to-success transition-[width] duration-1000 ease-out motion-reduce:transition-none rtl:bg-linear-to-l"
+                    style={{ width: `${isDrawn ? (share ?? 0) : 0}%` }}
+                />
+            </div>
+
+            <dl className="grid grid-cols-2 gap-2">
+                <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-card px-3 py-2 ring-1 ring-border/70">
+                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span aria-hidden="true" className="size-2 rounded-full bg-success" />
+                        {t('properties.columns.received')}
+                    </dt>
+                    <dd className="text-[0.875rem] font-bold break-words text-success tabular-nums">{formatCurrency(rent.received, currency)}</dd>
+                </div>
+                <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-card px-3 py-2 ring-1 ring-border/70">
+                    <dt className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <span aria-hidden="true" className="size-2 rounded-full bg-gold" />
+                        {t('properties.columns.pending')}
+                    </dt>
+                    <dd className={cn('text-[0.875rem] font-bold break-words tabular-nums', rent.pending > 0 ? 'text-gold-ink' : 'text-muted-foreground')}>
+                        {formatCurrency(rent.pending, currency)}
+                    </dd>
+                </div>
+            </dl>
+        </section>
+    );
+}
+
+function PropertyGridCard({ property, currency, index }) {
     const { t, tOr, formatPercent } = useTranslation();
     const occupancy = property.roomOccupancy;
     const rate = occupancy.occupancyRate === null ? '—' : formatPercent(occupancy.occupancyRate);
     const location = [property.area, property.city].filter(Boolean).join(', ');
 
     return (
-        <article className="group/property flex flex-col overflow-hidden rounded-2xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.07] transition-[box-shadow,translate] duration-200 hover:-translate-y-0.5 hover:shadow-(--overlay-shadow) motion-reduce:hover:translate-y-0">
-            {/* The cover and the name open the property; the stretched link covers both. */}
-            <div className="relative">
-                <div className="relative aspect-[16/7] overflow-hidden bg-muted">
-                    <PropertyCover src={property.coverImageUrl} className="transition-transform duration-700 group-hover/property:scale-105 motion-reduce:transform-none" />
-                    <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-                        {property.type ? (
-                            <Badge className="border-white/20 bg-black/40 text-white backdrop-blur-md">
+        <article
+            style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
+            className="group/property relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.07] transition-[box-shadow,translate] duration-300 ease-out hover:-translate-y-1 hover:shadow-(--overlay-shadow) hover:ring-brand-cyan/30 motion-safe:animate-enter motion-reduce:hover:translate-y-0"
+        >
+            {/* The cover with the name on it; the stretched name link opens the property from anywhere on the picture. */}
+            <div className="relative aspect-[16/9] overflow-hidden bg-brand-navy">
+                <PropertyCover
+                    src={property.coverImageUrl}
+                    fallbackClassName="from-brand-navy via-chart-4 to-chart-1 text-white/35 [&_svg]:-translate-y-6"
+                    className="transition-transform duration-700 ease-out group-hover/property:scale-[1.06] motion-reduce:transform-none"
+                />
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-t from-[#020626]/85 via-[#020626]/25 via-45% to-transparent" />
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-linear-to-b from-black/30 to-transparent" />
+
+                <div className="absolute inset-x-3.5 top-3.5 flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        {property.type && (
+                            <span className="inline-flex h-6 items-center truncate rounded-full bg-white/90 px-2.5 text-[0.75rem] font-semibold text-brand-navy shadow-sm">
                                 {tOr(`propertyTypes.${property.typeSlug}`, property.type)}
-                            </Badge>
-                        ) : (
-                            <span />
+                            </span>
                         )}
-                        <div className="relative z-10">
-                            <PropertyActions property={property} onImage />
-                        </div>
+                        <CoverStatus status={property.status} />
+                    </div>
+                    <div className="relative z-10">
+                        <PropertyActions property={property} onImage />
                     </div>
                 </div>
 
-                <header className="flex flex-col gap-1 px-4 pt-4 sm:px-5">
-                    <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-md bg-brand-cyan/10 px-1.5 py-px font-mono text-[0.6875rem] font-semibold tracking-tight text-brand-ink">
+                <header className="absolute inset-0 flex items-end justify-between gap-3 p-4 sm:px-5">
+                    <div className="flex min-w-0 flex-col gap-1.5">
+                        <span className="w-fit rounded-md bg-white/15 px-1.5 py-px font-mono text-[0.6875rem] font-semibold tracking-tight text-white ring-1 ring-white/20 backdrop-blur-md">
                             {property.code}
                         </span>
-                        <StatusBadge status={property.status} />
+                        <h3 dir="auto" className="truncate font-heading text-[1.25rem] leading-tight font-bold text-white drop-shadow-sm" title={property.name}>
+                            <Link href={route('properties.show', property.id)} className="outline-none after:absolute after:inset-0 focus-visible:underline">
+                                {property.name}
+                            </Link>
+                        </h3>
+                        <p className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-white/80">
+                            <MapPinIcon aria-hidden="true" className="size-3.5 shrink-0 text-gold" />
+                            <span dir="auto" className="truncate" title={property.address ?? undefined}>
+                                {location || '—'}
+                            </span>
+                        </p>
                     </div>
-                    <h3 dir="auto" className="truncate font-heading text-[1.0625rem] leading-snug font-bold" title={property.name}>
-                        <Link
-                            href={route('properties.show', property.id)}
-                            className="outline-none group-hover/property:text-brand-ink after:absolute after:inset-0 after:rounded-t-2xl focus-visible:underline"
-                        >
-                            {property.name}
-                        </Link>
-                    </h3>
-                    <p className="flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
-                        <MapPinIcon aria-hidden="true" className="size-3.5 shrink-0 text-gold" />
-                        <span dir="auto" className="truncate" title={property.address ?? undefined}>
-                            {location || '—'}
-                        </span>
-                    </p>
+                    <span
+                        aria-hidden="true"
+                        className="flex size-9 shrink-0 translate-y-1 items-center justify-center rounded-full bg-white text-brand-navy opacity-0 shadow-lg transition-[opacity,translate] duration-300 group-hover/property:translate-y-0 group-hover/property:opacity-100 rtl:-scale-x-100"
+                    >
+                        <ArrowUpRightIcon className="size-[1.125rem]" />
+                    </span>
                 </header>
             </div>
 
-            <div className="flex flex-1 flex-col gap-4 p-4 sm:px-5">
-                <div className="flex items-center gap-3.5">
-                    <RadialGauge value={occupancy.occupancyRate} size={60} thickness={6} label={`${t('properties.columns.occupancy')}: ${rate}`}>
-                        <span className="text-[0.8125rem] font-bold tracking-tight tabular-nums">{rate}</span>
+            <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+                <div className="flex items-center gap-4">
+                    <RadialGauge value={occupancy.occupancyRate} size={68} thickness={7} label={`${t('properties.columns.occupancy')}: ${rate}`}>
+                        <span className="text-[0.875rem] font-extrabold tracking-tight tabular-nums">{rate}</span>
                     </RadialGauge>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                         <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-[0.8125rem] font-medium text-muted-foreground">{t('properties.columns.occupancy')}</span>
-                            <span className="text-xs font-semibold whitespace-nowrap tabular-nums">
+                            <span className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t('properties.columns.occupancy')}</span>
+                            <span className="text-xs font-bold whitespace-nowrap tabular-nums">
                                 {occupancy.total === 0
                                     ? t('properties.occupancy.noRooms')
                                     : t('properties.occupancy.rooms', { occupied: occupancy.occupied, total: occupancy.total })}
                             </span>
                         </div>
                         <RoomBar rooms={occupancy} />
+                        {occupancy.total > 0 && <RoomCounts rooms={occupancy} />}
                     </div>
                 </div>
 
-                <RentFigures rent={property.rentThisMonth} currency={currency} />
+                <RentPanel rent={property.rentThisMonth} currency={currency} />
 
-                <dl className="mt-auto -mb-1.5 flex flex-col divide-y divide-foreground/[0.06]">
-                    <Detail label={t('properties.columns.compliance')}>
-                        <ComplianceBadge documents={property.documents} />
-                    </Detail>
-                </dl>
+                <div className="mt-auto flex min-h-9 items-center justify-between gap-3">
+                    <span className="flex items-center gap-2 text-[0.8125rem] font-medium text-muted-foreground">
+                        <ShieldCheckIcon aria-hidden="true" className="size-4 text-brand-ink" />
+                        {t('properties.columns.compliance')}
+                    </span>
+                    <ComplianceBadge documents={property.documents} />
+                </div>
             </div>
 
-            <PropertyQuickLinks property={property} className="border-t bg-muted/30" />
+            <PropertyQuickLinks property={property} tiles className="relative z-10 border-t border-border/70 px-4 py-3 sm:px-5" />
         </article>
     );
 }
 
 /**
- * The property list as picture cards: occupancy as a ring and a room bar,
- * this month's expected, received and pending rent, compliance, and
- * a bar of links to the pages it is run from.
+ * The property list as picture cards: the name, place and status on the
+ * cover, occupancy as a ring, a room bar and counts, this month's estimated,
+ * received and pending rent, compliance, and links to the pages it is run from.
  */
 export default function PropertiesGrid({ properties, currency }) {
     return (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 p-4 sm:gap-5 sm:p-5 lg:p-6">
-            {properties.map((property) => (
-                <PropertyGridCard key={property.id} property={property} currency={currency} />
+        <div className="grid grid-cols-1 gap-5 bg-muted/40 p-4 sm:p-5 md:grid-cols-2 lg:p-6 xl:grid-cols-3 2xl:gap-6">
+            {properties.map((property, index) => (
+                <PropertyGridCard key={property.id} property={property} currency={currency} index={index} />
             ))}
         </div>
     );

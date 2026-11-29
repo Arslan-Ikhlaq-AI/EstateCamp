@@ -1,6 +1,7 @@
 import ChequeScheduleFields, { ChequeCountPicker, ChequePlanCard, TermPicker } from '@/Components/ChequeScheduleFields';
 import { MoneyField, TextareaField, TextField } from '@/Components/FormFields';
 import { FormActions } from '@/Components/FormShell';
+import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
 import PageHeader from '@/Components/PageHeader';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -19,45 +20,39 @@ import { shrinkImage } from '@/lib/images';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
     Building2Icon,
-    BriefcaseBusinessIcon,
     ChevronDownIcon,
     CircleAlertIcon,
-    CircleCheckIcon,
-    CirclePauseIcon,
     FilePlusIcon,
     FileTextIcon,
     HandshakeIcon,
-    HardHatIcon,
-    HouseIcon,
     KeyRoundIcon,
     LayoutGridIcon,
     MapPinIcon,
     PhoneIcon,
     ScrollTextIcon,
     WalletCardsIcon,
-    WrenchIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import BuildingFacilities, { FACILITIES } from './Partials/BuildingFacilities';
+import { FACILITIES } from './Partials/BuildingFacilities';
 import BuildingSize from './Partials/BuildingSize';
 import CoverDropzone from './Partials/CoverDropzone';
 import DocumentFields from './Partials/DocumentFields';
 import { ChoiceCards, StepBar, StepSection, useCurrentStep } from './Partials/FormSteps';
 import LandlordPicker, { emptyLandlord } from './Partials/LandlordPicker';
+import LocationFields from './Partials/LocationFields';
 import PropertyPreview from './Partials/PropertyPreview';
 import RequiredDocuments, { hasFile } from './Partials/RequiredDocuments';
-import UnitBatches, { emptyUnits, unitCount, unitNumbers } from './Partials/UnitBatches';
+import { emptyRemovedUnits, emptyUnitEdits, newUnitCount, removedUnitCount, unitEditsPayload } from './Partials/SavedUnits';
+import UnitBatches, { emptyUnits } from './Partials/UnitBatches';
+import { unitCount, unitNumbers } from '@/lib/unitNumbering';
 
 const PROPERTY_FIELDS = {
     name: '',
     code: '',
     property_type_id: null,
     status: 'active',
-    country_code: 'AE',
-    city: 'Dubai',
-    area: '',
-    street: '',
-    building_name: '',
+    country_code: '',
+    city: '',
     plot_number: '',
     makani_number: '',
     po_box: '',
@@ -67,7 +62,7 @@ const PROPERTY_FIELDS = {
     map_url: '',
     contact_person_name: '',
     contact_person_phone: '',
-    ownership_type: 'owned',
+    ownership_type: 'leased',
     landlord_id: null,
     lease_start_date: '',
     lease_end_date: '',
@@ -109,19 +104,38 @@ const leaseTerms = (values) => ({
 });
 
 /**
- * The form's starting values: the property being edited (nulls become
- * empty strings for the inputs), or the defaults for a new one. Each
- * required document type gets a place in the list, empty until uploaded.
+ * A property's full address with its older separate building, street and
+ * area in front, where the address does not already say them.
  */
-function initialData(property, landlords, requiredTypes) {
+function fullAddress(property) {
+    const address = (property.address ?? '').trim();
+    const missing = [property.building_name, property.street, property.area]
+        .map((part) => (part ?? '').trim())
+        .filter((part) => part && !address.toLowerCase().includes(part.toLowerCase()));
+
+    return [...missing, address].filter(Boolean).join(', ');
+}
+
+/**
+ * The form's starting values: the property being edited (nulls become
+ * empty strings for the inputs), or the defaults for a new one, which is
+ * placed in the company's country and city, leased from a new landlord.
+ * Each required document type gets a place in the list, empty until
+ * uploaded.
+ */
+function initialData(property, landlords, requiredTypes, defaultLocation) {
     const data = {
         ...PROPERTY_FIELDS,
+        ...defaultLocation,
         cover_image: null,
         documents: [],
         cheques: {},
-        landlord_mode: property?.landlord_id || landlords.length > 0 ? 'existing' : 'new',
+        landlord_mode: property && (property.landlord_id || landlords.length > 0) ? 'existing' : 'new',
         new_landlord: emptyLandlord(),
+        ...depositPaymentValues(property),
         units: emptyUnits(),
+        unit_edits: emptyUnitEdits(),
+        removed_units: emptyRemovedUnits(),
     };
 
     const withRequired = (documents) => [
@@ -138,6 +152,7 @@ function initialData(property, landlords, requiredTypes) {
     Object.keys(PROPERTY_FIELDS).forEach((key) => {
         data[key] = property[key] ?? PROPERTY_FIELDS[key] ?? '';
     });
+    data.address = fullAddress(property);
 
     data.documents = withRequired(
         property.documents.map((document) => ({
@@ -161,8 +176,8 @@ const STEPS = [
     { key: 'location', icon: MapPinIcon },
     { key: 'units', icon: LayoutGridIcon, optional: true },
     { key: 'ownership', icon: KeyRoundIcon },
-    { key: 'documents', icon: FileTextIcon },
     { key: 'lease', icon: WalletCardsIcon, leasedOnly: true },
+    { key: 'documents', icon: FileTextIcon },
 ];
 
 /**
@@ -171,13 +186,16 @@ const STEPS = [
 const STEP_FIELDS = {
     basics: ['name', 'code', 'property_type_id', 'status', 'cover_image'],
     location: [
-        'country_code', 'city', 'area', 'street', 'building_name', 'plot_number', 'makani_number', 'po_box', 'address', 'latitude', 'longitude', 'map_url',
+        'country_code', 'city', 'address', 'plot_number', 'makani_number', 'po_box', 'latitude', 'longitude', 'map_url',
         'contact_person_name', 'contact_person_phone', 'notes',
     ],
     ownership: ['ownership_type', 'landlord_mode', 'landlord_id', 'new_landlord'],
-    units: ['units', 'total_floors', 'total_units', ...FACILITIES.map((facility) => facility.key)],
+    units: ['units', 'unit_edits', 'removed_units', 'total_floors', 'total_units', ...FACILITIES.map((facility) => facility.key)],
     documents: ['documents'],
-    lease: ['lease_start_date', 'lease_end_date', 'ejari_number', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days', 'cheques'],
+    lease: [
+        'lease_start_date', 'lease_end_date', 'ejari_number', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days', 'cheques',
+        'deposit_method', 'deposit_cheque_number', 'deposit_bank_name', 'deposit_cheque_date', 'deposit_front_image', 'deposit_back_image',
+    ],
 };
 
 const EXTRA_LOCATION_FIELDS = ['plot_number', 'makani_number', 'po_box', 'map_url', 'latitude', 'longitude'];
@@ -189,27 +207,30 @@ const stepOf = (field) => STEPS.find(({ key }) => STEP_FIELDS[key].some((name) =
  * `done` when its required fields are filled (or, for an optional step,
  * when something was added), `started` when something was entered but not
  * all it needs, otherwise `todo`. A field left at its default (such as the
- * country) does not count as entered.
+ * company's country) does not count as entered.
  */
-function stepStates(data, errors, requiredTypes) {
+function stepStates(data, errors, requiredTypes, defaults) {
     const withErrors = new Set(Object.keys(errors).map(stepOf));
     const isLeased = data.ownership_type === 'leased';
     const hasLandlord = data.landlord_mode === 'new' ? Boolean(data.new_landlord.name) : Boolean(data.landlord_id);
-    const isEntered = (fields) => fields.some((field) => ![null, '', PROPERTY_FIELDS[field]].includes(data[field]));
+    const isEntered = (fields) => fields.some((field) => ![null, '', defaults[field]].includes(data[field]));
     const isStarted = {
-        basics: isEntered(['name', 'code', 'property_type_id', 'status']) || Boolean(data.cover_image),
+        basics: isEntered(['name', 'code']) || Boolean(data.cover_image),
         location: isEntered(STEP_FIELDS.location),
         ownership: isEntered(['ownership_type', 'landlord_id']) || Boolean(data.new_landlord.name),
-        units: Object.values(data.units).some((batches) => batches.length > 0),
+        units:
+            Object.values(data.units).some((batches) => batches.length > 0) ||
+            Object.values(data.unit_edits).some((edits) => Object.keys(edits).length > 0) ||
+            removedUnitCount(data.removed_units) > 0,
         documents: data.documents.some(hasFile) || data.documents.length > requiredTypes.length,
         lease: isEntered(STEP_FIELDS.lease.filter((field) => field !== 'cheques')),
     };
     const isDone = {
-        basics: Boolean(data.name && data.code && data.property_type_id),
-        location: Boolean(data.country_code && (data.area || data.street || data.building_name || data.address)),
+        basics: Boolean(data.name && data.code),
+        location: Boolean(data.country_code && data.city && data.address),
         ownership: !isLeased || hasLandlord,
         units:
-            isEntered(STEP_FIELDS.units.filter((field) => field !== 'units')) ||
+            isEntered(STEP_FIELDS.units.filter((field) => !['units', 'unit_edits', 'removed_units'].includes(field))) ||
             Object.values(data.units).some((batches) => batches.some((batch) => unitNumbers(batch.first_number, batch.count).length > 0)),
         documents: requiredTypes.every((type) => data.documents.some((document) => document.document_type === type && hasFile(document))),
         lease: !isLeased || Boolean(data.lease_start_date && data.lease_end_date && data.annual_rent !== '' && data.payments_per_year),
@@ -217,18 +238,6 @@ function stepStates(data, errors, requiredTypes) {
 
     return Object.fromEntries(STEPS.map(({ key }) => [key, withErrors.has(key) ? 'error' : isDone[key] ? 'done' : isStarted[key] ? 'started' : 'todo']));
 }
-
-const TYPE_STYLES = {
-    worker_accommodation: { icon: HardHatIcon, tone: 'gold' },
-    staff_accommodation: { icon: BriefcaseBusinessIcon, tone: 'brand' },
-    residential_building: { icon: Building2Icon, tone: 'green' },
-};
-
-const STATUS_STYLES = {
-    active: { icon: CircleCheckIcon, tone: 'green' },
-    inactive: { icon: CirclePauseIcon, tone: 'navy' },
-    under_maintenance: { icon: WrenchIcon, tone: 'orange' },
-};
 
 /**
  * Whole months the lease covers, counting its last day (1 Jan to 31 Dec is
@@ -251,26 +260,26 @@ function leaseMonths(start, end) {
 export default function Form({
     property,
     propertyTypes,
-    statuses,
     documentTypes,
     requiredDocumentTypes,
     landlords,
     roomTypes,
-    genderPolicies,
-    shopTypes,
-    furnishingStatuses,
     paymentsPerYear,
     currency,
     banks,
     unitSummary,
+    existingUnits,
+    countries,
+    defaultLocation,
+    places,
 }) {
-    const { t, tOr } = useTranslation();
+    const { t } = useTranslation();
     const isEditing = property !== null;
-    const form = useForm(initialData(property, landlords, requiredDocumentTypes));
+    const form = useForm(initialData(property, landlords, requiredDocumentTypes, defaultLocation));
     const { data, setData, errors, processing } = form;
     const isLeased = data.ownership_type === 'leased';
     const steps = STEPS.filter((step) => isLeased || !step.leasedOnly);
-    const states = stepStates(data, errors, requiredDocumentTypes);
+    const states = stepStates(data, errors, requiredDocumentTypes, { ...PROPERTY_FIELDS, ...defaultLocation, ...depositPaymentValues() });
     const current = useCurrentStep(steps.map((step) => step.key));
     const [showMoreLocation, setShowMoreLocation] = useState(() => EXTRA_LOCATION_FIELDS.some((field) => data[field]));
 
@@ -289,8 +298,8 @@ export default function Form({
     });
     const extraIndexes = data.documents.map((_, index) => index).filter((index) => !slots.some((slot) => slot.index === index));
 
-    const savedUnits = unitSummary ? Object.values(unitSummary).reduce((sum, kind) => sum + kind.count, 0) : 0;
-    const addingUnits = Object.values(data.units).reduce((sum, batches) => sum + unitCount(batches), 0);
+    const savedUnits = (unitSummary ? Object.values(unitSummary).reduce((sum, kind) => sum + kind.count, 0) : 0) - removedUnitCount(data.removed_units);
+    const addingUnits = Object.values(data.units).reduce((sum, batches) => sum + unitCount(batches), 0) + newUnitCount(data.unit_edits);
     const remainingUnits = Number(data.total_units) > 0 ? Number(data.total_units) - savedUnits - addingUnits : null;
 
     const coverUrl = useMemo(
@@ -331,6 +340,7 @@ export default function Form({
         form.transform((values) => ({
             ...values,
             cheques: values.ownership_type === 'leased' ? chequePayload(chequeRows(values)) : [],
+            unit_edits: unitEditsPayload(values.unit_edits, values.removed_units),
             ...(isEditing ? { _method: 'put' } : {}),
         }));
         form.post(isEditing ? route('properties.update', property.id) : route('properties.store'), {
@@ -401,52 +411,12 @@ export default function Form({
                                         required
                                     />
                                 </div>
-                                <ChoiceCards
-                                    name="property_type_id"
-                                    label={t('propertyForm.fields.type')}
-                                    value={data.property_type_id}
-                                    onChange={(value) => setData('property_type_id', Number(value))}
-                                    error={errors.property_type_id}
-                                    columns={3}
-                                    options={propertyTypes.map((type) => ({
-                                        value: type.id,
-                                        title: tOr(`propertyTypes.${type.slug}`, type.name),
-                                        description: tOr(`propertyForm.typeCards.${type.slug}`, t('propertyForm.typeCards.other')),
-                                        icon: TYPE_STYLES[type.slug]?.icon ?? HouseIcon,
-                                        tone: TYPE_STYLES[type.slug]?.tone ?? 'brand',
-                                    }))}
-                                />
-                                <ChoiceCards
-                                    name="status"
-                                    label={t('propertyForm.fields.status')}
-                                    value={data.status}
-                                    onChange={(value) => setData('status', value)}
-                                    error={errors.status}
-                                    columns={3}
-                                    compact
-                                    options={statuses.map((status) => ({
-                                        value: status,
-                                        title: t(`status.${status}`),
-                                        description: t(`propertyForm.statusHints.${status}`),
-                                        icon: STATUS_STYLES[status]?.icon ?? CircleCheckIcon,
-                                        tone: STATUS_STYLES[status]?.tone ?? 'brand',
-                                    }))}
-                                />
                             </FieldGroup>
                         </StepSection>
 
                         <StepSection {...section('location')}>
                             <FieldGroup className="gap-5">
-                                <div className="grid gap-4 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)]">
-                                    <TextField {...bind('country_code')} label={t('propertyForm.fields.country')} maxLength={2} inputClassName="uppercase" required />
-                                    <TextField {...bind('city')} label={t('propertyForm.fields.city')} optional />
-                                    <TextField {...bind('area')} label={t('propertyForm.fields.area')} optional />
-                                </div>
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <TextField {...bind('street')} label={t('propertyForm.fields.street')} optional />
-                                    <TextField {...bind('building_name')} label={t('propertyForm.fields.building')} optional />
-                                </div>
-                                <TextareaField {...bind('address')} label={t('propertyForm.fields.address')} rows={2} optional />
+                                <LocationFields data={data} setData={setData} errors={errors} countries={countries} places={places} />
 
                                 <div className="flex flex-col gap-4 rounded-xl bg-muted/50 p-4 ring-1 ring-foreground/[0.06]">
                                     <div className="flex items-start gap-3">
@@ -502,23 +472,21 @@ export default function Form({
 
                         <StepSection {...section('units')}>
                             <div className="flex flex-col gap-6">
-                                <BuildingSize
-                                    floors={data.total_floors}
-                                    units={data.total_units}
-                                    onChange={setData}
-                                    errors={errors}
-                                    saved={savedUnits}
-                                    adding={addingUnits}
-                                />
-                                <BuildingFacilities data={data} onChange={setData} errors={errors} />
+                                <BuildingSize data={data} onChange={setData} errors={errors} saved={savedUnits} adding={addingUnits} />
                                 <UnitBatches
                                     units={data.units}
                                     onChange={(units) => setData('units', units)}
                                     errors={errors}
-                                    options={{ roomTypes, genderPolicies, shopTypes, furnishingStatuses }}
-                                    currency={currency}
+                                    roomTypes={roomTypes}
                                     summary={unitSummary}
+                                    saved={existingUnits ?? null}
+                                    edits={data.unit_edits}
+                                    removed={data.removed_units}
+                                    onEditsChange={(edits) => setData('unit_edits', edits)}
+                                    onRemovedChange={(removed) => setData('removed_units', removed)}
                                     remaining={remainingUnits}
+                                    floors={data.total_floors}
+                                    onFloorsChange={(value) => setData('total_floors', value)}
                                 />
                             </div>
                         </StepSection>
@@ -533,14 +501,99 @@ export default function Form({
                                         onChange={(value) => setData('ownership_type', value)}
                                         error={errors.ownership_type}
                                         options={[
-                                            { value: 'owned', title: t('propertyForm.ownershipCards.owned.title'), description: t('propertyForm.ownershipCards.owned.description'), icon: KeyRoundIcon, tone: 'brand' },
                                             { value: 'leased', title: t('propertyForm.ownershipCards.leased.title'), description: t('propertyForm.ownershipCards.leased.description'), icon: HandshakeIcon, tone: 'gold' },
+                                            { value: 'owned', title: t('propertyForm.ownershipCards.owned.title'), description: t('propertyForm.ownershipCards.owned.description'), icon: KeyRoundIcon, tone: 'brand' },
                                         ]}
                                     />
                                 </div>
                                 {isLeased && <LandlordPicker landlords={landlords} data={data} setData={setData} errors={errors} />}
                             </FieldGroup>
                         </StepSection>
+
+                        {isLeased && (
+                            <StepSection
+                                {...section('lease')}
+                                action={
+                                    property?.lease && (
+                                        <Badge variant="info" render={<Link href={route('head-leases.show', property.lease.id)} />}>
+                                            {property.lease.number}
+                                        </Badge>
+                                    )
+                                }
+                            >
+                                <div className="flex flex-col gap-6">
+                                    <FieldGroup className="grid gap-5 sm:grid-cols-2">
+                                        <TextField {...bind('lease_start_date')} type="date" label={t('propertyForm.fields.leaseStart')} required />
+                                        <TextField {...bind('lease_end_date')} type="date" label={t('propertyForm.fields.leaseEnd')} required />
+                                        <TermPicker startDate={data.lease_start_date} endDate={data.lease_end_date} onChange={(value) => setData('lease_end_date', value)} />
+                                        {months !== null && (
+                                            <p className="-mt-2 text-[0.8125rem] text-muted-foreground sm:col-span-2">{t('propertyForm.leaseLength', { count: months })}</p>
+                                        )}
+                                        <MoneyField
+                                            {...bind('annual_rent')}
+                                            label={t('leasing.headLeases.form.fields.annualRent')}
+                                            currency={currency}
+                                            suffix={t('leasing.common.perYear')}
+                                            placeholder="780000"
+                                        />
+                                        <ChequeCountPicker
+                                            id="payments_per_year"
+                                            label={t('leasing.headLeases.form.fields.paymentsPerYear')}
+                                            value={data.payments_per_year}
+                                            onChange={(value) => setData('payments_per_year', value)}
+                                            options={paymentsPerYear}
+                                            annualRent={data.annual_rent}
+                                            currency={currency}
+                                            error={errors.payments_per_year}
+                                            className="sm:col-span-2"
+                                        />
+                                        <TextField
+                                            {...bind('notice_period_days')}
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            label={t('leasing.headLeases.form.fields.noticeDays')}
+                                            optional
+                                        />
+                                        <TextField {...bind('ejari_number')} label={t('leasing.common.ejariNumber')} optional />
+                                    </FieldGroup>
+
+                                    <section className="flex flex-col gap-4 border-t pt-6">
+                                        <div className="flex flex-col gap-0.5">
+                                            <h3 className="text-sm font-bold">{t('leasing.deposit.title')}</h3>
+                                            <p className="text-[0.8125rem] text-muted-foreground">{t('leasing.deposit.description')}</p>
+                                        </div>
+                                        <LeaseDepositFields data={data} setData={setData} errors={errors} currency={currency} banks={banks} saved={property} />
+                                    </section>
+
+                                    <section className="flex flex-col gap-4 border-t pt-6">
+                                        <div className="flex flex-col gap-0.5">
+                                            <h3 className="text-sm font-bold">{t('leasing.cheques.schedule.title')}</h3>
+                                            <p className="text-[0.8125rem] text-muted-foreground">{t('leasing.cheques.schedule.formDescription.issued')}</p>
+                                        </div>
+                                        <ChequeScheduleFields
+                                            rows={rows}
+                                            startDate={data.lease_start_date}
+                                            endDate={data.lease_end_date}
+                                            direction="issued"
+                                            enforce={false}
+                                            optional
+                                            isKept={isKept}
+                                            onPatch={patchCheque}
+                                            errors={errors}
+                                            currency={currency}
+                                            banks={banks}
+                                            hint={t('propertyForm.lease.chequesHint')}
+                                        />
+                                    </section>
+
+                                    <Alert>
+                                        <ScrollTextIcon />
+                                        <AlertDescription>{t(property?.lease ? 'propertyForm.lease.updates' : 'propertyForm.lease.creates')}</AlertDescription>
+                                    </Alert>
+                                </div>
+                            </StepSection>
+                        )}
 
                         <StepSection {...section('documents')}>
                             <div className="flex flex-col gap-6">
@@ -578,84 +631,6 @@ export default function Form({
                                 </section>
                             </div>
                         </StepSection>
-
-                        {isLeased && (
-                            <StepSection
-                                {...section('lease')}
-                                action={
-                                    property?.lease && (
-                                        <Badge variant="info" render={<Link href={route('head-leases.show', property.lease.id)} />}>
-                                            {property.lease.number}
-                                        </Badge>
-                                    )
-                                }
-                            >
-                                <div className="flex flex-col gap-6">
-                                    <FieldGroup className="grid gap-5 sm:grid-cols-2">
-                                        <TextField {...bind('lease_start_date')} type="date" label={t('propertyForm.fields.leaseStart')} required />
-                                        <TextField {...bind('lease_end_date')} type="date" label={t('propertyForm.fields.leaseEnd')} required />
-                                        <TermPicker startDate={data.lease_start_date} endDate={data.lease_end_date} onChange={(value) => setData('lease_end_date', value)} />
-                                        {months !== null && (
-                                            <p className="-mt-2 text-[0.8125rem] text-muted-foreground sm:col-span-2">{t('propertyForm.leaseLength', { count: months })}</p>
-                                        )}
-                                        <MoneyField
-                                            {...bind('annual_rent')}
-                                            label={t('leasing.headLeases.form.fields.annualRent')}
-                                            currency={currency}
-                                            suffix={t('leasing.common.perYear')}
-                                            placeholder="780000"
-                                        />
-                                        <MoneyField {...bind('security_deposit')} label={t('leasing.common.securityDeposit')} currency={currency} optional />
-                                        <ChequeCountPicker
-                                            id="payments_per_year"
-                                            label={t('leasing.headLeases.form.fields.paymentsPerYear')}
-                                            value={data.payments_per_year}
-                                            onChange={(value) => setData('payments_per_year', value)}
-                                            options={paymentsPerYear}
-                                            annualRent={data.annual_rent}
-                                            currency={currency}
-                                            error={errors.payments_per_year}
-                                            className="sm:col-span-2"
-                                        />
-                                        <TextField
-                                            {...bind('notice_period_days')}
-                                            type="number"
-                                            inputMode="numeric"
-                                            min={0}
-                                            label={t('leasing.headLeases.form.fields.noticeDays')}
-                                            optional
-                                        />
-                                        <TextField {...bind('ejari_number')} label={t('leasing.common.ejariNumber')} optional />
-                                    </FieldGroup>
-
-                                    <section className="flex flex-col gap-4 border-t pt-6">
-                                        <div className="flex flex-col gap-0.5">
-                                            <h3 className="text-sm font-bold">{t('leasing.cheques.schedule.title')}</h3>
-                                            <p className="text-[0.8125rem] text-muted-foreground">{t('leasing.cheques.schedule.formDescription.issued')}</p>
-                                        </div>
-                                        <ChequeScheduleFields
-                                            rows={rows}
-                                            startDate={data.lease_start_date}
-                                            endDate={data.lease_end_date}
-                                            direction="issued"
-                                            enforce={false}
-                                            optional
-                                            isKept={isKept}
-                                            onPatch={patchCheque}
-                                            errors={errors}
-                                            currency={currency}
-                                            banks={banks}
-                                            hint={t('propertyForm.lease.chequesHint')}
-                                        />
-                                    </section>
-
-                                    <Alert>
-                                        <ScrollTextIcon />
-                                        <AlertDescription>{t(property?.lease ? 'propertyForm.lease.updates' : 'propertyForm.lease.creates')}</AlertDescription>
-                                    </Alert>
-                                </div>
-                            </StepSection>
-                        )}
                     </div>
 
                     <aside className="hidden flex-col gap-6 xl:sticky xl:top-40 xl:flex xl:max-h-[calc(100svh-11rem)] xl:overflow-y-auto xl:pb-1 [&>*]:shrink-0">

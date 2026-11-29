@@ -6,129 +6,113 @@
  *
  * Each section has `paragraphs`, and optionally `points` listed after them.
  */
+export const TERMS_TITLE = 'Software Usage, Data Responsibility & Liability Agreement';
+
+export const TERMS_INTRO = 'By registering and using this Camp Management System, I, on behalf of my company, acknowledge and agree to the following terms:';
+
 export const TERMS_SECTIONS = [
     {
-        id: 'agreement',
-        title: 'About these terms',
+        id: 'authorised-use',
+        title: 'Authorised use',
         paragraphs: [
-            'These Terms of Service are an agreement between EstateCamp ("we", "us") and the company that registers a workspace ("the Customer", "you"). They apply to every part of the EstateCamp service, including your workspace and the emails it sends.',
-            'The person who completes sign-up confirms that they are authorised to accept these terms on the Customer’s behalf, and that the Customer is bound by them.',
+            'I confirm that I am authorised to use this software for managing my company’s properties, buildings, labour camps, occupants, tenants, landlords, employees, payments, agreements, contracts and related management activities.',
         ],
     },
     {
-        id: 'workspace',
-        title: 'Your workspace and accounts',
-        paragraphs: ['Each Customer gets one workspace, reached at its own workspace address, with the users the Customer creates.'],
-        points: [
-            'The super admin named at sign-up manages the workspace: who can sign in, their roles and what they can reach.',
-            'Every user must have their own account. Sign-in details are personal and must not be shared.',
-            'Sign-in details are sent by email when accounts are created. Users should change a temporary password after their first sign-in and delete the email once they have signed in.',
-            'You are responsible for everything done through your users’ accounts, and must tell us promptly if you suspect an account has been used without permission.',
+        id: 'provider-role',
+        title: 'Software provider’s role',
+        paragraphs: [
+            'I understand that the software provider is only providing a digital software platform, system access and login credentials to facilitate property and camp management. The software provider is not the owner, landlord, tenant, property manager, broker, contracting party or representative of any property or transaction entered into the system.',
         ],
     },
     {
-        id: 'accuracy',
-        title: 'Accurate company details',
+        id: 'customer-responsibility',
+        title: 'Customer responsibility',
         paragraphs: [
-            'The company details you give us, including your legal name, business registration or licence number and tax registration number, must be true and kept up to date in Configuration → Company. We may suspend a workspace registered with false or misleading details.',
+            'I accept full responsibility for all properties, business operations, management activities, occupants, tenants, landlords, employees, contracts, payments, transactions, uploaded documents and information managed through my account.',
         ],
     },
     {
-        id: 'use',
-        title: 'Using EstateCamp',
+        id: 'data-accuracy',
+        title: 'Data accuracy and ownership',
         paragraphs: [
-            'EstateCamp is provided for running your own business: managing properties, rooms, apartments and shops; landlords, head leases, clients and contracts; occupants and check-ins; cheques, invoices and payments; maintenance jobs, annual maintenance contracts and contractor visits; staff, attendance and payroll; and the reports drawn from them.',
-        ],
-        points: [
-            'Do not use the service for anything unlawful, or to store content you have no right to hold.',
-            'Do not try to reach another Customer’s workspace or data, test the service’s security, or disrupt it, including by uploading malicious files.',
-            'Do not copy, resell or sublicense the service, or reverse engineer it except where the law allows.',
-            'Do not use automated tools to extract data from the service at a rate that affects other Customers.',
+            'I confirm that all information and documents uploaded or entered into the software are accurate, lawful and provided with the necessary authorisation. I am responsible for obtaining all required permissions and consents from property owners, tenants, occupants, employees and other relevant parties.',
         ],
     },
     {
-        id: 'data',
-        title: 'Your data',
+        id: 'data-protection',
+        title: 'Data protection and confidentiality',
         paragraphs: [
-            'You own the information you enter or upload, such as property and tenant records, contracts, cheque images, invoices, staff details and documents ("Customer Data").',
-            'You allow us to host, store, back up, process and display Customer Data only as needed to provide, secure and support the service. We do not sell Customer Data or use it to advertise to you or anyone else.',
+            'I am responsible for ensuring that my company and its authorised users handle, access, share and manage property-related and personal information lawfully. I must ensure that login credentials are kept confidential and are not shared with unauthorised persons.',
         ],
     },
     {
-        id: 'privacy',
-        title: 'Personal data and data protection',
+        id: 'account-security',
+        title: 'Account security',
         paragraphs: [
-            'Customer Data often includes personal data about other people: occupants and clients, landlords, contractors and your staff, including identity documents (such as passports, national identity cards and visas), contact details, salaries, attendance and payment records.',
-        ],
-        points: [
-            'You decide what personal data is entered and why, and act as its controller. We process it on your behalf and only on your instructions, which are given by using the service.',
-            'You are responsible for having a lawful basis for that data, and for giving the people concerned any notice or obtaining any consent required by the data protection and privacy laws that apply to you.',
-            'We protect personal data with appropriate technical and organisational measures, including keeping each workspace’s records separate and storing passwords only in hashed form.',
-            'Only people who need access to run the service may reach Customer Data, and they are bound by confidentiality. Suppliers we rely on, such as hosting and email delivery, are held to equivalent obligations.',
-            'If we become aware of a breach affecting your personal data, we will tell you without undue delay and help you meet your own obligations.',
+            'I am responsible for all activities conducted through my company’s accounts and authorised user credentials. I must immediately notify the software provider if I become aware of suspected unauthorised access, compromised credentials or suspicious account activity.',
         ],
     },
     {
-        id: 'records',
-        title: 'Financial records',
+        id: 'contracts',
+        title: 'Contracts and legal compliance',
         paragraphs: [
-            'EstateCamp records money that moves through your business; it does not hold, transfer or clear funds, and does not present cheques to any bank. You remain responsible for your accounts and tax filings, and for checking the figures, invoices and reports the service produces before relying on them.',
+            'I am solely responsible for the preparation, verification, execution, validity and legal compliance of all contracts, agreements, tenancy arrangements, property documents, licences, permits and transactions managed through the software.',
         ],
     },
     {
-        id: 'fees',
-        title: 'Fees',
+        id: 'third-party-claims',
+        title: 'Third-party claims',
         paragraphs: [
-            'If your plan has fees, they are set out in your order or invoice from us, and are payable as stated there. Unless stated otherwise, fees exclude taxes such as VAT, GST or sales tax, which are added where they apply. We may suspend a workspace whose fees remain unpaid after we have reminded you.',
+            'I accept responsibility for disputes, claims, complaints, losses or legal proceedings arising from my company’s property management activities, uploaded information, contracts, transactions, employees or authorised users, except to the extent caused by the software provider’s own breach of law, contractual obligations or other legally recognised liability.',
+        ],
+    },
+    {
+        id: 'cybersecurity',
+        title: 'Cybersecurity and technical limitations',
+        paragraphs: [
+            'I understand that no online software system can guarantee uninterrupted operation or absolute protection against all cyberattacks, hacking, internet failures, malicious activities or unauthorised third-party access. The software provider will implement reasonable and appropriate security measures but cannot guarantee that such incidents will never occur.',
         ],
     },
     {
         id: 'availability',
-        title: 'Availability and changes to the service',
+        title: 'Service availability and data loss',
         paragraphs: [
-            'We work to keep EstateCamp available and secure, but it may be interrupted for maintenance and updates, or by causes outside our control. We improve the service over time and may change or remove features; we will give reasonable notice before removing anything you rely on.',
+            'I acknowledge that technical maintenance, system interruptions, internet failures, third-party service disruptions or unforeseen technical incidents may affect software availability. I am responsible for maintaining appropriate copies of important business records and documents. This clause does not exclude any mandatory data protection, security, backup or notification obligations of the software provider.',
         ],
     },
     {
-        id: 'confidentiality',
-        title: 'Confidentiality',
+        id: 'indemnification',
+        title: 'Customer indemnification',
         paragraphs: [
-            'Each of us will keep the other’s non-public information confidential, use it only for the purposes of this agreement, and share it only with people who need it and are bound to keep it confidential, unless the law requires otherwise.',
+            'To the extent permitted by applicable law, I agree to indemnify the software provider against third-party claims, losses, damages and reasonable legal expenses arising from my company’s unlawful activities, inaccurate information, unauthorised data uploads, contractual disputes or breach of these terms, except where such claims result from the software provider’s own breach, negligence or legally recognised liability.',
         ],
     },
     {
-        id: 'termination',
-        title: 'Suspension and closing a workspace',
+        id: 'limitation',
+        title: 'Limitation of responsibility',
         paragraphs: [
-            'You can stop using EstateCamp at any time and ask us to close your workspace. We may suspend or close a workspace that breaks these terms, puts the service or other Customers at risk, or has fees overdue.',
-            'When a workspace closes, you can ask for an export of your Customer Data within 30 days. After that we may delete it, except where the law requires us to keep it.',
+            'The software provider shall not be responsible for the customer’s property ownership disputes, rental disputes, occupant disputes, payment disputes, inaccurate records, unauthorised transactions or failure to comply with applicable laws, except to the extent such responsibility arises from the software provider’s own acts, omissions or legal obligations.',
         ],
     },
     {
-        id: 'liability',
-        title: 'Liability',
+        id: 'suspension',
+        title: 'Account suspension',
         paragraphs: [
-            'To the extent the law allows, the service is provided as is, and we are not liable for indirect or consequential losses, loss of profit, or losses caused by data entered incorrectly. Our total liability under these terms is limited to the fees you paid us in the 12 months before the claim. Nothing in these terms limits liability that cannot be limited by law.',
+            'The software provider reserves the right to restrict or suspend access where there is suspected misuse, fraudulent activity, unlawful use, security threats or a legal requirement, subject to applicable law and contractual obligations.',
         ],
     },
     {
-        id: 'changes',
-        title: 'Changes to these terms',
+        id: 'acceptance',
+        title: 'Acceptance',
         paragraphs: [
-            'We may update these terms. The version in force is shown at the top. We will email your super admin at least 30 days before a material change takes effect; continuing to use the service after that date means you accept the new version.',
+            'By checking the acceptance box and submitting my registration, I confirm that I have read, understood and agreed to these Software Usage Terms and Customer Responsibility Agreement on behalf of my company.',
         ],
     },
     {
         id: 'law',
         title: 'Governing law',
-        paragraphs: [
-            'These terms are governed by the laws of the country in which EstateCamp is established, and its courts have jurisdiction over any dispute about them, except where the law of your country gives you the right to bring a claim there.',
-        ],
-    },
-    {
-        id: 'contact',
-        title: 'Contact',
-        paragraphs: ['For questions about these terms or about your data, contact EstateCamp support using the details on our website.'],
+        paragraphs: ['This agreement shall be governed by the applicable laws of the United Arab Emirates and the Emirate of Dubai, as applicable.'],
     },
 ];
 

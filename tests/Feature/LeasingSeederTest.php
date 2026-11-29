@@ -33,7 +33,7 @@ it('seeds landlords, clients, contracts, stays, invoices and payments for the de
     expect(Room::count())->toBe(10)
         ->and(Landlord::count())->toBe(2)
         ->and(HeadLease::count())->toBe(2)
-        ->and(Cheque::where('direction', 'issued')->count())->toBe(18)
+        ->and(Cheque::where('direction', 'issued')->count())->toBe(16)
         ->and(Client::count())->toBe(12)
         ->and(Contract::count())->toBe(11)
         ->and(ContractLine::count())->toBe(16)
@@ -105,7 +105,9 @@ it('clears the landlord cheques already due and copies the running lease onto th
     expect($rent()->where('status', 'cleared')->count())->toBe(4)
         ->and($rent()->where('status', 'pending')->count())->toBe(8)
         ->and((float) $rent()->value('amount'))->toBe(195000.0)
-        ->and($current->cheques()->where('purpose', 'security_deposit')->value('status'))->toBe('cleared')
+        ->and($current->cheques()->where('purpose', 'security_deposit')->exists())->toBeFalse()
+        ->and($current->deposit_method)->toBe('cheque')
+        ->and($current->deposit_cheque_date)->toBeNull()
         ->and($current->renewedFrom->lease_number)->toBe('HL-2025-0001')
         ->and($property->ownership_type)->toBe('leased')
         ->and($property->landlord->name)->toBe('Al Marsa Properties L.L.C.');
@@ -119,7 +121,7 @@ it('can be run again without duplicating leasing records', function () {
 
     expect([Commission::count(), Deposit::count(), ExtraIncome::count(), Settlement::count()])->toBe($extraPayments)
         ->and(Landlord::count())->toBe(2)
-        ->and(Cheque::where('direction', 'issued')->count())->toBe(18)
+        ->and(Cheque::where('direction', 'issued')->count())->toBe(16)
         ->and(Cheque::count())->toBe($cheques)
         ->and(Contract::count())->toBe(11)
         ->and(Occupancy::count())->toBe(28)

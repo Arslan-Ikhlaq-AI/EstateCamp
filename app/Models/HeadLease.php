@@ -14,11 +14,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * The operator renting a property from a landlord. Its terms produce a
- * schedule of cheques issued to the landlord: one per instalment, plus one
- * for the security deposit.
+ * schedule of cheques issued to the landlord, one per instalment. The
+ * security deposit is kept apart from it: paid in cash or by bank transfer,
+ * or by an open cheque the landlord holds, usually with no date.
  */
 #[Fillable([
     'ejari_number',
@@ -48,6 +52,11 @@ class HeadLease extends Model
     public const PAYMENTS_PER_YEAR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     /**
+     * How the security deposit can be paid.
+     */
+    public const DEPOSIT_METHODS = ['cash', 'bank_transfer', 'cheque'];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -60,6 +69,7 @@ class HeadLease extends Model
             'annual_rent' => 'decimal:2',
             'payments_per_year' => 'integer',
             'security_deposit' => 'decimal:2',
+            'deposit_cheque_date' => 'date',
             'notice_period_days' => 'integer',
         ];
     }
@@ -70,6 +80,14 @@ class HeadLease extends Model
     public function chequeDirection(): string
     {
         return 'issued';
+    }
+
+    /**
+     * The security deposit is not one of the lease's cheques.
+     */
+    protected function plansDepositCheque(): bool
+    {
+        return false;
     }
 
     /**
@@ -108,6 +126,72 @@ class HeadLease extends Model
         }
 
         return $periods;
+    }
+
+    /**
+     * Record how the security deposit was paid: in cash or by bank transfer,
+     * with a photo of the receipt or the transfer, or by a cheque handed to
+     * the landlord, with its number, bank, photos and a date only when it is
+     * not an open cheque. A photo is kept until it is replaced or removed,
+     * or the deposit is paid another way. No deposit clears it all.
+     *
+     * @param  array{method?: ?string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: ?string, front_image?: ?UploadedFile, back_image?: ?UploadedFile, remove_front_image?: bool, remove_back_image?: bool}  $payment
+     */
+    public function recordDeposit(array $payment): void
+    {
+        $method = (float) $this->security_deposit > 0 ? ($payment['method'] ?? null) : null;
+        $isCheque = $method === 'cheque';
+        $wasCheque = $this->deposit_method === 'cheque';
+        $cheque = fn (string $field) => $isCheque && filled($payment[$field] ?? null) ? trim((string) $payment[$field]) : null;
+
+        $this->forceFill([
+            'deposit_method' => $method,
+            'deposit_cheque_number' => $cheque('cheque_number'),
+            'deposit_bank_name' => $cheque('bank_name'),
+            'deposit_cheque_date' => $cheque('cheque_date'),
+        ]);
+
+        foreach (['front' => $method !== null, 'back' => $isCheque] as $side => $hasPlace) {
+            $column = "deposit_{$side}_image_path";
+            $file = $payment["{$side}_image"] ?? null;
+            $isStale = ! $hasPlace || $file instanceof UploadedFile || ! empty($payment["remove_{$side}_image"]) || ($side === 'front' && $wasCheque !== $isCheque);
+
+            if ($this->{$column} && $isStale) {
+                Storage::disk(Cheque::IMAGE_DISK)->delete($this->{$column});
+                $this->{$column} = null;
+            }
+
+            if ($hasPlace && $file instanceof UploadedFile) {
+                $this->{$column} = $file->storeAs(
+                    "head-leases/{$this->company_id}/{$this->id}",
+                    "deposit-{$side}-".Str::random(12).'.'.($file->extension() ?: 'jpg'),
+                    Cheque::IMAGE_DISK,
+                );
+            }
+        }
+
+        $this->save();
+    }
+
+    /**
+     * How the security deposit was paid, as the forms and the lease page read it.
+     *
+     * @return array{deposit_method: ?string, deposit_cheque_number: ?string, deposit_bank_name: ?string, deposit_cheque_date: ?string, deposit_front_image_url: ?string, deposit_back_image_url: ?string}
+     */
+    public function depositDetails(): array
+    {
+        $url = fn (string $side) => $this->{"deposit_{$side}_image_path"}
+            ? route('head-leases.deposit-image', [$this, $side, 'v' => $this->updated_at?->timestamp])
+            : null;
+
+        return [
+            'deposit_method' => $this->deposit_method,
+            'deposit_cheque_number' => $this->deposit_cheque_number,
+            'deposit_bank_name' => $this->deposit_bank_name,
+            'deposit_cheque_date' => $this->deposit_cheque_date?->toDateString(),
+            'deposit_front_image_url' => $url('front'),
+            'deposit_back_image_url' => $url('back'),
+        ];
     }
 
     /**

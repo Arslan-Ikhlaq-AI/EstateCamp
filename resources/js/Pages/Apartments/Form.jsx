@@ -1,6 +1,7 @@
 import { FormSection, TextField } from '@/Components/FormFields';
 import { FormActions } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
+import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -103,7 +104,7 @@ function RentSummary({ rent, deposit, currency }) {
     );
 }
 
-export default function Form({ apartment, propertyId, currency, properties, statuses, furnishingStatuses, amenities }) {
+export default function Form({ apartment, propertyId, currency, properties, layouts, statuses, furnishingStatuses, amenities }) {
     const { t } = useTranslation();
     const isEditing = apartment !== null;
     const form = useForm(initialData(apartment, propertyId));
@@ -209,9 +210,19 @@ export default function Form({ apartment, propertyId, currency, properties, stat
                                     </Select>
                                     <FieldError>{errors.property_id}</FieldError>
                                 </Field>
-                                <TextField {...bind('apartment_number')} label={t('apartmentForm.fields.apartmentNumber')} placeholder="B-301" required />
-                                <TextField {...bind('block')} label={t('apartmentForm.fields.block')} placeholder="B" optional />
-                                <TextField {...bind('floor_number')} type="number" inputMode="numeric" label={t('apartmentForm.fields.floor')} placeholder="3" optional />
+                                <div className="sm:col-span-3">
+                                    <UnitPlacement
+                                        key={data.property_id ?? 'none'}
+                                        layout={layouts[data.property_id] ?? null}
+                                        values={{ number: data.apartment_number, floor_number: data.floor_number, block: data.block }}
+                                        onChange={(patch) => setData((values) => ({ ...values, ...placementFields(patch, 'apartment_number') }))}
+                                        errors={{ number: errors.apartment_number, floor_number: errors.floor_number, block: errors.block }}
+                                        labels={{ number: t('apartmentForm.fields.apartmentNumber'), floor: t('apartmentForm.fields.floor') }}
+                                        numberId="apartment_number"
+                                        numberPlaceholder="B-301"
+                                        autoFill={!isEditing || data.property_id !== apartment.property_id}
+                                    />
+                                </div>
                             </FieldGroup>
                         </FormSection>
 

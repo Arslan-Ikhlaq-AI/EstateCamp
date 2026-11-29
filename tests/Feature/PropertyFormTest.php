@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\Cheque;
+use App\Models\Client;
 use App\Models\Company;
+use App\Models\Contract;
+use App\Models\ContractLine;
 use App\Models\Landlord;
 use App\Models\Property;
 use App\Models\PropertyDocument;
@@ -38,7 +41,7 @@ function validPropertyInput(array $overrides = []): array
         'status' => 'active',
         'country_code' => 'ae',
         'city' => 'Dubai',
-        'area' => 'Muhaisnah 2',
+        'address' => 'Camp 5, Muhaisnah 2',
         'makani_number' => '3012345678',
         'ownership_type' => 'leased',
         'landlord_mode' => 'existing',
@@ -84,6 +87,16 @@ describe('for the seeded demo company', function () {
             );
     });
 
+    test('places a new property in the company\'s country and offers the cities it already uses', function () {
+        $this->actingAs($this->superAdmin)
+            ->get(route('properties.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('defaultLocation', ['country_code' => 'AE', 'city' => 'Dubai'])
+                ->where('places', [['country_code' => 'AE', 'city' => 'Dubai']])
+                ->where('countries', fn ($countries) => collect($countries)->contains('AE') && collect($countries)->contains('SA'))
+            );
+    });
+
     test('adds a property with its cover and documents', function () {
         $this->actingAs($this->superAdmin)
             ->post(route('properties.store'), validPropertyInput([
@@ -109,6 +122,35 @@ describe('for the seeded demo company', function () {
         expect($document->title)->toBe('Ejari');
         Storage::disk('public')->assertExists(str_replace('/storage/', '', $property->cover_image_url));
         Storage::disk('public')->assertExists(str_replace('/storage/', '', $document->file_url));
+    });
+
+    test('adds a property as active worker accommodation when the form sends no type or status', function () {
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput(['property_type_id' => '', 'status' => '']))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('properties.index'));
+
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+
+        expect($property->propertyType->slug)->toBe('worker_accommodation')
+            ->and($property->status)->toBe('active');
+    });
+
+    test('keeps an edited property\'s type and status when the form sends none', function () {
+        $property = Property::where('code', 'HFM-JBA-01')->sole();
+        $property->update(['status' => 'under_maintenance']);
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('properties.update', $property), validPropertyInput([
+                'code' => 'HFM-JBA-01',
+                'property_type_id' => '',
+                'status' => '',
+            ]))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('properties.index'));
+
+        expect($property->refresh()->propertyType->slug)->toBe('staff_accommodation')
+            ->and($property->status)->toBe('under_maintenance');
     });
 
     test('adds a new landlord from the property form and links it', function () {
@@ -174,6 +216,65 @@ describe('for the seeded demo company', function () {
             ->and($property->total_units)->toBe(8);
     });
 
+    test('adds units floor by floor or block by block, keeping each one\'s floor or block', function () {
+        $roomTypeId = RoomType::value('id');
+        $floors = array_map(
+            fn (int $floor) => ['count' => 2, 'first_number' => "{$floor}01", 'floor_number' => $floor, 'room_type_id' => $roomTypeId, 'capacity' => 4],
+            range(1, 25),
+        );
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput([
+                'units' => [
+                    'rooms' => $floors,
+                    'shops' => [['count' => 2, 'first_number' => 'A-01', 'block' => 'A'], ['count' => 1, 'first_number' => 'B-01', 'block' => 'B']],
+                ],
+            ]))
+            ->assertRedirect(route('properties.index'));
+
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+
+        expect($property->rooms()->count())->toBe(50)
+            ->and($property->rooms()->where('room_number', '2502')->value('floor_number'))->toBe(25)
+            ->and($property->rooms()->whereNotNull('block')->exists())->toBeFalse()
+            ->and($property->shops()->orderBy('shop_number')->pluck('block', 'shop_number')->all())->toBe(['A-01' => 'A', 'A-02' => 'A', 'B-01' => 'B']);
+    });
+
+    test('skips the floors a kind leaves empty, since rooms, shops and apartments share the floors', function () {
+        $roomTypeId = RoomType::value('id');
+        $emptyFloor = fn (int $floor) => ['count' => '', 'prefix' => (string) $floor, 'first_number' => "{$floor}01", 'floor_number' => $floor, 'area_sqm' => ''];
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput([
+                'units' => [
+                    'rooms' => [
+                        ['count' => 2, 'first_number' => '101', 'floor_number' => 1, 'room_type_id' => $roomTypeId, 'capacity' => 4],
+                        ['count' => 2, 'first_number' => '201', 'floor_number' => 2, 'room_type_id' => $roomTypeId, 'capacity' => 4],
+                    ],
+                    'shops' => [['count' => 1, 'first_number' => '101', 'floor_number' => 1], $emptyFloor(2)],
+                    'apartments' => [$emptyFloor(1) + ['bedrooms' => 1, 'bathrooms' => 1], $emptyFloor(2) + ['bedrooms' => 1, 'bathrooms' => 1]],
+                ],
+            ]))
+            ->assertRedirect(route('properties.index'))
+            ->assertSessionHas('success', 'Sonapur Labour Camp was added. 4 rooms and 1 shop were added.');
+
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+
+        expect($property->shops()->pluck('floor_number', 'shop_number')->all())->toBe(['101' => 1])
+            ->and($property->apartments()->exists())->toBeFalse();
+    });
+
+    test('points an error at its floor row after skipping the empty ones before it', function () {
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput([
+                'units' => ['shops' => [['count' => '', 'first_number' => '101', 'floor_number' => 1], ['count' => 1, 'first_number' => '201', 'floor_number' => 2, 'area_sqm' => -5]]],
+            ]))
+            ->assertSessionHasErrors('units.shops.1.area_sqm')
+            ->assertSessionDoesntHaveErrors('units.shops.0.count');
+
+        $this->assertDatabaseMissing('properties', ['code' => 'HFM-SNP-01']);
+    });
+
     test('adds a batch of more than a hundred rooms', function () {
         $this->actingAs($this->superAdmin)
             ->post(route('properties.store'), validPropertyInput([
@@ -237,6 +338,74 @@ describe('for the seeded demo company', function () {
             ->assertSessionHasErrors(['units.rooms.0.first_number' => 'Room 101 already exists in this property.']);
 
         expect($property->rooms()->where('room_number', '100')->exists())->toBeFalse();
+    });
+
+    test('lists the property\'s units on the edit form, locking those with records', function () {
+        $property = Property::where('code', 'HFM-AQZ-01')->sole();
+        $let = $property->rooms()->where('room_number', '102')->sole();
+        $contract = Contract::factory()->create(['client_id' => Client::factory()->create(['company_id' => $property->company_id])->id]);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $property->id, 'room_id' => $let->id]);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('properties.edit', $property))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('existingUnits.rooms', 5)
+                ->where('existingUnits.rooms.0', fn ($room) => $room['number'] === '101' && $room['floor_number'] === 1 && $room['block'] === 'A' && $room['capacity'] === 8 && $room['area_sqm'] == 38 && $room['locked'] === false)
+                ->where('existingUnits.rooms.1.number', '102')
+                ->where('existingUnits.rooms.1.locked', true)
+            );
+    });
+
+    test('changes, swaps, removes and adds single units from the edit form', function () {
+        $property = Property::where('code', 'HFM-AQZ-01')->sole();
+        $rooms = $property->rooms()->get()->keyBy('room_number');
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('properties.update', $property), validPropertyInput([
+                'code' => 'HFM-AQZ-01',
+                'unit_edits' => ['rooms' => [
+                    $rooms['101']->id => ['id' => $rooms['101']->id, 'number' => '101', 'capacity' => 6, 'area_sqm' => 40],
+                    $rooms['201']->id => ['id' => $rooms['201']->id, 'number' => '202', 'capacity' => 4, 'area_sqm' => 24],
+                    $rooms['202']->id => ['id' => $rooms['202']->id, 'number' => '201', 'capacity' => 6, 'area_sqm' => 30],
+                    'new1' => ['number' => '104', 'floor_number' => 1, 'block' => 'A', 'capacity' => 2, 'room_type_id' => RoomType::value('id')],
+                ]],
+                'removed_units' => ['rooms' => [$rooms['103']->id]],
+            ]))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Sonapur Labour Camp was updated. 1 room was added. 3 rooms were changed. 1 room was removed.');
+
+        $added = $property->rooms()->where('room_number', '104')->sole();
+
+        expect($rooms['101']->refresh()->only(['capacity', 'area_sqm']))->toBe(['capacity' => 6, 'area_sqm' => '40.00'])
+            ->and($rooms['201']->refresh()->room_number)->toBe('202')
+            ->and($rooms['202']->refresh()->room_number)->toBe('201')
+            ->and($added->only(['floor_number', 'block', 'capacity', 'status']))->toBe(['floor_number' => 1, 'block' => 'A', 'capacity' => 2, 'status' => 'active'])
+            ->and($property->refresh()->total_rooms)->toBe(5)
+            ->and($property->total_capacity)->toBe(6 + 8 + 4 + 6 + 2);
+        $this->assertSoftDeleted($rooms['103']);
+    });
+
+    test('refuses to remove a unit with records or to reuse a kept number', function () {
+        $property = Property::where('code', 'HFM-AQZ-01')->sole();
+        $rooms = $property->rooms()->get()->keyBy('room_number');
+        $contract = Contract::factory()->create(['client_id' => Client::factory()->create(['company_id' => $property->company_id])->id]);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $property->id, 'room_id' => $rooms['201']->id]);
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('properties.update', $property), validPropertyInput([
+                'code' => 'HFM-AQZ-01',
+                'unit_edits' => ['rooms' => [
+                    $rooms['101']->id => ['id' => $rooms['101']->id, 'number' => '102', 'capacity' => 8],
+                ]],
+                'removed_units' => ['rooms' => [$rooms['201']->id]],
+            ]))
+            ->assertSessionHasErrors([
+                'removed_units.rooms' => "Room 201 can't be removed: it has contracts, stays or maintenance on record.",
+                "unit_edits.rooms.{$rooms['101']->id}.number" => 'Room 102 already exists in this property.',
+            ]);
+
+        expect($rooms['101']->refresh()->room_number)->toBe('101');
+        $this->assertNotSoftDeleted($rooms['201']);
     });
 
     test('drops landlord and lease details from owned properties', function () {
@@ -324,6 +493,79 @@ describe('for the seeded demo company', function () {
             );
     });
 
+    test('records the deposit as an open cheque with no date, apart from the rent cheques', function () {
+        $this->travelTo('2026-10-17');
+        Storage::fake('local');
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput([
+                'security_deposit' => 20000,
+                'deposit_method' => 'cheque',
+                'deposit_cheque_number' => '000777',
+                'deposit_bank_name' => 'Mashreq',
+                'deposit_front_image' => UploadedFile::fake()->image('front.jpg'),
+                'deposit_back_image' => UploadedFile::fake()->image('back.jpg'),
+            ]))
+            ->assertRedirect(route('properties.index'));
+
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+        $lease = $property->headLeases()->sole();
+
+        expect($lease->deposit_method)->toBe('cheque')
+            ->and($lease->deposit_cheque_number)->toBe('000777')
+            ->and($lease->deposit_bank_name)->toBe('Mashreq')
+            ->and($lease->deposit_cheque_date)->toBeNull()
+            ->and($lease->cheques()->count())->toBe(8)
+            ->and($lease->cheques()->where('purpose', 'security_deposit')->exists())->toBeFalse();
+
+        Storage::disk('local')->assertExists([$lease->deposit_front_image_path, $lease->deposit_back_image_path]);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('properties.edit', $property))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('property.deposit_method', 'cheque')
+                ->where('property.deposit_cheque_date', null)
+                ->where('property.deposit_back_image_url', $lease->depositDetails()['deposit_back_image_url'])
+            );
+
+        $this->actingAs($this->superAdmin)->get($lease->depositDetails()['deposit_front_image_url'])->assertOk();
+    });
+
+    test('keeps only a receipt photo once the deposit is paid by bank transfer instead of a cheque', function () {
+        $this->travelTo('2026-10-17');
+        Storage::fake('local');
+
+        $this->actingAs($this->superAdmin)->post(route('properties.store'), validPropertyInput([
+            'security_deposit' => 20000,
+            'deposit_method' => 'cheque',
+            'deposit_cheque_number' => '000777',
+            'deposit_cheque_date' => '2026-01-01',
+            'deposit_front_image' => UploadedFile::fake()->image('front.jpg'),
+            'deposit_back_image' => UploadedFile::fake()->image('back.jpg'),
+        ]));
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+        $chequePhotos = array_values($property->headLeases()->sole()->only(['deposit_front_image_path', 'deposit_back_image_path']));
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('properties.update', $property), validPropertyInput([
+                'security_deposit' => 20000,
+                'deposit_method' => 'bank_transfer',
+                'deposit_cheque_number' => '000777',
+                'deposit_front_image' => UploadedFile::fake()->image('transfer.png'),
+            ]))
+            ->assertRedirect(route('properties.index'));
+
+        $lease = $property->headLeases()->sole();
+
+        expect($lease->deposit_method)->toBe('bank_transfer')
+            ->and($lease->deposit_cheque_number)->toBeNull()
+            ->and($lease->deposit_cheque_date)->toBeNull()
+            ->and($lease->deposit_back_image_path)->toBeNull();
+
+        Storage::disk('local')->assertExists($lease->deposit_front_image_path);
+        Storage::disk('local')->assertMissing($chequePhotos);
+    });
+
     test('splits the rent into a number of cheques a year that does not divide twelve months', function () {
         $this->actingAs($this->superAdmin)
             ->post(route('properties.store'), validPropertyInput(['lease_end_date' => '2026-12-31', 'annual_rent' => 250000, 'payments_per_year' => 5]))
@@ -363,7 +605,9 @@ describe('for the seeded demo company', function () {
         'missing the required documents' => [['documents' => []], 'documents'],
         'more units than the property holds' => [['total_units' => 2, 'units' => ['shops' => [['count' => 3, 'first_number' => 'S-01']]]], 'total_units'],
         'batch larger than any property' => [['units' => ['shops' => [['count' => 10001, 'first_number' => 'S-01']]]], 'units.shops.0.count'],
+        'more than a hundred floors or blocks' => [['units' => ['shops' => array_map(fn (int $floor) => ['count' => 1, 'first_number' => "{$floor}01"], range(1, 101))]], 'units.shops'],
         'negative facility count' => [['kitchens' => -1], 'kitchens'],
+        'deposit paid an unknown way' => [['security_deposit' => 20000, 'deposit_method' => 'card'], 'deposit_method'],
     ]);
 
     test('shows the edit form filled with the property and its documents', function () {
@@ -403,6 +647,23 @@ describe('for the seeded demo company', function () {
             ->and($documents[0]->file_url)->not->toBeEmpty();
         $this->assertSoftDeleted($documents[1]);
         $this->assertSoftDeleted($documents[2]);
+    });
+
+    test('clears the separate area, street and building, which the full address now holds', function () {
+        $property = Property::where('code', 'HFM-JBA-01')->sole();
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('properties.update', $property), validPropertyInput([
+                'code' => 'HFM-JBA-01',
+                'address' => 'Horizon Staff Residence, Street 4, Jebel Ali Industrial Area 1',
+                'area' => 'Jebel Ali Industrial Area 1',
+                'street' => 'Street 4',
+                'building_name' => 'Horizon Staff Residence',
+            ]))
+            ->assertSessionHasNoErrors();
+
+        expect($property->refresh()->address)->toBe('Horizon Staff Residence, Street 4, Jebel Ali Industrial Area 1')
+            ->and($property->only(['area', 'street', 'building_name']))->toBe(['area' => null, 'street' => null, 'building_name' => null]);
     });
 
     test('hides other companies\' properties', function () {

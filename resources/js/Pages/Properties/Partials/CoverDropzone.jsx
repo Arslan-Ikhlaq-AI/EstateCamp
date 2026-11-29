@@ -37,7 +37,7 @@ export default function CoverDropzone({ previewUrl, hasNewFile, onChange, error 
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={drop}
                 className={cn(
-                    'group/cover relative flex aspect-[16/5] min-h-40 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-input bg-linear-to-br from-brand-cyan/[0.06] via-transparent to-gold/[0.08] transition-colors hover:border-brand-cyan/60',
+                    'group/cover relative flex h-40 cursor-pointer items-center justify-center overflow-hidden rounded-2xl sm:h-48 border-2 border-dashed border-input bg-linear-to-br from-brand-cyan/[0.06] via-transparent to-gold/[0.08] transition-colors hover:border-brand-cyan/60',
                     'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
                     isDragging && 'border-brand-cyan bg-accent',
                     previewUrl && 'border-solid border-transparent',

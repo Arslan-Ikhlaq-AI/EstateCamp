@@ -1,6 +1,7 @@
 import ChequeScheduleFields, { ChequeCountPicker, ChequePlanCard, TermPicker } from '@/Components/ChequeScheduleFields';
 import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
@@ -63,6 +64,7 @@ function initialData(lease, prefill, landlords) {
         annual_rent: source.annual_rent ?? '',
         payments_per_year: source.payments_per_year ?? 4,
         security_deposit: source.security_deposit ?? '',
+        ...depositPaymentValues(lease),
         notice_period_days: source.notice_period_days ?? 90,
         status: source.status ?? 'draft',
         notes: source.notes ?? '',
@@ -159,7 +161,6 @@ export default function Form({
                         <TextField {...bind('end_date')} type="date" label={t('leasing.common.endDate')} />
                         <TermPicker startDate={data.start_date} endDate={data.end_date} onChange={(value) => setData('end_date', value)} />
                         <MoneyField {...bind('annual_rent')} label={t('leasing.headLeases.form.fields.annualRent')} currency={currency} suffix={t('leasing.common.perYear')} placeholder="780000" />
-                        <MoneyField {...bind('security_deposit')} label={t('leasing.common.securityDeposit')} currency={currency} optional />
                         <ChequeCountPicker
                             id="payments_per_year"
                             label={t('leasing.headLeases.form.fields.paymentsPerYear')}
@@ -180,6 +181,10 @@ export default function Form({
                             optional
                         />
                     </FieldGroup>
+                </FormSection>
+
+                <FormSection title={t('leasing.deposit.title')} description={t('leasing.deposit.description')}>
+                    <LeaseDepositFields data={data} setData={setData} errors={errors} currency={currency} banks={banks} saved={lease} />
                 </FormSection>
 
                 <FormSection title={t('leasing.cheques.schedule.title')} description={t('leasing.cheques.schedule.formDescription.issued')}>

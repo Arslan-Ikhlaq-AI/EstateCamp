@@ -1,6 +1,7 @@
 import { FormSection, TextField } from '@/Components/FormFields';
 import { FormActions } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
+import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -106,7 +107,7 @@ function RentSummary({ rent, deposit, currency }) {
     );
 }
 
-export default function Form({ shop, propertyId, currency, properties, statuses, types, amenities }) {
+export default function Form({ shop, propertyId, currency, properties, layouts, statuses, types, amenities }) {
     const { t } = useTranslation();
     const typeLabel = useShopTypeLabel();
     const isEditing = shop !== null;
@@ -214,17 +215,19 @@ export default function Form({ shop, propertyId, currency, properties, statuses,
                                     </Select>
                                     <FieldError>{errors.property_id}</FieldError>
                                 </Field>
-                                <TextField {...bind('shop_number')} label={t('shopForm.fields.shopNumber')} placeholder="G-05" required />
-                                <TextField {...bind('block')} label={t('shopForm.fields.block')} placeholder="A" optional />
-                                <TextField
-                                    {...bind('floor_number')}
-                                    type="number"
-                                    inputMode="numeric"
-                                    label={t('shopForm.fields.floor')}
-                                    description={t('shopForm.fields.floorHint')}
-                                    placeholder="0"
-                                    optional
-                                />
+                                <div className="sm:col-span-3">
+                                    <UnitPlacement
+                                        key={data.property_id ?? 'none'}
+                                        layout={layouts[data.property_id] ?? null}
+                                        values={{ number: data.shop_number, floor_number: data.floor_number, block: data.block }}
+                                        onChange={(patch) => setData((values) => ({ ...values, ...placementFields(patch, 'shop_number') }))}
+                                        errors={{ number: errors.shop_number, floor_number: errors.floor_number, block: errors.block }}
+                                        labels={{ number: t('shopForm.fields.shopNumber'), floor: t('shopForm.fields.floor') }}
+                                        numberId="shop_number"
+                                        numberPlaceholder="G-05"
+                                        autoFill={!isEditing || data.property_id !== shop.property_id}
+                                    />
+                                </div>
                             </FieldGroup>
                         </FormSection>
 

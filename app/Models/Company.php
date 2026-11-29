@@ -50,7 +50,7 @@ class Company extends Model
      * the text in resources/js/lib/terms.js, so each company's acceptance
      * points to the words it agreed to.
      */
-    public const TERMS_VERSION = '2026-10-25';
+    public const TERMS_VERSION = '2026-11-29';
 
     /**
      * A tax registration number in any country's format (VAT, GST, TRN,

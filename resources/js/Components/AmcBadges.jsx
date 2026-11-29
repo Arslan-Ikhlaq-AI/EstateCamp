@@ -28,9 +28,11 @@ import {
     DatabaseIcon,
     Disc3Icon,
     DoorClosedIcon,
+    DropletsIcon,
     FileTextIcon,
     FilterIcon,
     FireExtinguisherIcon,
+    FlameIcon,
     FlaskConicalIcon,
     GaugeIcon,
     LifeBuoyIcon,
@@ -71,6 +73,20 @@ export const amcRoute = (service, action) => `amcs.${service.replaceAll('_', '-'
  * `fire_safety` is nav.amcFireSafety ("Fire safety").
  */
 export const amcNavTitle = (service) => `nav.amc${service.replace(/(^|_)(\w)/g, (match, separator, letter) => letter.toUpperCase())}`;
+
+/**
+ * The sidebar's icon for each kind of maintenance contract.
+ */
+export const SERVICE_ICONS = {
+    fire_safety: FlameIcon,
+    lifts: ArrowUpDownIcon,
+    garbage: Trash2Icon,
+    grease_traps: FilterIcon,
+    drainage: WavesIcon,
+    pest_control: BugIcon,
+    air_conditioning: AirVentIcon,
+    water_tanks: DropletsIcon,
+};
 
 /**
  * An icon for each system or service a contract can cover, across every

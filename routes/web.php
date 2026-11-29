@@ -182,6 +182,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::resource('landlords', LandlordController::class)->except(['destroy']);
     Route::resource('head-leases', HeadLeaseController::class)->except(['destroy']);
     Route::post('head-leases/{head_lease}/cheques', [ChequeController::class, 'scheduleLease'])->name('head-leases.cheques.store');
+    Route::get('head-leases/{head_lease}/deposit/{side}', [HeadLeaseController::class, 'depositImage'])->whereIn('side', ['front', 'back'])->name('head-leases.deposit-image');
     // Landlord instalments became issued cheques; the old address opens them in the cheque register.
     Route::redirect('landlord-payments', '/cheques?direction[]=issued')->name('landlord-payments.index');
     Route::resource('clients', ClientController::class)->except(['destroy']);

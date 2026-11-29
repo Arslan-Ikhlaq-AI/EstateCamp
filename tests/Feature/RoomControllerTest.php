@@ -119,6 +119,39 @@ describe('for the seeded demo company', function () {
             );
     });
 
+    test('offers each property\'s floors and blocks, shared with its shops and apartments, so a new room goes where the others are', function () {
+        $byFloor = Property::factory()->create(['company_id' => $this->alQuoz->company_id]);
+        $empty = Property::factory()->create(['company_id' => $this->alQuoz->company_id]);
+
+        foreach ([['101', 1], ['102', 1], ['103', 2]] as [$number, $floor]) {
+            Room::factory()->create(['property_id' => $byFloor->id, 'room_number' => $number, 'floor_number' => $floor, 'block' => null]);
+        }
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('rooms.create'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where("layouts.{$this->alQuoz->id}", [
+                    'mode' => 'block',
+                    'guessed' => true,
+                    'count' => 5,
+                    'next' => '203',
+                    'floors' => [
+                        ['floor' => 0, 'count' => 0, 'next' => null, 'block' => 'A'],
+                        ['floor' => 1, 'count' => 3, 'next' => '104', 'block' => 'A'],
+                        ['floor' => 2, 'count' => 2, 'next' => '203', 'block' => 'A'],
+                    ],
+                    'blocks' => [
+                        ['block' => 'A', 'count' => 5, 'next' => '203', 'floor' => 2],
+                        ['block' => 'C', 'count' => 0, 'next' => null, 'floor' => 1],
+                    ],
+                ])
+                ->where("layouts.{$byFloor->id}.mode", 'floor')
+                ->where("layouts.{$byFloor->id}.floors.0", ['floor' => 1, 'count' => 2, 'next' => '104', 'block' => null])
+                ->where("layouts.{$empty->id}", ['mode' => 'simple', 'guessed' => false, 'count' => 0, 'next' => '101', 'floors' => [], 'blocks' => []])
+            );
+    });
+
     test('adds a room with photos and refreshes the property totals', function () {
         Storage::fake('public');
 

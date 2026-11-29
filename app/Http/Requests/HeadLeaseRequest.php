@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
+use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
 use App\Models\HeadLease;
 use App\Models\Landlord;
 use App\Models\PropertyDocument;
@@ -12,7 +13,7 @@ use Illuminate\Validation\Validator;
 
 class HeadLeaseRequest extends CompanyScopedRequest
 {
-    use ValidatesChequeSchedule;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit;
 
     protected ?string $recordParameter = 'head_lease';
 
@@ -65,6 +66,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             'documents.*.expires_on' => ['nullable', 'date', 'after_or_equal:documents.*.issued_on'],
             'documents.*.notes' => ['nullable', 'string', 'max:2000'],
             ...$this->chequeRules(),
+            ...$this->depositRules(),
         ];
     }
 
@@ -124,6 +126,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             'payments_per_year' => 'payments a year',
             'notice_period_days' => 'notice period',
             ...$this->chequeAttributes(),
+            ...$this->depositAttributes(),
         ];
     }
 }

@@ -116,7 +116,7 @@ describe('for the seeded demo company', function () {
         expect(Company::count())->toBe(2);
     });
 
-    test('searches names, codes and areas without regard to case', function (string $search, array $codes) {
+    test('searches names, codes, addresses and areas without regard to case', function (string $search, array $codes) {
         $this->actingAs($this->superAdmin)
             ->get(route('properties.index', ['search' => $search]))
             ->assertInertia(fn (Assert $page) => $page
@@ -126,6 +126,7 @@ describe('for the seeded demo company', function () {
     })->with([
         'name' => ['WORKER village', ['HFM-AQZ-01']],
         'code' => ['hfm-jba', ['HFM-JBA-01']],
+        'address' => ['17TH street', ['HFM-AQZ-01']],
         'area' => ['industrial area', ['HFM-AQZ-01', 'HFM-JBA-01']],
         'makani number' => ['1654038297', ['HFM-JBA-01']],
         'no match' => ['Sharjah', []],

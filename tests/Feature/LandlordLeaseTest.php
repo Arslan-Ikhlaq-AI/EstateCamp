@@ -90,13 +90,37 @@ test('adds a head lease, builds its cheque schedule and marks the property as le
         ->and((float) (clone $rent)->sum('amount'))->toBe(120000.0)
         ->and((clone $rent)->orderBy('sequence')->pluck('cheque_date')->map->toDateString()->take(3)->all())
         ->toBe(['2026-11-01', '2026-12-01', '2027-01-01'])
-        ->and((float) $lease->cheques()->where('purpose', 'security_deposit')->sole()->amount)->toBe(10000.0)
+        ->and($lease->cheques()->where('purpose', 'security_deposit')->exists())->toBeFalse()
         ->and($lease->cheques()->distinct()->pluck('direction')->all())->toBe(['issued']);
 
     $this->alQuoz->refresh();
 
     expect($this->alQuoz->ownership_type)->toBe('leased')
         ->and($this->alQuoz->landlord->name)->toBe(LandlordSeeder::HAMDAN);
+});
+
+test('records the deposit paid in cash with its receipt and shows it on the lease page', function () {
+    Storage::fake('local');
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, [
+            'deposit_method' => 'cash',
+            'deposit_front_image' => UploadedFile::fake()->image('receipt.jpg'),
+        ]))
+        ->assertSessionHasNoErrors();
+
+    $lease = HeadLease::where('property_id', $this->alQuoz->id)->sole();
+
+    Storage::disk('local')->assertExists($lease->deposit_front_image_path);
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('head-leases.show', $lease))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('lease.securityDeposit', 10000)
+            ->where('lease.deposit.deposit_method', 'cash')
+            ->where('lease.deposit.deposit_back_image_url', null)
+            ->has('cheques', 12)
+        );
 });
 
 test('adds a head lease with a new landlord and files its documents under it', function () {
