@@ -1,8 +1,12 @@
-import { ChoiceField, SelectField, TextField } from '@/Components/FormFields';
+import { ChoiceField, IbanField, SelectField, TextField } from '@/Components/FormFields';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
-import { Building2Icon, UserIcon, UserPlusIcon, UsersIcon } from 'lucide-react';
+import { Building2Icon, ChevronDownIcon, UserIcon, UserPlusIcon, UsersIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+const REGISTRATION_AND_BANK_FIELDS = ['trade_license_number', 'id_number', 'tax_registration_number', 'bank_name', 'account_name', 'iban'];
 
 export const emptyLandlord = () => ({
     landlord_type: 'company',
@@ -10,7 +14,59 @@ export const emptyLandlord = () => ({
     contact_person_name: '',
     phone: '',
     email: '',
+    ...Object.fromEntries(REGISTRATION_AND_BANK_FIELDS.map((field) => [field, ''])),
 });
+
+/**
+ * The new landlord's registration and bank details. They are optional, so
+ * they stay folded away until asked for, or until one is filled in or
+ * rejected.
+ */
+function RegistrationAndBankFields({ landlord, setLandlord, errors }) {
+    const { t } = useTranslation();
+    const hasError = REGISTRATION_AND_BANK_FIELDS.some((field) => errors[`new_landlord.${field}`]);
+    const [isOpen, setIsOpen] = useState(() => REGISTRATION_AND_BANK_FIELDS.some((field) => landlord[field]));
+
+    // Stays open after the error is fixed, so the field does not fold away while it is typed in.
+    useEffect(() => {
+        if (hasError) {
+            setIsOpen(true);
+        }
+    }, [hasError]);
+
+    const isShown = isOpen || hasError;
+    const bind = (field) => ({ id: `new_landlord_${field}`, value: landlord[field], onChange: setLandlord(field), error: errors[`new_landlord.${field}`] });
+
+    return (
+        <Collapsible open={isShown} onOpenChange={setIsOpen}>
+            <CollapsibleTrigger render={<Button type="button" variant="ghost" size="sm" className="group/more -ms-2 text-brand-ink" />}>
+                <ChevronDownIcon data-icon="inline-start" className="transition-transform group-data-[panel-open]/more:rotate-180" />
+                {t('propertyForm.landlord.registrationAndBank')}
+                <span className="font-normal text-muted-foreground">({t('propertyForm.optional')})</span>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="-mx-1 h-(--collapsible-panel-height) overflow-hidden px-1 transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 [&[hidden]:not([hidden='until-found'])]:hidden">
+                <FieldGroup className="grid gap-4 pt-3 pb-1 sm:grid-cols-2">
+                    {landlord.landlord_type === 'company' ? (
+                        <TextField {...bind('trade_license_number')} label={t('leasing.landlords.form.fields.tradeLicense')} optional />
+                    ) : (
+                        <TextField {...bind('id_number')} label={t('leasing.landlords.form.fields.idNumber')} placeholder="784-1975-1234567-1" maxLength={50} optional />
+                    )}
+                    <TextField
+                        {...bind('tax_registration_number')}
+                        label={t('leasing.landlords.form.fields.trn')}
+                        inputMode="numeric"
+                        placeholder="100456789000003"
+                        maxLength={15}
+                        optional
+                    />
+                    <TextField {...bind('bank_name')} label={t('leasing.landlords.form.fields.bankName')} optional />
+                    <TextField {...bind('account_name')} label={t('leasing.landlords.form.fields.accountName')} optional />
+                    <IbanField {...bind('iban')} label={t('leasing.landlords.form.fields.iban')} optional className="sm:col-span-2" />
+                </FieldGroup>
+            </CollapsibleContent>
+        </Collapsible>
+    );
+}
 
 /**
  * Who a leased property is rented from: one of the company's landlords, or a
@@ -109,6 +165,7 @@ export default function LandlordPicker({ landlords, data, setData, errors }) {
                     onChange={setLandlord('phone')}
                     error={errors['new_landlord.phone']}
                     placeholder="+971 4 000 0000"
+                    maxLength={40}
                     optional
                 />
                 <TextField
@@ -121,6 +178,8 @@ export default function LandlordPicker({ landlords, data, setData, errors }) {
                     optional
                 />
             </FieldGroup>
+
+            <RegistrationAndBankFields landlord={landlord} setLandlord={setLandlord} errors={errors} />
         </div>
     );
 }

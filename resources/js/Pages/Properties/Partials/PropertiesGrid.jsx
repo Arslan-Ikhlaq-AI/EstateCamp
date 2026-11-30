@@ -4,7 +4,7 @@ import RadialGauge from '@/Components/RadialGauge';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ArrowUpRightIcon, MapPinIcon, ShieldCheckIcon } from 'lucide-react';
+import { ArrowUpRightIcon, DoorOpenIcon, HouseIcon, MapPinIcon, ShieldCheckIcon, StoreIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ComplianceBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
@@ -84,21 +84,55 @@ function CoverStatus({ status }) {
 }
 
 /**
- * Occupied, vacant and out-of-service room counts under the room bar.
+ * The kinds of unit a property can have, with the menu's icon for each.
  */
-function RoomCounts({ rooms }) {
+const UNIT_TYPES = [
+    { key: 'rooms', icon: DoorOpenIcon, tone: 'text-brand-ink' },
+    { key: 'shops', icon: StoreIcon, tone: 'text-gold-ink' },
+    { key: 'apartments', icon: HouseIcon, tone: 'text-primary dark:text-foreground' },
+];
+
+/**
+ * Occupied, vacant and out-of-service unit counts under the occupancy bar.
+ */
+function OccupancyCounts({ units }) {
     const { t, formatNumber } = useTranslation();
 
     return (
         <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {ROOM_SEGMENTS.filter(({ key }) => key !== 'outOfService' || rooms[key] > 0).map(({ key, swatch }) => (
+            {ROOM_SEGMENTS.filter(({ key }) => key !== 'outOfService' || units[key] > 0).map(({ key, swatch }) => (
                 <li key={key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <span aria-hidden="true" className={cn('size-2 rounded-[3px]', swatch)} />
                     {t(`dashboard.roomStates.${key}`)}
-                    <span className="font-semibold text-foreground tabular-nums">{formatNumber(rooms[key])}</span>
+                    <span className="font-semibold text-foreground tabular-nums">{formatNumber(units[key])}</span>
                 </li>
             ))}
         </ul>
+    );
+}
+
+/**
+ * How many rooms, shops and apartments the property has, side by side,
+ * each with its icon. A kind the property has none of is greyed out.
+ */
+function UnitTypeCounts({ counts }) {
+    const { t, formatNumber } = useTranslation();
+
+    return (
+        <dl className="grid grid-cols-3 gap-2">
+            {UNIT_TYPES.map(({ key, icon: Icon, tone }) => (
+                <div
+                    key={key}
+                    className={cn('flex min-w-0 flex-col-reverse gap-0.5 rounded-lg bg-muted/50 px-2.5 py-2 ring-1 ring-border/60', counts[key] === 0 && 'opacity-55')}
+                >
+                    <dt className="truncate text-[0.6875rem] font-medium text-muted-foreground">{t(`properties.occupancy.types.${key}`)}</dt>
+                    <dd className="flex items-center gap-1.5">
+                        <Icon aria-hidden="true" className={cn('size-3.5 shrink-0', counts[key] === 0 ? 'text-muted-foreground' : tone)} />
+                        <span className="text-[0.9375rem] leading-tight font-bold tabular-nums">{formatNumber(counts[key])}</span>
+                    </dd>
+                </div>
+            ))}
+        </dl>
     );
 }
 
@@ -171,17 +205,22 @@ function RentPanel({ rent, currency }) {
 
 function PropertyGridCard({ property, currency, index }) {
     const { t, tOr, formatPercent } = useTranslation();
-    const occupancy = property.roomOccupancy;
+    const occupancy = property.unitOccupancy;
     const rate = occupancy.occupancyRate === null ? '—' : formatPercent(occupancy.occupancyRate);
     const location = [property.area, property.city].filter(Boolean).join(', ');
+    // A property no longer in use (its lease ended) is greyed out until pointed at.
+    const fade = property.status === 'inactive' && 'opacity-65 transition-opacity duration-300 group-hover/property:opacity-100';
 
     return (
         <article
             style={{ animationDelay: `${Math.min(index, 8) * 60}ms` }}
-            className="group/property relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.07] transition-[box-shadow,translate] duration-300 ease-out hover:-translate-y-1 hover:shadow-(--overlay-shadow) hover:ring-brand-cyan/30 motion-safe:animate-enter motion-reduce:hover:translate-y-0"
+            className={cn(
+                'group/property relative flex flex-col overflow-hidden rounded-2xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.07] transition-[box-shadow,translate] duration-300 ease-out hover:-translate-y-1 hover:shadow-(--overlay-shadow) hover:ring-brand-cyan/30 motion-safe:animate-enter motion-reduce:hover:translate-y-0',
+                property.status === 'inactive' && 'grayscale',
+            )}
         >
             {/* The cover with the name on it; the stretched name link opens the property from anywhere on the picture. */}
-            <div className="relative aspect-[16/9] overflow-hidden bg-brand-navy">
+            <div className={cn('relative aspect-[16/9] overflow-hidden bg-brand-navy', fade)}>
                 <PropertyCover
                     src={property.coverImageUrl}
                     fallbackClassName="from-brand-navy via-chart-4 to-chart-1 text-white/35 [&_svg]:-translate-y-6"
@@ -230,7 +269,7 @@ function PropertyGridCard({ property, currency, index }) {
                 </header>
             </div>
 
-            <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
+            <div className={cn('flex flex-1 flex-col gap-4 p-4 sm:p-5', fade)}>
                 <div className="flex items-center gap-4">
                     <RadialGauge value={occupancy.occupancyRate} size={68} thickness={7} label={`${t('properties.columns.occupancy')}: ${rate}`}>
                         <span className="text-[0.875rem] font-extrabold tracking-tight tabular-nums">{rate}</span>
@@ -240,14 +279,16 @@ function PropertyGridCard({ property, currency, index }) {
                             <span className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{t('properties.columns.occupancy')}</span>
                             <span className="text-xs font-bold whitespace-nowrap tabular-nums">
                                 {occupancy.total === 0
-                                    ? t('properties.occupancy.noRooms')
-                                    : t('properties.occupancy.rooms', { occupied: occupancy.occupied, total: occupancy.total })}
+                                    ? t('properties.occupancy.noUnits')
+                                    : t('properties.occupancy.units', { occupied: occupancy.occupied, total: occupancy.total })}
                             </span>
                         </div>
                         <RoomBar rooms={occupancy} />
-                        {occupancy.total > 0 && <RoomCounts rooms={occupancy} />}
+                        {occupancy.total > 0 && <OccupancyCounts units={occupancy} />}
                     </div>
                 </div>
+
+                <UnitTypeCounts counts={property.unitCounts} />
 
                 <RentPanel rent={property.rentThisMonth} currency={currency} />
 
@@ -256,19 +297,20 @@ function PropertyGridCard({ property, currency, index }) {
                         <ShieldCheckIcon aria-hidden="true" className="size-4 text-brand-ink" />
                         {t('properties.columns.compliance')}
                     </span>
-                    <ComplianceBadge documents={property.documents} />
+                    <ComplianceBadge compliance={property.compliance} />
                 </div>
             </div>
 
-            <PropertyQuickLinks property={property} tiles className="relative z-10 border-t border-border/70 px-4 py-3 sm:px-5" />
+            <PropertyQuickLinks property={property} tiles className={cn('relative z-10 border-t border-border/70 px-4 py-3 sm:px-5', fade)} />
         </article>
     );
 }
 
 /**
  * The property list as picture cards: the name, place and status on the
- * cover, occupancy as a ring, a room bar and counts, this month's estimated,
- * received and pending rent, compliance, and links to the pages it is run from.
+ * cover, occupancy of all its units as a ring and a bar, how many rooms,
+ * shops and apartments it has, this month's estimated, received and pending
+ * rent, compliance, and links to the pages it is run from.
  */
 export default function PropertiesGrid({ properties, currency }) {
     return (

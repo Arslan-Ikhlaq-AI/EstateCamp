@@ -20,6 +20,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
+import { ibanCharacterCount, ibanLength, limitIban } from '@/lib/iban';
 import { generatePassword } from '@/lib/onboarding';
 import { cn } from '@/lib/utils';
 import { EyeIcon, EyeOffIcon, WandSparklesIcon } from 'lucide-react';
@@ -169,6 +170,27 @@ export function TextField({ id, label, value, onChange, error, description, opti
             {description && !error && <FieldDescription>{description}</FieldDescription>}
             <FieldError>{error}</FieldError>
         </Field>
+    );
+}
+
+/**
+ * An IBAN, which stops taking letters and digits once it is as long as its
+ * country's IBANs (23 for the UAE), and counts them as they are typed.
+ */
+export function IbanField({ value, onChange, ...props }) {
+    const iban = value ?? '';
+
+    return (
+        <TextField
+            {...props}
+            value={iban}
+            onChange={(next) => onChange(limitIban(next))}
+            description={iban && <span dir="ltr" className="tabular-nums">{ibanCharacterCount(iban)}/{ibanLength(iban)}</span>}
+            placeholder="AE07 0331 2345 6789 0123 456"
+            inputClassName="font-mono uppercase"
+            autoComplete="off"
+            spellCheck={false}
+        />
     );
 }
 

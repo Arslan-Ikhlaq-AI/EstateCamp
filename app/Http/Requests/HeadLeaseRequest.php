@@ -4,8 +4,8 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
 use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
+use App\Http\Requests\Concerns\ValidatesNewLandlord;
 use App\Models\HeadLease;
-use App\Models\Landlord;
 use App\Models\PropertyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -13,7 +13,7 @@ use Illuminate\Validation\Validator;
 
 class HeadLeaseRequest extends CompanyScopedRequest
 {
-    use ValidatesChequeSchedule, ValidatesLeaseDeposit;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord;
 
     protected ?string $recordParameter = 'head_lease';
 
@@ -25,6 +25,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
     {
         if ($this->input('landlord_mode') === 'new') {
             $this->merge(['landlord_id' => null]);
+            $this->normalizeNewLandlordIban();
         } else {
             $this->merge(['landlord_mode' => 'existing', 'new_landlord' => null]);
         }
@@ -41,12 +42,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             'property_id' => ['required', 'integer', $this->existsInCompany('properties')],
             'landlord_mode' => ['required', Rule::in(['existing', 'new'])],
             'landlord_id' => ['nullable', 'required_if:landlord_mode,existing', 'integer', $this->existsInCompany('landlords')],
-            'new_landlord' => ['nullable', 'array'],
-            'new_landlord.landlord_type' => ['required_if:landlord_mode,new', Rule::in(Landlord::TYPES)],
-            'new_landlord.name' => ['required_if:landlord_mode,new', 'nullable', 'string', 'max:255'],
-            'new_landlord.contact_person_name' => ['nullable', 'string', 'max:255'],
-            'new_landlord.phone' => ['nullable', 'string', 'max:40'],
-            'new_landlord.email' => ['nullable', 'email', 'max:255'],
+            ...$this->newLandlordRules(),
             'renewed_from_id' => ['nullable', 'integer', $this->existsInCompany('head_leases')],
             'ejari_number' => ['nullable', 'string', 'max:50'],
             'start_date' => ['required', 'date'],
@@ -117,9 +113,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
         return [
             'property_id' => 'property',
             'landlord_id' => 'landlord',
-            'new_landlord.landlord_type' => 'landlord type',
-            'new_landlord.name' => 'landlord name',
-            'new_landlord.email' => 'landlord email',
+            ...$this->newLandlordAttributes(),
             'documents.*.document_type' => 'document type',
             'documents.*.file' => 'file',
             'documents.*.expires_on' => 'expiry date',

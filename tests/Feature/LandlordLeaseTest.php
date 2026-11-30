@@ -1,10 +1,13 @@
 <?php
 
+use App\Models\Cheque;
 use App\Models\ChequeStatus;
 use App\Models\HeadLease;
 use App\Models\Landlord;
 use App\Models\Property;
+use App\Models\PropertyDocument;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\LandlordSeeder;
 use Database\Seeders\PropertySeeder;
@@ -55,14 +58,15 @@ test('lists landlords with their running leases and rent', function () {
         );
 });
 
-test('adds a landlord and stores the IBAN without spaces', function () {
+test('adds a landlord, stores the IBAN without spaces and goes back to the list', function () {
     $this->actingAs($this->superAdmin)
         ->post(route('landlords.store'), [
             'landlord_type' => 'company',
             'name' => 'Oasis Real Estate L.L.C.',
             'iban' => 'ae07 0331 2345 6789 0123 456',
         ])
-        ->assertSessionHasNoErrors();
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('landlords.index'));
 
     $landlord = Landlord::where('name', 'Oasis Real Estate L.L.C.')->sole();
 
@@ -70,11 +74,27 @@ test('adds a landlord and stores the IBAN without spaces', function () {
         ->and($landlord->iban)->toBe('AE070331234567890123456');
 });
 
-test('rejects an invalid IBAN', function () {
+test('saves changes to a landlord and goes back to the list', function () {
     $this->actingAs($this->superAdmin)
-        ->post(route('landlords.store'), ['landlord_type' => 'company', 'name' => 'Bad Bank', 'iban' => 'NOT-AN-IBAN'])
-        ->assertSessionHasErrors('iban');
+        ->put(route('landlords.update', $this->hamdan), [
+            ...$this->hamdan->only(['landlord_type', 'name', 'iban']),
+            'phone' => '+971 50 123 4567',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('landlords.index'));
+
+    expect($this->hamdan->refresh()->phone)->toBe('+971 50 123 4567');
 });
+
+test('rejects an invalid IBAN', function (string $iban, string $message) {
+    $this->actingAs($this->superAdmin)
+        ->post(route('landlords.store'), ['landlord_type' => 'company', 'name' => 'Bad Bank', 'iban' => $iban])
+        ->assertSessionHasErrors(['iban' => $message]);
+})->with([
+    'not an IBAN' => ['NOT-AN-IBAN', 'Enter a valid IBAN, such as AE07 0331 2345 6789 0123 456.'],
+    'a UAE IBAN one character too long' => ['AE07 0331 2345 6789 0123 4567', 'IBANs starting with AE have 23 characters.'],
+    'a UAE IBAN one character short' => ['AE07 0331 2345 6789 0123 45', 'IBANs starting with AE have 23 characters.'],
+]);
 
 test('adds a head lease, builds its cheque schedule and marks the property as leased', function () {
     $this->actingAs($this->superAdmin)
@@ -129,7 +149,7 @@ test('adds a head lease with a new landlord and files its documents under it', f
     $this->actingAs($this->superAdmin)
         ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, [
             'landlord_mode' => 'new',
-            'new_landlord' => ['landlord_type' => 'individual', 'name' => 'Saeed Al Mansoori'],
+            'new_landlord' => ['landlord_type' => 'individual', 'name' => 'Saeed Al Mansoori', 'bank_name' => 'Emirates NBD', 'iban' => 'ae07 0331 2345 6789 0123 456'],
             'documents' => [['document_type' => 'passport', 'file' => UploadedFile::fake()->create('passport.pdf', 100, 'application/pdf')]],
         ]))
         ->assertSessionHasNoErrors();
@@ -139,6 +159,8 @@ test('adds a head lease with a new landlord and files its documents under it', f
 
     expect($lease->landlord->name)->toBe('Saeed Al Mansoori')
         ->and($lease->landlord->company_id)->toBe($this->superAdmin->company_id)
+        ->and($lease->landlord->bank_name)->toBe('Emirates NBD')
+        ->and($lease->landlord->iban)->toBe('AE070331234567890123456')
         ->and($document->property_id)->toBe($this->alQuoz->id)
         ->and($document->document_type)->toBe('passport');
     Storage::disk('public')->assertExists(str_replace('/storage/', '', $document->file_url));
@@ -272,6 +294,59 @@ test('shows a head lease with its property, what the property holds and its docu
             ->where('property.apartments', $this->jebelAli->apartments()->count())
             ->has('documents', $this->jebelAli->documents()->count())
             ->where('documents.0.head_lease_id', $this->currentLease->id)
+            ->where('lease.landlord.trade_license_number', 'CN-1187742')
+            ->where('lease.landlord.tax_registration_number', '100456789000003')
+            ->where('lease.landlord.account_name', 'Al Marsa Properties L.L.C.')
+            ->where('lease.landlord.address', 'Office 702, Marsa Plaza, Dubai Festival City, Dubai')
+            ->has('lease.landlord.notes')
+        );
+});
+
+test('shows everything about a landlord: details, properties, money, every lease with all its cheques, and documents', function () {
+    $landlord = $this->currentLease->landlord;
+    $leaseIds = $landlord->headLeases()->pluck('id');
+    $cheques = Cheque::query()->where('chequeable_type', (new HeadLease)->getMorphClass())->whereIn('chequeable_id', $leaseIds);
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('landlords.show', $landlord))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Landlords/Show')
+            ->where('landlord.name', LandlordSeeder::AL_MARSA)
+            ->where('landlord.trade_license_number', 'CN-1187742')
+            ->where('landlord.account_name', 'Al Marsa Properties L.L.C.')
+            ->where('landlord.iban', 'AE070331234567890123456')
+            ->where('landlord.address', 'Office 702, Marsa Plaza, Dubai Festival City, Dubai')
+            ->where('properties.0.code', PropertySeeder::JEBEL_ALI)
+            ->where('rent.activeLeases', 1)
+            ->where('rent.annualRent', 780000)
+            ->where('money.outstanding', fn ($outstanding) => (float) $outstanding === (float) (clone $cheques)->whereIn('status', ['pending', 'issued'])->sum('amount'))
+            ->where('money.paid', fn ($paid) => (float) $paid === (float) (clone $cheques)->where('status', 'cleared')->sum('amount'))
+            ->has('leases', 2)
+            ->where('leases.0.number', 'HL-2026-0001')
+            ->where('leases.0.property.code', PropertySeeder::JEBEL_ALI)
+            ->has('leases.0.cheques', $this->currentLease->cheques()->count())
+            ->where('leases.1.number', 'HL-2025-0001')
+            ->has('documents', PropertyDocument::whereIn('head_lease_id', $leaseIds)->count())
+            ->has('chequeStatuses', ChequeStatus::where('is_active', true)->count())
+        );
+});
+
+test('leaves the cheques and money off the landlord page for users who may not see cheques', function () {
+    $viewer = User::factory()->create([
+        'company_id' => $this->superAdmin->company_id,
+        'user_role_id' => UserRole::builtIn(UserRole::OFFICE_ADMIN)->id,
+        'permissions' => ['landlords.view'],
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(route('landlords.show', $this->currentLease->landlord))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('leases.0.number', 'HL-2026-0001')
+            ->where('leases.0.cheques', null)
+            ->where('money', null)
+            ->where('chequeStatuses', [])
         );
 });
 
@@ -308,4 +383,57 @@ test('shows a leased property\'s landlord with their details, their other proper
             ->where('leases.1.number', 'HL-2025-0001')
             ->where('leases.1.status', 'expired')
         );
+});
+
+test('makes a leased property inactive once its lease ends with no renewal, and still lists it', function () {
+    $this->travelTo(now()->setDate(2029, 1, 2));
+
+    $this->artisan('leasing:refresh')->assertSuccessful();
+
+    expect($this->currentLease->refresh()->status)->toBe('expired')
+        ->and($this->jebelAli->refresh()->status)->toBe('inactive');
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('properties.index', ['search' => PropertySeeder::JEBEL_ALI]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('properties.total', 1)
+            ->where('properties.data.0.status', 'inactive')
+        );
+});
+
+test('keeps a property active while the renewal of its ended lease is drawn up', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->jebelAli, $this->currentLease->landlord, [
+            'start_date' => '2029-01-01',
+            'end_date' => '2029-12-31',
+            'renewed_from_id' => $this->currentLease->id,
+            'status' => 'draft',
+        ]))
+        ->assertSessionHasNoErrors();
+
+    $this->travelTo(now()->setDate(2029, 1, 2));
+    $this->artisan('leasing:refresh')->assertSuccessful();
+
+    expect($this->jebelAli->refresh()->status)->toBe('active');
+});
+
+test('makes the property inactive when its lease is terminated, and active again with a new lease', function () {
+    $lease = $this->currentLease;
+
+    $this->actingAs($this->superAdmin)
+        ->put(route('head-leases.update', $lease), validLeaseInput($this->jebelAli, $lease->landlord, [
+            ...$lease->only(['annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days']),
+            'start_date' => $lease->start_date->toDateString(),
+            'end_date' => $lease->end_date->toDateString(),
+            'status' => 'terminated',
+        ]))
+        ->assertSessionHasNoErrors();
+
+    expect($this->jebelAli->refresh()->status)->toBe('inactive');
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->jebelAli, $this->hamdan))
+        ->assertSessionHasNoErrors();
+
+    expect($this->jebelAli->refresh()->status)->toBe('active');
 });

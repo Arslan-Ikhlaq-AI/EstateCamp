@@ -11,11 +11,11 @@ import PropertyQuickLinks from './PropertyQuickLinks';
 
 function PropertyRow({ property, currency }) {
     const { t } = useTranslation();
-    const occupancy = property.roomOccupancy;
+    const occupancy = property.unitOccupancy;
     const location = [property.area, property.city].filter(Boolean).join(', ');
 
     return (
-        <li className="flex flex-col gap-3.5 px-4 py-4 sm:px-5">
+        <li className={cn('flex flex-col gap-3.5 px-4 py-4 sm:px-5', property.status === 'inactive' && 'grayscale *:opacity-65')}>
             <div className="flex items-start gap-3">
                 <div className="size-14 shrink-0 overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/10">
                     <PropertyCover src={property.coverImageUrl} />
@@ -45,7 +45,7 @@ function PropertyRow({ property, currency }) {
                     </span>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         <StatusBadge status={property.status} />
-                        <ComplianceBadge documents={property.documents} />
+                        <ComplianceBadge compliance={property.compliance} />
                     </div>
                 </div>
             </div>
@@ -54,8 +54,8 @@ function PropertyRow({ property, currency }) {
                 <RoomBar rooms={occupancy} className="flex-1" />
                 <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {occupancy.total === 0
-                        ? t('properties.occupancy.noRooms')
-                        : t('properties.occupancy.rooms', { occupied: occupancy.occupied, total: occupancy.total })}
+                        ? t('properties.occupancy.noUnits')
+                        : t('properties.occupancy.units', { occupied: occupancy.occupied, total: occupancy.total })}
                 </span>
             </div>
             <RentFigures rent={property.rentThisMonth} currency={currency} />
@@ -67,7 +67,7 @@ function PropertyRow({ property, currency }) {
 
 /**
  * The property list as simple rows for screens too narrow for the table:
- * picture, name, code and place, its badges, its rooms, this month's
+ * picture, name, code and place, its badges, how full its units are, this month's
  * estimated, received and pending rent, and links to the pages it is run from.
  */
 export default function PropertiesList({ properties, currency, className }) {

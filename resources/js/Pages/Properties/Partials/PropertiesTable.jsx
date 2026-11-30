@@ -38,6 +38,13 @@ export const TABLE_COLUMNS = [
  */
 export const DEFAULT_HIDDEN_COLUMNS = ['type', 'status'];
 
+/**
+ * Greys out the cells of a property no longer in use (its lease ended).
+ * The cell keeps its solid background so pinned cells still cover what
+ * scrolls under them; only what is in it fades.
+ */
+const INACTIVE_CELL = 'grayscale *:opacity-60';
+
 // Solid equivalents of the header and hover tints, so the pinned property
 // and actions columns match the row they sit on while the rest scrolls under them.
 const HEADER_BACKGROUND = 'bg-[color-mix(in_oklab,var(--color-brand-cyan)_5%,var(--card))]';
@@ -109,22 +116,22 @@ function PropertyCell({ property, flagStatus }) {
     );
 }
 
-function OccupancyCell({ rooms }) {
+function OccupancyCell({ units }) {
     const { t, formatPercent } = useTranslation();
 
-    if (rooms.total === 0) {
-        return <span className="text-xs text-muted-foreground">{t('properties.occupancy.noRooms')}</span>;
+    if (units.total === 0) {
+        return <span className="text-xs text-muted-foreground">{t('properties.occupancy.noUnits')}</span>;
     }
 
     return (
         <div className="flex items-center gap-2.5">
-            <RadialGauge value={rooms.occupancyRate ?? 0} size={36} thickness={5} label={t('properties.columns.occupancy')} />
+            <RadialGauge value={units.occupancyRate ?? 0} size={36} thickness={5} label={t('properties.columns.occupancy')} />
             <div className="flex flex-col leading-tight">
                 <span className="text-sm font-bold tabular-nums">
-                    {rooms.occupancyRate === null ? '—' : formatPercent(rooms.occupancyRate)}
+                    {units.occupancyRate === null ? '—' : formatPercent(units.occupancyRate)}
                 </span>
                 <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                    {t('properties.occupancy.rooms', { occupied: rooms.occupied, total: rooms.total })}
+                    {t('properties.occupancy.units', { occupied: units.occupied, total: units.total })}
                 </span>
             </div>
         </div>
@@ -140,7 +147,7 @@ function Cell({ column, property, currency, flagStatus }) {
         case 'type':
             return property.type ? tOr(`propertyTypes.${property.typeSlug}`, property.type) : '—';
         case 'occupancy':
-            return <OccupancyCell rooms={property.roomOccupancy} />;
+            return <OccupancyCell units={property.unitOccupancy} />;
         case 'expected':
             return <span className="font-bold tabular-nums">{formatCurrency(property.rentThisMonth.expected, currency)}</span>;
         case 'received':
@@ -152,7 +159,7 @@ function Cell({ column, property, currency, flagStatus }) {
                 </span>
             );
         case 'compliance':
-            return <ComplianceBadge documents={property.documents} />;
+            return <ComplianceBadge compliance={property.compliance} />;
         case 'status':
             return <StatusBadge status={property.status} />;
         default:
@@ -212,6 +219,7 @@ export default function PropertiesTable({ properties, currency, query, onSort, h
                                         'py-3.5',
                                         index === 0 && 'sticky start-0 z-10 bg-card ps-4 group-hover/row:bg-inherit sm:ps-5 lg:ps-6',
                                         column.align === 'end' && 'text-end',
+                                        property.status === 'inactive' && INACTIVE_CELL,
                                     )}
                                 >
                                     <Cell
@@ -222,7 +230,12 @@ export default function PropertiesTable({ properties, currency, query, onSort, h
                                     />
                                 </TableCell>
                             ))}
-                            <TableCell className="sticky end-0 z-10 bg-card pe-4 text-end group-hover/row:bg-inherit sm:pe-5 lg:pe-6">
+                            <TableCell
+                                className={cn(
+                                    'sticky end-0 z-10 bg-card pe-4 text-end group-hover/row:bg-inherit sm:pe-5 lg:pe-6',
+                                    property.status === 'inactive' && INACTIVE_CELL,
+                                )}
+                            >
                                 <PropertyQuickLinks property={property} compact>
                                     <PropertyActions property={property} size="icon" className={QUICK_LINK_BOX} />
                                 </PropertyQuickLinks>

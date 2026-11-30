@@ -7,15 +7,9 @@ import { BrandMark, BrandWordmark } from '@/Components/BrandLogo';
 export default function AuthHeader({ title, highlight, description }) {
     return (
         <div className="flex flex-col gap-8">
-            <div className="group/brand flex w-fit items-center gap-3">
-                <span className="relative">
-                    <span
-                        aria-hidden="true"
-                        className="absolute -inset-1.5 rounded-2xl bg-brand-cyan/30 opacity-60 blur-lg transition-opacity duration-500 group-hover/brand:opacity-100"
-                    />
-                    <BrandMark intro className="relative size-11" />
-                </span>
-                <BrandWordmark className="text-2xl text-brand-navy" />
+            <div className="group/brand flex w-fit items-center gap-3.5">
+                <BrandMark intro className="size-16" />
+                <BrandWordmark tagline className="text-[2.125rem] text-brand-navy" />
             </div>
 
             <div className="flex flex-col gap-2">

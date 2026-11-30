@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ChecksPropertyCompliance;
 use App\Http\Controllers\Concerns\ReadsPropertyMoney;
 use App\Http\Requests\PropertyRequest;
 use App\Models\Apartment;
@@ -25,6 +26,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -38,7 +40,7 @@ use Inertia\Response;
 
 class PropertyController extends Controller
 {
-    use ReadsPropertyMoney;
+    use ChecksPropertyCompliance, ReadsPropertyMoney;
 
     public const STATUSES = ['active', 'inactive', 'under_maintenance'];
 
@@ -70,12 +72,14 @@ class PropertyController extends Controller
         $query = $this->filteredQuery($company, $filters)
             ->with(['propertyType:id,name,slug', 'landlord:id,name'])
             ->withOccupancy()
-            ->withCount($this->documentCounts());
+            ->withUnitOccupancy()
+            ->withCount('documents');
 
         $this->applySort($query, $filters);
 
         $properties = $query->paginate($filters['perPage'])->withQueryString();
         $rent = $this->rentThisMonth($company, $properties->getCollection()->modelKeys());
+        $compliance = $this->propertyCompliance($properties->getCollection());
 
         return Inertia::render('Properties/Index', [
             'company' => ['currency' => $company->default_currency],
@@ -85,6 +89,7 @@ class PropertyController extends Controller
             'properties' => $properties->through(fn (Property $property) => [
                 ...$this->propertyDetails($property),
                 'rentThisMonth' => $rent[$property->id],
+                'compliance' => [...$compliance[$property->id], 'documents' => $property->documents_count],
             ]),
         ]);
     }
@@ -145,7 +150,6 @@ class PropertyController extends Controller
             ])
             ->withOccupancy()
             ->withUnitOccupancy()
-            ->withCount($this->documentCounts())
             ->firstOrFail();
         $lease = $property->currentLease();
         $clients = $this->clientShares($property);
@@ -257,6 +261,7 @@ class PropertyController extends Controller
         $counts = DB::transaction(function () use ($request, $property) {
             $property->update($this->propertyAttributes($request, $property->company));
             $this->syncDocuments($property, $request, $this->syncLease($property, $request));
+            Property::syncStatusWithLeases([$property->id]);
 
             $counts = $property->changeUnits($request->validated('unit_edits', []), $request->validated('removed_units', []));
 
@@ -395,25 +400,6 @@ class PropertyController extends Controller
     }
 
     /**
-     * How many documents a property has, and how many have expired or expire soon.
-     *
-     * @return array<int|string, mixed>
-     */
-    private function documentCounts(): array
-    {
-        $today = today();
-
-        return [
-            'documents',
-            'documents as expired_documents_count' => fn (Builder $documents) => $documents
-                ->whereDate('expires_on', '<', $today),
-            'documents as expiring_documents_count' => fn (Builder $documents) => $documents
-                ->whereDate('expires_on', '>=', $today)
-                ->whereDate('expires_on', '<=', $today->copy()->addDays(DashboardController::EXPIRY_WARNING_DAYS)),
-        ];
-    }
-
-    /**
      * Who rents what in the property: for each client with a live contract
      * line here, the rooms, shops and apartments they hold, their contracts
      * and the monthly value, the biggest first.
@@ -549,7 +535,7 @@ class PropertyController extends Controller
             ->with([
                 'client:id,name,client_type',
                 'lines' => $here,
-                ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => $this->scheduleOrder($cheques)] : []),
+                ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => ChequeController::scheduleOrder($cheques)] : []),
             ])
             ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $here($stays->whereNull('check_out_date'))])
             ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
@@ -557,28 +543,6 @@ class PropertyController extends Controller
             ->orderByDesc('id')
             ->get()
             ->each(fn (Contract $contract) => $withCheques && $contract->cheques->each(fn (Cheque $cheque) => $cheque->setRelation('chequeable', $contract)));
-    }
-
-    /**
-     * An agreement's cheques with what the cheque pages need to show and
-     * update them, the deposit first and then in schedule order.
-     *
-     * @param  MorphMany<Cheque, Contract|HeadLease>  $cheques
-     * @return MorphMany<Cheque, Contract|HeadLease>
-     */
-    private function scheduleOrder(MorphMany $cheques): MorphMany
-    {
-        return $cheques
-            ->with([
-                'chequeStatus:id,name,slug,color,stage',
-                'replacement:id,replaces_id',
-                'payment:id,cheque_id,payment_number',
-                'rentalPayment:id,cheque_id,receipt_number,status',
-                ...ChequeController::historyRelations(),
-            ])
-            ->orderByRaw("case when purpose = 'security_deposit' then 0 else 1 end")
-            ->orderBy('sequence')
-            ->orderBy('id');
     }
 
     /**
@@ -742,19 +706,26 @@ class PropertyController extends Controller
     }
 
     /**
-     * Occupied rooms as a share of rooms in service, per property.
-     * Properties without rooms in service sort as -1, below every real rate.
-     *
-     * @return Builder<Room>
+     * Occupied rooms, shops and apartments as a share of those in service,
+     * per property, as on each property's occupancy ring. Properties with
+     * none in service sort as -1, below every real rate.
      */
-    private function occupancyRateQuery(): Builder
+    private function occupancyRateQuery(): QueryBuilder
     {
-        return Room::query()
-            ->selectRaw(
-                'coalesce(sum(case when is_occupied then 1 else 0 end) * 1.0 / nullif(sum(case when is_occupied or status = ? then 1 else 0 end), 0), -1)',
-                ['active'],
-            )
-            ->whereColumn('rooms.property_id', 'properties.id');
+        $unitStatuses = fn (string $unitClass) => $unitClass::query()->select('property_id')
+            ->selectRaw("case when status = 'occupied' then 1 else 0 end as occupied")
+            ->selectRaw('case when status in (?, ?, ?) then 1 else 0 end as in_service', ['occupied', ...Property::AVAILABLE_UNIT_STATUSES]);
+
+        $units = Room::query()->select('property_id')
+            ->selectRaw('case when is_occupied then 1 else 0 end as occupied')
+            ->selectRaw('case when is_occupied or status = ? then 1 else 0 end as in_service', ['active'])
+            ->unionAll($unitStatuses(Shop::class))
+            ->unionAll($unitStatuses(Apartment::class));
+
+        return DB::query()
+            ->fromSub($units, 'units')
+            ->selectRaw('coalesce(sum(units.occupied) * 1.0 / nullif(sum(units.in_service), 0), -1)')
+            ->whereColumn('units.property_id', 'properties.id');
     }
 
     /**
@@ -981,33 +952,12 @@ class PropertyController extends Controller
             ->with([
                 'landlord:id,name',
                 'renewedFrom:id,lease_number',
-                ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => $this->scheduleOrder($cheques)] : []),
+                ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => ChequeController::scheduleOrder($cheques)] : []),
             ])
             ->orderByDesc('start_date')
             ->orderByDesc('id')
             ->get()
-            ->map(function (HeadLease $lease) use ($property, $withCheques) {
-                $lease->setRelation('property', $property);
-                $details = [
-                    ...HeadLeaseController::leaseDetails($lease),
-                    'noticePeriodDays' => $lease->notice_period_days,
-                    'renewedFrom' => $lease->renewedFrom ? ['id' => $lease->renewedFrom->id, 'number' => $lease->renewedFrom->lease_number] : null,
-                ];
-
-                if (! $withCheques) {
-                    return [...$details, 'cheques' => null];
-                }
-
-                $cheques = $lease->cheques->each(fn (Cheque $cheque) => $cheque->setRelation('chequeable', $lease));
-
-                return [
-                    ...$details,
-                    'securityDeposit' => $lease->security_deposit === null ? null : (float) $lease->security_deposit,
-                    'deposit' => $lease->depositDetails(),
-                    ...HeadLeaseController::chequeFigures($cheques),
-                    'cheques' => $cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all(),
-                ];
-            })
+            ->map(fn (HeadLease $lease) => HeadLeaseController::scheduleDetails($lease->setRelation('property', $property), $withCheques))
             ->all();
     }
 
@@ -1148,12 +1098,17 @@ class PropertyController extends Controller
             'leaseDaysLeft' => $property->lease_end_date === null ? null : (int) today()->diffInDays($property->lease_end_date, false),
             'rooms' => $property->rooms_count,
             'roomOccupancy' => Room::occupancyBreakdown((int) $property->rooms_count, (int) $property->occupied_rooms_count, (int) $property->available_rooms_count),
-            'rentRoll' => (float) $property->rent_roll,
-            'documents' => [
-                'total' => $property->documents_count,
-                'expiring' => $property->expiring_documents_count,
-                'expired' => $property->expired_documents_count,
+            'unitCounts' => [
+                'rooms' => (int) $property->rooms_count,
+                'shops' => (int) $property->shops_count,
+                'apartments' => (int) $property->apartments_count,
             ],
+            'unitOccupancy' => Room::occupancyBreakdown(
+                (int) $property->rooms_count + (int) $property->shops_count + (int) $property->apartments_count,
+                (int) $property->occupied_rooms_count + (int) $property->occupied_shops_count + (int) $property->occupied_apartments_count,
+                (int) $property->available_rooms_count + (int) $property->available_shops_count + (int) $property->available_apartments_count,
+            ),
+            'rentRoll' => (float) $property->rent_roll,
         ];
     }
 }

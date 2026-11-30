@@ -118,7 +118,7 @@ export default function AuthShowcase() {
             </div>
 
             <header className="flex items-center p-8 xl:px-12 xl:pt-10">
-                <BrandLogo />
+                <BrandLogo onDark />
             </header>
 
             <div className="flex flex-1 flex-col justify-between gap-12 px-8 pb-8 xl:px-12 xl:pb-10">

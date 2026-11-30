@@ -163,6 +163,11 @@ describe('for the seeded demo company', function () {
                     'name' => 'Saeed Al Mansoori',
                     'phone' => '+971 50 222 3344',
                     'email' => 'saeed@example.test',
+                    'id_number' => '784-1975-1234567-1',
+                    'tax_registration_number' => '100456789000003',
+                    'bank_name' => 'Emirates NBD',
+                    'account_name' => 'Saeed Al Mansoori',
+                    'iban' => 'ae07 0331 2345 6789 0123 456',
                 ],
             ]))
             ->assertRedirect(route('properties.index'));
@@ -172,6 +177,11 @@ describe('for the seeded demo company', function () {
         expect($landlord->company_id)->toBe($this->superAdmin->company_id)
             ->and($landlord->landlord_type)->toBe('individual')
             ->and($landlord->phone)->toBe('+971 50 222 3344')
+            ->and($landlord->id_number)->toBe('784-1975-1234567-1')
+            ->and($landlord->tax_registration_number)->toBe('100456789000003')
+            ->and($landlord->bank_name)->toBe('Emirates NBD')
+            ->and($landlord->account_name)->toBe('Saeed Al Mansoori')
+            ->and($landlord->iban)->toBe('AE070331234567890123456')
             ->and(Property::where('code', 'HFM-SNP-01')->sole()->landlord_id)->toBe($landlord->id);
     });
 
@@ -453,6 +463,24 @@ describe('for the seeded demo company', function () {
             ->and($lease->cheques()->where('purpose', 'rent')->count())->toBe(4);
     });
 
+    test('adds a property whose lease has already ended as inactive, and makes it active when the lease is extended', function () {
+        $this->travelTo('2026-10-17');
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput(['lease_start_date' => '2025-07-01', 'lease_end_date' => '2026-06-30']))
+            ->assertRedirect(route('properties.index'));
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+
+        expect($property->status)->toBe('inactive')
+            ->and($property->headLeases()->sole()->status)->toBe('expired');
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('properties.update', $property), validPropertyInput(['lease_start_date' => '2025-07-01', 'lease_end_date' => '2027-06-30']))
+            ->assertRedirect(route('properties.index'));
+
+        expect($property->refresh()->status)->toBe('active')
+            ->and($property->headLeases()->sole()->status)->toBe('active');
+    });
+
     test('records the cheque details and photos entered with a leased property', function () {
         $this->travelTo('2026-10-17');
         Storage::fake('local');
@@ -592,6 +620,8 @@ describe('for the seeded demo company', function () {
         'leased without a landlord' => [['landlord_id' => null], 'landlord_id'],
         'new landlord without a name' => [['landlord_mode' => 'new', 'new_landlord' => ['landlord_type' => 'company', 'name' => '']], 'new_landlord.name'],
         'new landlord of an unknown type' => [['landlord_mode' => 'new', 'new_landlord' => ['landlord_type' => 'trust', 'name' => 'Saeed']], 'new_landlord.landlord_type'],
+        'new landlord TRN not 15 digits' => [['landlord_mode' => 'new', 'new_landlord' => ['landlord_type' => 'company', 'name' => 'Saeed', 'tax_registration_number' => '1004567']], 'new_landlord.tax_registration_number'],
+        'new landlord with an invalid IBAN' => [['landlord_mode' => 'new', 'new_landlord' => ['landlord_type' => 'company', 'name' => 'Saeed', 'iban' => 'NOT AN IBAN']], 'new_landlord.iban'],
         'short Makani number' => [['makani_number' => '123'], 'makani_number'],
         'overlapping unit batches' => [['units' => ['shops' => [['count' => 3, 'first_number' => 'S-01'], ['count' => 1, 'first_number' => 'S-03']]]], 'units.shops.1.first_number'],
         'unit number without a digit' => [['units' => ['shops' => [['count' => 1, 'first_number' => 'Kiosk']]]], 'units.shops.0.first_number'],

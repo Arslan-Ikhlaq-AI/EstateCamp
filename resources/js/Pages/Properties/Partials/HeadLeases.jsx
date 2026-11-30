@@ -8,7 +8,7 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { CalendarClockIcon, ChevronDownIcon, CircleAlertIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, PenLineIcon, PlusIcon } from 'lucide-react';
+import { Building2Icon, CalendarClockIcon, ChevronDownIcon, CircleAlertIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, PenLineIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import LandlordCard from './LandlordCard';
 import { LEASE_WARNING_DAYS } from './PropertyBadges';
@@ -18,7 +18,7 @@ import { useDrawn } from './Statement';
  * A warning under a lease: red for cheques past their date, gold for
  * cheques to write now.
  */
-function Warning({ tone, children }) {
+export function Warning({ tone, children }) {
     return (
         <p
             className={cn(
@@ -178,8 +178,10 @@ function LeaseTerms({ lease, currency }) {
  * any cheques past their date or to write now, and every cheque to the
  * landlord, each of which can be marked paid, recorded, cancelled or
  * replaced in place. Without cheques to show, the row only gives its terms.
+ * `showProperty` names the leased property, for pages listing leases on
+ * more than one.
  */
-function LeaseRow({ lease, currency, chequeStatuses, banks, isOpen, onOpenChange }) {
+export function LeaseRow({ lease, currency, chequeStatuses, banks, isOpen, onOpenChange, showProperty = false }) {
     const { t, formatCurrency } = useTranslation();
     const { period } = useLeasingFormat();
     const can = useCan();
@@ -215,6 +217,19 @@ function LeaseRow({ lease, currency, chequeStatuses, banks, isOpen, onOpenChange
                                 </ToneBadge>
                             )}
                         </div>
+                        {showProperty && (
+                            <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-semibold">
+                                <Building2Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                                {can('properties.view') ? (
+                                    <Link href={route('properties.show', lease.property.id)} dir="auto" className="underline-offset-4 hover:text-brand-ink hover:underline">
+                                        {lease.property.name}
+                                    </Link>
+                                ) : (
+                                    <span dir="auto">{lease.property.name}</span>
+                                )}
+                                <span className="font-mono text-xs font-normal text-muted-foreground">{lease.property.code}</span>
+                            </span>
+                        )}
                         <span className="text-xs text-muted-foreground tabular-nums">
                             {[period(lease.startDate, lease.endDate), t('propertyShow.lease.perYear', { amount: formatCurrency(lease.annualRent, currency) })].join(' · ')}
                         </span>

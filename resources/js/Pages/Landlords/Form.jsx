@@ -1,4 +1,4 @@
-import { ChoiceField, FormSection, TextareaField, TextField } from '@/Components/FormFields';
+import { ChoiceField, FormSection, IbanField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
@@ -61,13 +61,14 @@ export default function Form({ landlord, types }) {
                         {isCompany ? (
                             <TextField {...bind('trade_license_number')} label={t('leasing.landlords.form.fields.tradeLicense')} optional />
                         ) : (
-                            <TextField {...bind('id_number')} label={t('leasing.landlords.form.fields.idNumber')} placeholder="784-1975-1234567-1" optional />
+                            <TextField {...bind('id_number')} label={t('leasing.landlords.form.fields.idNumber')} placeholder="784-1975-1234567-1" maxLength={50} optional />
                         )}
                         <TextField
                             {...bind('tax_registration_number')}
                             label={t('leasing.landlords.form.fields.trn')}
                             inputMode="numeric"
                             placeholder="100456789000003"
+                            maxLength={15}
                             optional
                         />
                     </FieldGroup>
@@ -76,7 +77,7 @@ export default function Form({ landlord, types }) {
                 <FormSection title={t('leasing.landlords.form.contact.title')} description={t('leasing.landlords.form.contact.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('contact_person_name')} label={t('leasing.landlords.form.fields.contactPerson')} optional />
-                        <TextField {...bind('phone')} type="tel" label={t('leasing.landlords.form.fields.phone')} optional />
+                        <TextField {...bind('phone')} type="tel" label={t('leasing.landlords.form.fields.phone')} maxLength={40} optional />
                         <TextField {...bind('email')} type="email" label={t('leasing.landlords.form.fields.email')} optional className="sm:col-span-2" />
                         <TextareaField {...bind('address')} label={t('leasing.landlords.form.fields.address')} optional rows={2} className="sm:col-span-2" />
                     </FieldGroup>
@@ -86,14 +87,7 @@ export default function Form({ landlord, types }) {
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('bank_name')} label={t('leasing.landlords.form.fields.bankName')} optional />
                         <TextField {...bind('account_name')} label={t('leasing.landlords.form.fields.accountName')} optional />
-                        <TextField
-                            {...bind('iban')}
-                            label={t('leasing.landlords.form.fields.iban')}
-                            placeholder="AE07 0331 2345 6789 0123 456"
-                            inputClassName="font-mono uppercase"
-                            optional
-                            className="sm:col-span-2"
-                        />
+                        <IbanField {...bind('iban')} label={t('leasing.landlords.form.fields.iban')} optional className="sm:col-span-2" />
                     </FieldGroup>
                 </FormSection>
 

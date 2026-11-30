@@ -55,6 +55,13 @@ class Property extends Model
     use HasFactory, LimitedToCamps, SoftDeletes;
 
     /**
+     * Shop and apartment statuses that are in service but not occupied.
+     *
+     * @var list<string>
+     */
+    public const AVAILABLE_UNIT_STATUSES = ['vacant', 'reserved'];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -98,9 +105,11 @@ class Property extends Model
     }
 
     /**
-     * Add how many shops and apartments the property has and how many of
-     * each are occupied: `shops_count`, `occupied_shops_count`,
-     * `apartments_count` and `occupied_apartments_count`.
+     * Add how many shops and apartments the property has, how many of each
+     * are occupied and how many are free to let (vacant or reserved):
+     * `shops_count`, `occupied_shops_count`, `available_shops_count`,
+     * `apartments_count`, `occupied_apartments_count` and
+     * `available_apartments_count`.
      *
      * @param  Builder<Property>  $query
      */
@@ -110,8 +119,10 @@ class Property extends Model
         $query->withCount([
             'shops',
             'shops as occupied_shops_count' => fn (Builder $shops) => $shops->where('status', 'occupied'),
+            'shops as available_shops_count' => fn (Builder $shops) => $shops->whereIn('status', self::AVAILABLE_UNIT_STATUSES),
             'apartments',
             'apartments as occupied_apartments_count' => fn (Builder $apartments) => $apartments->where('status', 'occupied'),
+            'apartments as available_apartments_count' => fn (Builder $apartments) => $apartments->whereIn('status', self::AVAILABLE_UNIT_STATUSES),
         ]);
     }
 
@@ -418,12 +429,16 @@ class Property extends Model
         ]);
         $lease->forceFill(['property_id' => $this->id, 'landlord_id' => $this->landlord_id]);
 
+        $termStatus = $this->lease_end_date->lt(today()) ? 'expired' : 'active';
+
         if (! $lease->exists) {
             $lease->forceFill([
                 'company_id' => $this->company_id,
                 'lease_number' => HeadLease::nextNumber($this->company_id, $this->lease_start_date),
-                'status' => $this->lease_end_date->lt(today()) ? 'expired' : 'active',
+                'status' => $termStatus,
             ]);
+        } elseif (in_array($lease->status, ['active', 'expired'], true)) {
+            $lease->status = $termStatus;
         }
 
         $lease->save();
@@ -433,6 +448,34 @@ class Property extends Model
         }
 
         return $lease;
+    }
+
+    /**
+     * Make a leased property inactive once its head lease has ended
+     * (expired or terminated) with no renewal or other lease running, and
+     * an inactive property active again once a lease runs or it is no longer
+     * leased. Properties under maintenance keep their status. Nothing else
+     * makes a property inactive: the property form does not ask for one.
+     *
+     * @param  list<int>|null  $propertyIds  only these properties; null for every property
+     * @return int how many properties changed status
+     */
+    public static function syncStatusWithLeases(?array $propertyIds = null): int
+    {
+        $leaseEnded = fn (Builder $query) => $query
+            ->where('ownership_type', 'leased')
+            ->whereHas('headLeases')
+            ->whereDoesntHave('headLeases', fn (Builder $leases) => $leases->whereIn('status', HeadLease::CURRENT_STATUSES));
+
+        $properties = fn () => static::query()->when($propertyIds !== null, fn (Builder $query) => $query->whereKey($propertyIds));
+
+        $deactivated = $properties()->where('status', 'active')->where($leaseEnded)->update(['status' => 'inactive']);
+        $reactivated = $properties()
+            ->where('status', 'inactive')
+            ->where(fn (Builder $query) => $query->whereNull('ownership_type')->orWhereNot($leaseEnded))
+            ->update(['status' => 'active']);
+
+        return $deactivated + $reactivated;
     }
 
     /**

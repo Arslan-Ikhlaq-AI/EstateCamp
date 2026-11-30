@@ -360,11 +360,56 @@ export default function Show({ lease, property, documents, stats, cheques, banks
                                     ),
                                 },
                                 { label: t('leasing.landlords.form.fields.type'), value: t(`leasing.partyTypes.${lease.landlord.landlord_type}`) },
+                                lease.landlord.landlord_type === 'company'
+                                    ? { label: t('leasing.landlords.form.fields.tradeLicense'), value: lease.landlord.trade_license_number }
+                                    : { label: t('leasing.landlords.form.fields.idNumber'), value: lease.landlord.id_number && <span dir="ltr">{lease.landlord.id_number}</span> },
+                                {
+                                    label: t('leasing.landlords.form.fields.trn'),
+                                    value: lease.landlord.tax_registration_number && <span className="font-mono">{lease.landlord.tax_registration_number}</span>,
+                                },
                                 { label: t('leasing.landlords.form.fields.contactPerson'), value: lease.landlord.contact_person_name },
-                                { label: t('leasing.landlords.form.fields.phone'), value: lease.landlord.phone },
-                                { label: t('leasing.landlords.form.fields.email'), value: lease.landlord.email },
+                                {
+                                    label: t('leasing.landlords.form.fields.phone'),
+                                    value: lease.landlord.phone && (
+                                        <a href={`tel:${lease.landlord.phone.replace(/\s+/g, '')}`} dir="ltr" className="text-brand-ink underline-offset-4 hover:underline">
+                                            {lease.landlord.phone}
+                                        </a>
+                                    ),
+                                },
+                                {
+                                    label: t('leasing.landlords.form.fields.email'),
+                                    value: lease.landlord.email && (
+                                        <a href={`mailto:${lease.landlord.email}`} dir="ltr" className="text-brand-ink underline-offset-4 hover:underline">
+                                            {lease.landlord.email}
+                                        </a>
+                                    ),
+                                },
+                                {
+                                    label: t('leasing.landlords.form.fields.address'),
+                                    value: lease.landlord.address && (
+                                        <span dir="auto" className="whitespace-pre-line">
+                                            {lease.landlord.address}
+                                        </span>
+                                    ),
+                                },
                                 { label: t('leasing.landlords.form.fields.bankName'), value: lease.landlord.bank_name },
-                                { label: t('leasing.landlords.form.fields.iban'), value: lease.landlord.iban && <span className="font-mono">{lease.landlord.iban}</span> },
+                                { label: t('leasing.landlords.form.fields.accountName'), value: lease.landlord.account_name && <span dir="auto">{lease.landlord.account_name}</span> },
+                                {
+                                    label: t('leasing.landlords.form.fields.iban'),
+                                    value: lease.landlord.iban && (
+                                        <span dir="ltr" className="font-mono text-[0.8125rem] tracking-wide">
+                                            {lease.landlord.iban.replace(/(.{4})/g, '$1 ').trim()}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    label: t('leasing.common.notes'),
+                                    value: lease.landlord.notes && (
+                                        <span dir="auto" className="whitespace-pre-line">
+                                            {lease.landlord.notes}
+                                        </span>
+                                    ),
+                                },
                             ]}
                         />
                     </SectionCard>

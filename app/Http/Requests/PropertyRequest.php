@@ -5,10 +5,10 @@ namespace App\Http\Requests;
 use App\Http\Controllers\PropertyController;
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
 use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
+use App\Http\Requests\Concerns\ValidatesNewLandlord;
 use App\Http\Requests\Concerns\ValidatesUnitEdits;
 use App\Models\Apartment;
 use App\Models\HeadLease;
-use App\Models\Landlord;
 use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\PropertyType;
@@ -23,7 +23,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PropertyRequest extends FormRequest
 {
-    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesUnitEdits;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesUnitEdits;
 
     /**
      * How the required documents are named in error messages.
@@ -105,6 +105,7 @@ class PropertyRequest extends FormRequest
             ]);
         } elseif ($this->input('landlord_mode') === 'new') {
             $this->merge(['landlord_id' => null]);
+            $this->normalizeNewLandlordIban();
         } else {
             $this->merge(['new_landlord' => null]);
         }
@@ -190,12 +191,7 @@ class PropertyRequest extends FormRequest
                     ->where('company_id', $this->user()->company_id)
                     ->whereNull('deleted_at'),
             ],
-            'new_landlord' => ['nullable', 'array'],
-            'new_landlord.landlord_type' => ['required_if:landlord_mode,new', Rule::in(Landlord::TYPES)],
-            'new_landlord.name' => ['required_if:landlord_mode,new', 'nullable', 'string', 'max:255'],
-            'new_landlord.contact_person_name' => ['nullable', 'string', 'max:255'],
-            'new_landlord.phone' => ['nullable', 'string', 'max:40'],
-            'new_landlord.email' => ['nullable', 'email', 'max:255'],
+            ...$this->newLandlordRules(),
             'lease_start_date' => ['nullable', 'required_if:ownership_type,leased', 'date'],
             'lease_end_date' => ['nullable', 'required_if:ownership_type,leased', 'date', 'after:lease_start_date'],
             'ejari_number' => ['nullable', 'string', 'max:50'],
@@ -384,11 +380,7 @@ class PropertyRequest extends FormRequest
             'property_type_id' => 'property type',
             'country_code' => 'country',
             'landlord_id' => 'landlord',
-            'new_landlord.landlord_type' => 'landlord type',
-            'new_landlord.name' => 'landlord name',
-            'new_landlord.contact_person_name' => 'contact person',
-            'new_landlord.phone' => 'landlord phone',
-            'new_landlord.email' => 'landlord email',
+            ...$this->newLandlordAttributes(),
             'makani_number' => 'Makani number',
             'documents.*.document_type' => 'document type',
             'documents.*.file' => 'file',

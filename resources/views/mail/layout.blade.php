@@ -40,8 +40,11 @@
                         <td class="ec-pad" bgcolor="#000851" style="padding: 34px 40px 40px; background-color: #000851; background-image: radial-gradient(110% 120% at 100% 0%, rgba(28, 181, 224, 0.5) 0%, rgba(28, 181, 224, 0) 58%), linear-gradient(160deg, #000c66 0%, #000851 55%, #00063d 100%);">
                             <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                                 <tr>
-                                    <td width="38" height="38" align="center" valign="middle" bgcolor="#1cb5e0" style="width: 38px; height: 38px; border-radius: 11px; background-color: #1cb5e0; background-image: linear-gradient(140deg, #1cb5e0 0%, #000851 100%); color: #ffffff; font-family: Arial, sans-serif; font-size: 15px; line-height: 38px;">&#9650;</td>
-                                    <td style="padding-left: 12px; font-family: 'Plus Jakarta Sans', 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: #ffffff;">Estate<span style="color: #1cb5e0;">Camp</span></td>
+                                    <td width="44" height="44" valign="middle" bgcolor="#000a5c" style="width: 44px; height: 44px; border-radius: 12px; background-color: #000a5c; background-image: linear-gradient(140deg, #10309f 0%, #000a5c 50%, #00032c 100%);"><img src="{{ asset('images/brand/estatecamp-mark.png') }}" width="44" height="44" alt="" style="display: block; width: 44px; height: 44px; border: 0; border-radius: 12px;"></td>
+                                    <td style="padding-left: 14px; font-family: 'Plus Jakarta Sans', 'Segoe UI', Helvetica, Arial, sans-serif; color: #ffffff;">
+                                        <div style="font-size: 24px; line-height: 1; font-weight: 700; letter-spacing: -0.035em;">Estate<span style="font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif; font-size: 28px; font-style: italic; font-weight: 400; letter-spacing: 0; color: #f8e1a0;">Camp</span></div>
+                                        <div style="padding-top: 7px; font-size: 9px; line-height: 1; font-weight: 600; letter-spacing: 0.3em; text-transform: uppercase; color: rgba(255, 255, 255, 0.6);">Property &amp; Camps</div>
+                                    </td>
                                 </tr>
                             </table>
 

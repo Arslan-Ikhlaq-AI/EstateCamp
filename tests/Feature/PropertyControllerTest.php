@@ -4,7 +4,10 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Contract;
 use App\Models\ContractLine;
+use App\Models\HeadLease;
+use App\Models\MaintenanceContract;
 use App\Models\Property;
+use App\Models\PropertyDocument;
 use App\Models\PropertyType;
 use App\Models\Room;
 use App\Models\RoomRental;
@@ -55,8 +58,16 @@ describe('for the seeded demo company', function () {
                     'outOfService' => 1,
                     'occupancyRate' => 75,
                 ])
+                ->where('properties.data.0.unitCounts', ['rooms' => 5, 'shops' => 4, 'apartments' => 2])
+                ->where('properties.data.0.unitOccupancy', [
+                    'total' => 11,
+                    'occupied' => 6,
+                    'available' => 4,
+                    'outOfService' => 1,
+                    'occupancyRate' => 60,
+                ])
                 ->where('properties.data.0.rentRoll', 9600)
-                ->where('properties.data.0.documents', ['total' => 3, 'expiring' => 1, 'expired' => 0])
+                ->where('properties.data.0.compliance.documents', 3)
                 ->where('properties.data.1.name', 'Jebel Ali Staff Residence')
                 ->where('properties.data.1.leaseEndsOn', '2028-12-31')
                 ->where('properties.data.1.rentRoll', 1500)
@@ -208,6 +219,20 @@ describe('for the seeded demo company', function () {
         'lease end, leased first' => ['lease_end', 'desc', ['HFM-JBA-01', 'HFM-AQZ-01']],
     ]);
 
+    test('sorts by occupancy across rooms, shops and apartments', function () {
+        Shop::factory()
+            ->count(20)
+            ->for(Property::where('code', 'HFM-JBA-01')->sole())
+            ->sequence(fn ($sequence) => ['shop_number' => 'X-'.($sequence->index + 1)])
+            ->create(['status' => 'occupied']);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('properties.index', ['sort' => 'occupancy', 'direction' => 'desc']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('properties.data', fn ($properties) => collect($properties)->pluck('code')->all() === ['HFM-JBA-01', 'HFM-AQZ-01'])
+            );
+    });
+
     test('falls back to the defaults for unknown options', function () {
         $this->actingAs($this->superAdmin)
             ->get(route('properties.index', [
@@ -273,5 +298,62 @@ test('shows each property\'s rent expected, received and pending this month', fu
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('properties.data.0.rentThisMonth', ['expected' => 4000, 'received' => 600, 'pending' => 3400])
+        );
+});
+
+test('flags a property whose lease, contracts, maintenance contracts or documents ended without a renewal', function () {
+    $this->travelTo(now()->setDate(2026, 11, 15)->setTime(10, 0));
+    $company = Company::factory()->create();
+    $leased = ['company_id' => $company->id, 'ownership_type' => 'leased', 'lease_start_date' => '2025-11-01', 'lease_end_date' => '2026-10-31'];
+    $lapsed = Property::factory()->create(['name' => 'A Lapsed', ...$leased]);
+    $renewed = Property::factory()->create(['name' => 'B Renewed', ...$leased]);
+
+    HeadLease::factory()->create(['property_id' => $lapsed->id, 'lease_number' => 'HL-OLD', 'start_date' => '2025-11-01', 'end_date' => '2026-10-31']);
+    HeadLease::factory()->create(['property_id' => $renewed->id, 'start_date' => '2025-11-01', 'end_date' => '2026-10-31', 'status' => 'expired']);
+    // A renewal still in draft counts as renewed.
+    HeadLease::factory()->create(['property_id' => $renewed->id, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'status' => 'draft']);
+
+    $clients = collect(['Xenon Trading', 'Yara Foods', 'Zenith Labour', 'Wadi Builders'])
+        ->mapWithKeys(fn (string $name) => [$name => Client::factory()->create(['company_id' => $company->id, 'name' => $name])]);
+    $contract = function (string $client, array $attributes) use ($clients, $lapsed) {
+        $contract = Contract::factory()->active()->create(['client_id' => $clients[$client]->id, ...$attributes]);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $lapsed->id]);
+    };
+    $contract('Xenon Trading', ['contract_number' => 'CTR-X', 'status' => 'ended', 'start_date' => '2025-11-01', 'end_date' => '2026-10-31']);
+    $contract('Yara Foods', ['contract_number' => 'CTR-Y1', 'status' => 'ended', 'start_date' => '2025-11-01', 'end_date' => '2026-10-31']);
+    $contract('Yara Foods', ['contract_number' => 'CTR-Y2', 'status' => 'draft', 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
+    $contract('Zenith Labour', ['contract_number' => 'CTR-Z', 'status' => 'terminated', 'terminated_on' => '2026-06-30', 'start_date' => '2025-11-01', 'end_date' => '2026-10-31']);
+    $contract('Wadi Builders', ['contract_number' => 'CTR-W', 'start_date' => '2025-12-11', 'end_date' => '2026-12-10']);
+
+    $maintenance = fn (array $attributes) => MaintenanceContract::factory()->create(['property_id' => $lapsed->id, ...$attributes]);
+    $maintenance(['contract_number' => 'AMC-FIRE', 'service' => 'fire_safety', 'start_date' => '2025-11-02', 'end_date' => '2026-11-01']);
+    $maintenance(['service' => 'lifts', 'start_date' => '2025-01-01', 'end_date' => '2025-12-31']);
+    $maintenance(['service' => 'lifts', 'start_date' => '2026-01-01', 'end_date' => '2027-12-31']);
+    $maintenance(['service' => 'garbage', 'start_date' => '2025-10-02', 'end_date' => '2026-10-01', 'status' => 'cancelled']);
+
+    $document = fn (array $attributes) => PropertyDocument::factory()->create(['property_id' => $lapsed->id, 'issued_on' => '2025-01-01', ...$attributes]);
+    $document(['title' => 'Trade licence', 'document_type' => 'trade_license', 'expires_on' => '2026-11-01']);
+    $document(['title' => 'Insurance', 'document_type' => 'insurance_policy', 'expires_on' => '2026-12-01']);
+    $document(['title' => 'Title deed', 'document_type' => 'title_deed', 'expires_on' => '2027-06-01']);
+
+    $this->actingAs(User::factory()->create(['company_id' => $company->id]))
+        ->get(route('properties.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('properties.data.0.name', 'A Lapsed')
+            ->where('properties.data.0.compliance', [
+                'overdue' => [
+                    ['kind' => 'lease', 'name' => 'HL-OLD', 'date' => '2026-10-31'],
+                    ['kind' => 'contract', 'name' => 'CTR-X', 'client' => 'Xenon Trading', 'date' => '2026-10-31'],
+                    ['kind' => 'amc', 'name' => 'AMC-FIRE', 'service' => 'fire_safety', 'date' => '2026-11-01'],
+                    ['kind' => 'document', 'name' => 'Trade licence', 'type' => 'trade_license', 'date' => '2026-11-01'],
+                ],
+                'expiring' => [
+                    ['kind' => 'document', 'name' => 'Insurance', 'type' => 'insurance_policy', 'date' => '2026-12-01'],
+                    ['kind' => 'contract', 'name' => 'CTR-W', 'client' => 'Wadi Builders', 'date' => '2026-12-10'],
+                ],
+                'documents' => 3,
+            ])
+            ->where('properties.data.1.compliance', ['overdue' => [], 'expiring' => [], 'documents' => 0])
         );
 });

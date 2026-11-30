@@ -168,7 +168,10 @@ class HeadLeaseController extends Controller
                 'noticePeriodDays' => $headLease->notice_period_days,
                 'notes' => $headLease->notes,
                 'landlord' => [
-                    ...$headLease->landlord->only(['id', 'name', 'landlord_type', 'contact_person_name', 'phone', 'email', 'bank_name', 'iban']),
+                    ...$headLease->landlord->only([
+                        'id', 'name', 'landlord_type', 'contact_person_name', 'phone', 'email', 'address', 'trade_license_number', 'id_number',
+                        'tax_registration_number', 'bank_name', 'account_name', 'iban', 'notes',
+                    ]),
                 ],
                 'createdAt' => $headLease->created_at?->toDateString(),
                 'renewedFrom' => $headLease->renewedFrom ? ['id' => $headLease->renewedFrom->id, 'number' => $headLease->renewedFrom->lease_number] : null,
@@ -400,6 +403,39 @@ class HeadLeaseController extends Controller
             'installmentAmount' => round((float) $lease->annual_rent / $lease->payments_per_year, 2),
             'status' => $lease->status,
             'daysLeft' => (int) today()->diffInDays($lease->end_date, false),
+        ];
+    }
+
+    /**
+     * A lease as the property and landlord pages list it: its terms, and
+     * with `$withCheques` the deposit given to the landlord, what has been
+     * paid, is left to pay and is due next, and every cheque of its
+     * schedule, which can be updated in place. The lease needs its
+     * property, landlord and renewedFrom loaded, and with `$withCheques`
+     * its cheques in ChequeController::scheduleOrder().
+     *
+     * @return array<string, mixed>
+     */
+    public static function scheduleDetails(HeadLease $lease, bool $withCheques): array
+    {
+        $details = [
+            ...self::leaseDetails($lease),
+            'noticePeriodDays' => $lease->notice_period_days,
+            'renewedFrom' => $lease->renewedFrom ? ['id' => $lease->renewedFrom->id, 'number' => $lease->renewedFrom->lease_number] : null,
+        ];
+
+        if (! $withCheques) {
+            return [...$details, 'cheques' => null];
+        }
+
+        $cheques = $lease->cheques->each(fn (Cheque $cheque) => $cheque->setRelation('chequeable', $lease));
+
+        return [
+            ...$details,
+            'securityDeposit' => $lease->security_deposit === null ? null : (float) $lease->security_deposit,
+            'deposit' => $lease->depositDetails(),
+            ...self::chequeFigures($cheques),
+            'cheques' => $cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all(),
         ];
     }
 

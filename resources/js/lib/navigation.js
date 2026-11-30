@@ -118,6 +118,14 @@ export const navigation = [
                 ],
             },
             {
+                title: 'nav.landlordsMenu',
+                icon: LandmarkIcon,
+                children: [
+                    { title: 'nav.allLandlords', icon: LandmarkIcon, routeName: 'landlords.index', activeFor: ['landlords.*'], permission: 'landlords.view' },
+                    { title: 'nav.headLeases', icon: FileKeyIcon, routeName: 'head-leases.index', activeFor: ['head-leases.*'], permission: 'head_leases.view' },
+                ],
+            },
+            {
                 title: 'nav.tenants',
                 icon: UsersIcon,
                 children: [
@@ -126,14 +134,6 @@ export const navigation = [
                     { title: 'nav.occupants', icon: IdCardIcon, routeName: 'occupants.index', activeFor: ['occupants.*', 'occupancies.*'], permission: 'occupants.view' },
                     { title: 'nav.contracts', icon: FileSignatureIcon, routeName: 'contracts.index', activeFor: ['contracts.*'], permission: 'contracts.view' },
                     { title: 'nav.rentals', icon: KeyRoundIcon, routeName: 'rentals.index', activeFor: ['rentals.*'], permission: 'rentals.view' },
-                ],
-            },
-            {
-                title: 'nav.landlordsMenu',
-                icon: LandmarkIcon,
-                children: [
-                    { title: 'nav.allLandlords', icon: LandmarkIcon, routeName: 'landlords.index', activeFor: ['landlords.*'], permission: 'landlords.view' },
-                    { title: 'nav.headLeases', icon: FileKeyIcon, routeName: 'head-leases.index', activeFor: ['head-leases.*'], permission: 'head_leases.view' },
                 ],
             },
             {
@@ -246,13 +246,13 @@ export const createActions = [
     { title: 'roomList.add', icon: DoorOpenIcon, routeName: 'rooms.create', group: 'nav.properties', permission: 'rooms.create' },
     { title: 'apartmentList.add', icon: HouseIcon, routeName: 'apartments.create', group: 'nav.properties', permission: 'apartments.create' },
     { title: 'shopList.add', icon: StoreIcon, routeName: 'shops.create', group: 'nav.properties', permission: 'shops.create' },
+    { title: 'leasing.landlords.add', icon: LandmarkIcon, routeName: 'landlords.create', group: 'nav.landlordsMenu', permission: 'landlords.create' },
+    { title: 'leasing.headLeases.add', icon: FileKeyIcon, routeName: 'head-leases.create', group: 'nav.landlordsMenu', permission: 'head_leases.create' },
     { title: 'leasing.clients.add', icon: UsersIcon, routeName: 'clients.create', group: 'nav.tenants', permission: 'clients.create' },
     { title: 'leasing.occupants.add', icon: UserPlusIcon, routeName: 'occupants.create', group: 'nav.tenants', permission: 'occupants.create' },
     { title: 'leasing.checkIn.button', icon: LogInIcon, routeName: 'occupancies.create', group: 'nav.tenants', permission: 'occupants.check_in' },
     { title: 'leasing.contracts.add', icon: FileSignatureIcon, routeName: 'contracts.create', group: 'nav.tenants', permission: 'contracts.create' },
     { title: 'finance.rentals.add', icon: KeyRoundIcon, routeName: 'rentals.create', group: 'nav.tenants', permission: 'rentals.create' },
-    { title: 'leasing.landlords.add', icon: LandmarkIcon, routeName: 'landlords.create', group: 'nav.landlordsMenu', permission: 'landlords.create' },
-    { title: 'leasing.headLeases.add', icon: FileKeyIcon, routeName: 'head-leases.create', group: 'nav.landlordsMenu', permission: 'head_leases.create' },
     { title: 'leasing.payments.add', icon: ReceiptIcon, routeName: 'payments.create', group: 'nav.payments', permission: 'payments_received.create' },
     { title: 'maintenance.add', icon: WrenchIcon, routeName: 'maintenance.create', group: 'nav.maintenance', permission: 'maintenance.create' },
     { title: 'amcs.services.fire_safety.add', icon: FlameIcon, routeName: 'amcs.fire-safety.create', group: 'nav.contractsMenu', permission: 'amc_fire_safety.create' },

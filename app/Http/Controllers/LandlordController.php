@@ -8,10 +8,15 @@ use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\HeadLease;
 use App\Models\Landlord;
+use App\Models\Property;
+use App\Models\PropertyDocument;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -70,33 +75,39 @@ class LandlordController extends Controller
     }
 
     /**
-     * Save a new landlord.
+     * Save a new landlord and go back to the list.
      */
     public function store(LandlordRequest $request): RedirectResponse
     {
         $landlord = $this->currentCompany($request)->landlords()->create($request->validated());
 
-        return to_route('landlords.show', $landlord)->with('success', "{$landlord->name} was added.");
+        return to_route('landlords.index')->with('success', "{$landlord->name} was added.");
     }
 
     /**
-     * Show a landlord with their leases and the next cheques due to them.
+     * Everything about a landlord: who they are, how to reach and pay them,
+     * the properties leased from them, what has been paid and is left to
+     * pay across their leases, every lease with all of its cheques (which
+     * can be paid, recorded, cancelled or replaced in place) and the
+     * documents filed under those leases. Cheques and money come only to
+     * those who may open the lease or cheque pages.
      */
     public function show(Request $request, Landlord $landlord): Response
     {
         $this->ensureSameCompany($request, $landlord);
 
-        $leases = $landlord->headLeases()->with('property:id,name,code')->orderByDesc('start_date')->get();
-
-        $cheques = fn () => Cheque::query()
-            ->where('chequeable_type', (new HeadLease)->getMorphClass())
-            ->whereIn('chequeable_id', $leases->modelKeys());
-        $upcoming = $cheques()
-            ->whereIn('status', ['pending', 'issued'])
-            ->with(ChequeController::detailRelations())
-            ->orderBy('cheque_date')
-            ->limit(8)
-            ->get();
+        $mayViewCheques = Gate::any(['head_leases.view', 'cheques.view']);
+        $leases = $landlord->headLeases()
+            ->with([
+                'property:id,name,code',
+                'renewedFrom:id,lease_number',
+                ...($mayViewCheques ? ['cheques' => fn (MorphMany $cheques) => ChequeController::scheduleOrder($cheques)] : []),
+            ])
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get()
+            ->each(fn (HeadLease $lease) => $lease->setRelation('landlord', $landlord));
+        $activeLeases = $leases->where('status', 'active');
 
         return Inertia::render('Landlords/Show', [
             'currency' => $landlord->company->default_currency,
@@ -106,23 +117,32 @@ class LandlordController extends Controller
                     'name', 'landlord_type', 'contact_person_name', 'email', 'phone', 'trade_license_number', 'id_number',
                     'tax_registration_number', 'bank_name', 'account_name', 'iban', 'address', 'notes',
                 ]),
+                'createdAt' => $landlord->created_at?->toDateString(),
             ],
-            'leases' => $leases->map(fn (HeadLease $lease) => [
-                'id' => $lease->id,
-                'number' => $lease->lease_number,
-                'property' => $lease->property->only(['id', 'name', 'code']),
-                'startDate' => $lease->start_date->toDateString(),
-                'endDate' => $lease->end_date->toDateString(),
-                'annualRent' => (float) $lease->annual_rent,
-                'status' => $lease->status,
-            ]),
-            'upcomingCheques' => $upcoming->map(fn (Cheque $cheque) => ChequeController::details($cheque)),
-            'chequeTotals' => [
-                'paidThisYear' => round((float) $cheques()->where('status', 'cleared')->whereYear('cleared_on', today()->year)->sum('amount'), 2),
-                'toPay' => round((float) $cheques()->whereIn('status', ['pending', 'issued'])->sum('amount'), 2),
-                'toWrite' => $cheques()->where('status', 'pending')->whereDate('cheque_date', '<=', today()->addDays(30))->count(),
-                'bounced' => $cheques()->where('status', 'bounced')->whereDoesntHave('replacement')->count(),
+            'rent' => [
+                'activeLeases' => $activeLeases->count(),
+                'annualRent' => (float) $activeLeases->sum('annual_rent'),
+                'deposits' => (float) $activeLeases->sum('security_deposit'),
             ],
+            'money' => $mayViewCheques ? $this->money($leases->flatMap->cheques) : null,
+            'properties' => $landlord->properties()
+                ->orderBy('name')
+                ->get(['id', 'name', 'code', 'city', 'status'])
+                ->map(fn (Property $property) => $property->only(['id', 'name', 'code', 'city', 'status'])),
+            'leases' => $leases->map(fn (HeadLease $lease) => HeadLeaseController::scheduleDetails($lease, $mayViewCheques)),
+            'documents' => PropertyDocument::query()
+                ->whereIn('head_lease_id', $leases->modelKeys())
+                ->with('headLease:id,lease_number')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (PropertyDocument $document) => [
+                    'id' => $document->id,
+                    ...$document->only(['document_type', 'title', 'document_number', 'file_url', 'head_lease_id']),
+                    'expires_on' => $document->expires_on?->toDateString(),
+                    'lease_number' => $document->headLease?->lease_number,
+                ]),
+            'chequeStatuses' => $mayViewCheques ? ChequeController::statusOptions() : [],
+            'banks' => $mayViewCheques ? ChequeController::knownBanks($landlord->company) : [],
         ]);
     }
 
@@ -146,13 +166,13 @@ class LandlordController extends Controller
     }
 
     /**
-     * Save changes to a landlord.
+     * Save changes to a landlord and go back to the list.
      */
     public function update(LandlordRequest $request, Landlord $landlord): RedirectResponse
     {
         $landlord->update($request->validated());
 
-        return to_route('landlords.show', $landlord)->with('success', "{$landlord->name} was updated.");
+        return to_route('landlords.index')->with('success', "{$landlord->name} was updated.");
     }
 
     /**
@@ -173,6 +193,23 @@ class LandlordController extends Controller
                 ->orWhereLike('email', "%{$search}%")
                 ->orWhereLike('phone', "%{$search}%")))
             ->when($except !== 'types' && $filters['types'] !== [], fn (Builder $query) => $query->whereIn('landlord_type', $filters['types']));
+    }
+
+    /**
+     * What the landlord's cheques come to across all their leases (see
+     * HeadLeaseController::chequeFigures()), with what was paid this year
+     * and the bounced cheques not yet replaced.
+     *
+     * @param  Collection<int, Cheque>  $cheques
+     * @return array<string, mixed>
+     */
+    private function money(Collection $cheques): array
+    {
+        return [
+            ...HeadLeaseController::chequeFigures($cheques),
+            'paidThisYear' => (float) $cheques->where('status', 'cleared')->filter(fn (Cheque $cheque) => $cheque->cleared_on?->year === today()->year)->sum('amount'),
+            'bounced' => $cheques->filter(fn (Cheque $cheque) => $cheque->status === 'bounced' && $cheque->replacement === null)->count(),
+        ];
     }
 
     /**

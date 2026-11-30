@@ -114,29 +114,52 @@ export function LeaseNote({ property, className }) {
 }
 
 /**
- * Whether the property's documents are current, with the count on file in
- * a tooltip.
+ * Most lines listed in the compliance tooltip before the rest are counted.
  */
-export function ComplianceBadge({ documents }) {
-    const { t } = useTranslation();
+const COMPLIANCE_TOOLTIP_LINES = 6;
+
+/**
+ * One line of the compliance tooltip: what it is and when it ended or ends.
+ */
+function complianceLine(t, formatDate, item, overdue) {
+    const subject = {
+        lease: () => (item.name ? t('properties.compliance.subjects.lease', { number: item.name }) : t('properties.compliance.subjects.leaseUnnumbered')),
+        contract: () => t('properties.compliance.subjects.contract', { number: item.name, client: item.client ?? '' }),
+        amc: () => t('properties.compliance.subjects.amc', { service: t(`permissions.pages.amc_${item.service}`), number: item.name }),
+        document: () => item.name || t(`documentTypes.${item.type}`),
+    }[item.kind]();
+    const when = item.kind === 'document' ? (overdue ? 'documentExpired' : 'documentExpires') : overdue ? 'ended' : 'ends';
+
+    return t(`properties.compliance.${when}`, { subject, date: formatDate(item.date) });
+}
+
+/**
+ * Whether the property is up to date: its head lease, its clients'
+ * contracts, its maintenance contracts and its documents. "Not up to date"
+ * once any of them has ended without a renewal (or a document has expired),
+ * "expiring" when one ends soon. The tooltip lists what each one is.
+ */
+export function ComplianceBadge({ compliance }) {
+    const { t, formatDate } = useTranslation();
+    const { overdue, expiring, documents } = compliance;
 
     let badge;
 
-    if (documents.expired > 0) {
+    if (overdue.length > 0) {
         badge = (
             <Badge variant="destructive">
                 <FileClockIcon data-icon="inline-start" />
-                {t('properties.compliance.expired', { count: documents.expired })}
+                {t('properties.compliance.notUpToDate', { count: overdue.length })}
             </Badge>
         );
-    } else if (documents.expiring > 0) {
+    } else if (expiring.length > 0) {
         badge = (
             <Badge variant="warning">
                 <FileClockIcon data-icon="inline-start" />
-                {t('properties.compliance.expiring', { count: documents.expiring })}
+                {t('properties.compliance.expiring', { count: expiring.length })}
             </Badge>
         );
-    } else if (documents.total > 0) {
+    } else if (documents > 0) {
         badge = (
             <Badge variant="success">
                 <FileCheckIcon data-icon="inline-start" />
@@ -152,11 +175,26 @@ export function ComplianceBadge({ documents }) {
         );
     }
 
+    const lines = [...overdue.map((item) => [item, true]), ...expiring.map((item) => [item, false])];
+
     return (
         <Tooltip>
             <TooltipTrigger render={<span className="inline-flex" />}>{badge}</TooltipTrigger>
-            <TooltipContent>
-                {t('properties.compliance.onFile', { count: documents.total })}
+            <TooltipContent className="block max-w-sm">
+                {lines.length > 0 && (
+                    <ul className="mb-1.5 flex flex-col gap-1">
+                        {lines.slice(0, COMPLIANCE_TOOLTIP_LINES).map(([item, overdueItem], index) => (
+                            <li key={index} className="flex items-start gap-2">
+                                <span aria-hidden="true" className={cn('mt-1 size-1.5 shrink-0 rounded-full', overdueItem ? 'bg-destructive' : 'bg-warning')} />
+                                <span dir="auto">{complianceLine(t, formatDate, item, overdueItem)}</span>
+                            </li>
+                        ))}
+                        {lines.length > COMPLIANCE_TOOLTIP_LINES && (
+                            <li className="ps-3.5 opacity-75">{t('properties.compliance.more', { count: lines.length - COMPLIANCE_TOOLTIP_LINES })}</li>
+                        )}
+                    </ul>
+                )}
+                <span className="opacity-75">{t('properties.compliance.onFile', { count: documents })}</span>
             </TooltipContent>
         </Tooltip>
     );

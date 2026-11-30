@@ -74,8 +74,8 @@ function UnitKind({ icon: Icon, label, counts, total, href }) {
 }
 
 /**
- * How full the property is: rooms (or all units, without rooms) on a
- * ring, then each kind of unit with its bar.
+ * How full the property is: every unit (rooms, shops and apartments
+ * together) on a ring, then each kind of unit with its bar.
  */
 function Occupancy({ property }) {
     const { t, formatNumber, formatPercent } = useTranslation();
@@ -112,8 +112,7 @@ function Occupancy({ property }) {
         },
     ];
     const units = kinds.reduce((sum, kind) => ({ occupied: sum.occupied + kind.counts.occupied, total: sum.total + kind.total }), { occupied: 0, total: 0 });
-    const byRooms = rooms.total > 0;
-    const rate = byRooms ? rooms.occupancyRate : units.total > 0 ? (units.occupied / units.total) * 100 : null;
+    const rate = units.total > 0 ? (units.occupied / units.total) * 100 : null;
     const rateText = rate === null ? '—' : formatPercent(rate);
 
     return (
@@ -122,23 +121,14 @@ function Occupancy({ property }) {
                 <span id="occupancy-heading">{t('propertyShow.occupancy.title')}</span>
             </Kicker>
             <div className="flex items-center gap-4">
-                <RadialGauge value={rate} size={92} thickness={9} label={`${t(byRooms ? 'propertyShow.occupancy.roomsRate' : 'propertyShow.occupancy.unitsRate')}: ${rateText}`}>
+                <RadialGauge value={rate} size={92} thickness={9} label={`${t('propertyShow.occupancy.unitsRate')}: ${rateText}`}>
                     <span className="font-heading text-lg font-extrabold tracking-tight tabular-nums">{rateText}</span>
                 </RadialGauge>
                 <div className="flex min-w-0 flex-col gap-1">
                     <p className="font-heading text-[1.375rem] leading-tight font-bold tracking-tight tabular-nums">
-                        {byRooms
-                            ? t('propertyShow.occupancy.roomsHeadline', { occupied: formatNumber(rooms.occupied), total: formatNumber(rooms.total) })
-                            : t('propertyShow.occupancy.unitsHeadline', { occupied: formatNumber(units.occupied), total: formatNumber(units.total) })}
+                        {t('propertyShow.occupancy.unitsHeadline', { occupied: formatNumber(units.occupied), total: formatNumber(units.total) })}
                     </p>
-                    <p className="text-sm text-muted-foreground">
-                        {byRooms ? t('propertyShow.occupancy.roomsOccupied') : t('propertyShow.occupancy.unitsOccupied')}
-                    </p>
-                    {byRooms && units.total > rooms.total && (
-                        <p className="text-xs text-muted-foreground">
-                            {t('propertyShow.occupancy.allUnits', { occupied: formatNumber(units.occupied), total: formatNumber(units.total) })}
-                        </p>
-                    )}
+                    <p className="text-sm text-muted-foreground">{t('propertyShow.occupancy.unitsOccupied')}</p>
                 </div>
             </div>
             <ul className="flex flex-col gap-4">

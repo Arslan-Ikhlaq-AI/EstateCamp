@@ -158,12 +158,6 @@ export default function Index({ company, filters, facets, summary, landlords }) 
                                     items={[
                                         { label: t('leasing.common.view'), href: route('landlords.show', landlord.id), icon: EyeIcon, permission: 'landlords.view' },
                                         { label: t('leasing.common.edit'), href: route('landlords.edit', landlord.id), icon: PencilIcon, permission: 'landlords.edit' },
-                                        {
-                                            label: t('leasing.landlords.newLease'),
-                                            href: route('head-leases.create', { landlord: landlord.id }),
-                                            icon: FileSignatureIcon,
-                                            permission: 'head_leases.create',
-                                        },
                                     ]}
                                 />
                             )}

@@ -47,6 +47,12 @@ class HeadLease extends Model
     public const STATUSES = ['draft', 'active', 'expired', 'terminated'];
 
     /**
+     * Leases that keep their property in use: one running, or a renewal
+     * being drawn up.
+     */
+    public const CURRENT_STATUSES = ['draft', 'active'];
+
+    /**
      * How many cheques a year the rent can be split into.
      */
     public const PAYMENTS_PER_YEAR = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -72,6 +78,19 @@ class HeadLease extends Model
             'deposit_cheque_date' => 'date',
             'notice_period_days' => 'integer',
         ];
+    }
+
+    /**
+     * A lease that is added, ends, is renewed or moves to another property
+     * updates whether its property is active.
+     */
+    protected static function booted(): void
+    {
+        static::saved(function (HeadLease $lease): void {
+            if ($lease->wasRecentlyCreated || $lease->wasChanged(['status', 'property_id'])) {
+                Property::syncStatusWithLeases(array_values(array_filter([$lease->property_id, $lease->getOriginal('property_id')])));
+            }
+        });
     }
 
     /**

@@ -216,7 +216,7 @@ export default function OnboardingAside({ step, furthest, completed, onStepClick
             </div>
 
             <header className="flex shrink-0 items-center px-8 pt-8 xl:px-12 xl:pt-10 [@media(max-height:46rem)]:pt-6">
-                <BrandLogo />
+                <BrandLogo onDark />
             </header>
 
             <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-hidden px-8 pt-8 pb-8 xl:px-12 xl:pb-10 [@media(max-height:52rem)]:gap-6 [@media(max-height:46rem)]:pt-6 [@media(max-height:46rem)]:pb-6 [@media(min-height:62rem)]:pt-12">

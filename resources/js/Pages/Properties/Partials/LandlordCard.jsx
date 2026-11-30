@@ -1,8 +1,11 @@
 import { PartyTypeBadge } from '@/Components/LeasingBadges';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { Link } from '@inertiajs/react';
-import { Building2Icon, MailIcon, MapPinIcon, PhoneIcon, StickyNoteIcon, UserIcon, UserRoundIcon } from 'lucide-react';
+import { Building2Icon, ChevronDownIcon, MailIcon, MapPinIcon, PhoneIcon, StickyNoteIcon, UserIcon, UserRoundIcon } from 'lucide-react';
+import { useState } from 'react';
 import SectionLink from './SectionLink';
 import { Kicker } from './Statement';
 
@@ -33,22 +36,77 @@ function Contact({ icon: Icon, href, isLtr = false, children }) {
 }
 
 /**
- * A registration or bank detail: what it is over its value, a dash when
- * it is missing.
+ * A registration or bank detail: what it is over its value.
  */
 function Detail({ label, children }) {
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
             <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="text-sm font-semibold break-words">{children || <span className="font-normal text-muted-foreground">—</span>}</dd>
+            <dd className="text-sm font-semibold break-words">{children}</dd>
         </div>
     );
 }
 
 /**
+ * The landlord's registration and bank details that were filled in, folded
+ * away under a View details button. Nothing shows when none were.
+ */
+function RegistrationAndBank({ landlord }) {
+    const { t } = useTranslation();
+    const [isOpen, setIsOpen] = useState(false);
+    const details = [
+        landlord.type === 'company'
+            ? { key: 'tradeLicense', label: t('leasing.landlords.form.fields.tradeLicense'), value: landlord.tradeLicenseNumber }
+            : { key: 'idNumber', label: t('leasing.landlords.form.fields.idNumber'), value: landlord.idNumber },
+        { key: 'trn', label: t('leasing.landlords.form.fields.trn'), value: landlord.taxRegistrationNumber },
+        { key: 'bankName', label: t('leasing.landlords.form.fields.bankName'), value: landlord.bankName },
+        { key: 'accountName', label: t('leasing.landlords.form.fields.accountName'), value: landlord.accountName && <span dir="auto">{landlord.accountName}</span> },
+        {
+            key: 'iban',
+            label: t('leasing.landlords.form.fields.iban'),
+            value: landlord.iban && (
+                <span dir="ltr" className="font-mono text-[0.8125rem] break-all">
+                    {landlord.iban}
+                </span>
+            ),
+        },
+    ].filter((detail) => detail.value);
+
+    if (details.length === 0) {
+        return null;
+    }
+
+    return (
+        <Collapsible
+            open={isOpen}
+            onOpenChange={setIsOpen}
+            render={<section aria-label={t('propertyShow.landlord.registrationAndBank')} />}
+            className="flex flex-col border-t border-foreground/[0.08] pt-3"
+        >
+            <div className="flex items-center justify-between gap-3">
+                <Kicker>{t('propertyShow.landlord.registrationAndBank')}</Kicker>
+                <CollapsibleTrigger render={<Button type="button" variant="ghost" size="sm" className="group -me-2 shrink-0 text-brand-ink" />}>
+                    {isOpen ? t('propertyShow.landlord.hideDetails') : t('propertyShow.landlord.viewDetails')}
+                    <ChevronDownIcon data-icon="inline-end" className="transition-transform group-data-[panel-open]:rotate-180" />
+                </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 [&[hidden]:not([hidden='until-found'])]:hidden">
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 pt-2 @md:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-5">
+                    {details.map(({ key, label, value }) => (
+                        <Detail key={key} label={label}>
+                            {value}
+                        </Detail>
+                    ))}
+                </dl>
+            </CollapsibleContent>
+        </Collapsible>
+    );
+}
+
+/**
  * Who the property is leased from, at the head of its leases: how to
- * reach them, their registration and bank details, any notes, and the
- * other properties the company leases from them.
+ * reach them, their registration and bank details (folded away), any
+ * notes, and the other properties the company leases from them.
  */
 export default function LandlordCard({ landlord }) {
     const { t } = useTranslation();
@@ -104,26 +162,7 @@ export default function LandlordCard({ landlord }) {
                 )}
             </div>
 
-            <section aria-label={t('propertyShow.landlord.registrationAndBank')} className="flex flex-col gap-3 border-t border-foreground/[0.08] pt-4">
-                <Kicker>{t('propertyShow.landlord.registrationAndBank')}</Kicker>
-                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 @md:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-5">
-                    {isCompany ? (
-                        <Detail label={t('leasing.landlords.form.fields.tradeLicense')}>{landlord.tradeLicenseNumber}</Detail>
-                    ) : (
-                        <Detail label={t('leasing.landlords.form.fields.idNumber')}>{landlord.idNumber}</Detail>
-                    )}
-                    <Detail label={t('leasing.landlords.form.fields.trn')}>{landlord.taxRegistrationNumber}</Detail>
-                    <Detail label={t('leasing.landlords.form.fields.bankName')}>{landlord.bankName}</Detail>
-                    <Detail label={t('leasing.landlords.form.fields.accountName')}>{landlord.accountName && <span dir="auto">{landlord.accountName}</span>}</Detail>
-                    <Detail label={t('leasing.landlords.form.fields.iban')}>
-                        {landlord.iban && (
-                            <span dir="ltr" className="font-mono text-[0.8125rem] break-all">
-                                {landlord.iban}
-                            </span>
-                        )}
-                    </Detail>
-                </dl>
-            </section>
+            <RegistrationAndBank landlord={landlord} />
 
             {(landlord.notes || landlord.properties.length > 0) && (
                 <div className="flex flex-col gap-3 border-t border-foreground/[0.08] pt-4 text-sm">

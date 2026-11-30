@@ -19,6 +19,7 @@ use App\Models\MaintenanceContract;
 use App\Models\RoomRental;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -275,6 +276,28 @@ class ChequeController extends Controller
             'payment:id,cheque_id,payment_number',
             'rentalPayment:id,cheque_id,receipt_number,status',
         ];
+    }
+
+    /**
+     * An agreement's cheques with what the cheque pages need to show and
+     * update them, the deposit first and then in schedule order.
+     *
+     * @param  MorphMany<Cheque, Contract|HeadLease>  $cheques
+     * @return MorphMany<Cheque, Contract|HeadLease>
+     */
+    public static function scheduleOrder(MorphMany $cheques): MorphMany
+    {
+        return $cheques
+            ->with([
+                'chequeStatus:id,name,slug,color,stage',
+                'replacement:id,replaces_id',
+                'payment:id,cheque_id,payment_number',
+                'rentalPayment:id,cheque_id,receipt_number,status',
+                ...self::historyRelations(),
+            ])
+            ->orderByRaw("case when purpose = 'security_deposit' then 0 else 1 end")
+            ->orderBy('sequence')
+            ->orderBy('id');
     }
 
     /**
