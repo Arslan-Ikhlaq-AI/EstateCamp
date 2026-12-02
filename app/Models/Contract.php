@@ -11,12 +11,12 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
@@ -31,16 +31,19 @@ use Illuminate\Validation\ValidationException;
  *
  * Lifecycle: active from the moment it is saved → ended (its end date
  * passed) or terminated (stopped early). A renewal waits as a draft until
- * its form is saved. Its units are taken for the term whether or not anyone
- * checks in. Status changes go through activate(), markEnded() and
- * terminate(), which also check occupants out and keep apartment and shop
- * statuses and room counts in step.
+ * its form is saved. Its units are taken from its start date to its end
+ * date; nobody checks in. It says how many people live under it
+ * (`people_count`), and occupants can be put on it up to that number.
+ * Status changes go through activate(), markEnded() and
+ * terminate(), which keep apartment and shop statuses and room counts in
+ * step.
  */
 #[Fillable([
     'ejari_number',
     'start_date',
     'end_date',
     'billing_cycle',
+    'people_count',
     'payment_terms_days',
     'security_deposit',
     'signed_on',
@@ -75,8 +78,46 @@ class Contract extends Model
             'signed_on' => 'date',
             'terminated_on' => 'date',
             'payment_terms_days' => 'integer',
+            'people_count' => 'integer',
             'security_deposit' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Contracts people live under on `$on` (today by default): from the
+     * start date to the end date, or up to the day it was terminated.
+     *
+     * @param  Builder<Contract>  $query
+     */
+    #[Scope]
+    protected function runningOn(Builder $query, ?CarbonInterface $on = null): void
+    {
+        $on ??= today();
+
+        $query->whereIn('contracts.status', ['active', 'ended', 'terminated'])
+            ->whereDate('contracts.start_date', '<=', $on)
+            ->whereDate('contracts.end_date', '>=', $on)
+            ->where(fn (Builder $query) => $query->whereNull('contracts.terminated_on')->orWhereDate('contracts.terminated_on', '>', $on));
+    }
+
+    /**
+     * How many of the contract's people live at `$propertyId`: all of them
+     * when it rents only there, otherwise a share by how many its rooms
+     * there sleep (a shop or apartment counts as one place).
+     */
+    public function peopleAt(int $propertyId): int
+    {
+        $lines = $this->lines()->with('room:id,capacity')->get(['id', 'contract_id', 'unit_type', 'property_id', 'room_id']);
+        $here = $lines->where('property_id', $propertyId);
+
+        if ($here->count() === $lines->count()) {
+            return $this->people_count;
+        }
+
+        $places = fn (iterable $lines) => collect($lines)->sum(fn (ContractLine $line) => max(1, $line->capacity()));
+        $total = $places($lines);
+
+        return $total > 0 ? (int) round($this->people_count * $places($here) / $total) : 0;
     }
 
     /**
@@ -230,8 +271,8 @@ class Contract extends Model
     }
 
     /**
-     * Stop the contract early: everyone staying under it checks out on `$on`.
-     * A draft can be terminated too, which cancels it.
+     * Stop the contract early on `$on`. A draft can be terminated too, which
+     * cancels it.
      *
      * @throws ValidationException When the contract has already ended.
      */
@@ -242,7 +283,6 @@ class Contract extends Model
         }
 
         DB::transaction(function () use ($on, $reason) {
-            $this->closeOpenStays($on);
             $this->forceFill(['status' => 'terminated', 'terminated_on' => $on, 'termination_reason' => $reason])->save();
             $this->syncUnitStatuses();
 
@@ -252,8 +292,7 @@ class Contract extends Model
     }
 
     /**
-     * Close a running contract whose end date has passed; occupants still in
-     * check out the day after the last day of the term.
+     * Close a running contract whose end date has passed.
      */
     public function markEnded(): void
     {
@@ -262,7 +301,6 @@ class Contract extends Model
         }
 
         DB::transaction(function () {
-            $this->closeOpenStays($this->end_date->copy()->addDay());
             $this->forceFill(['status' => 'ended'])->save();
             $this->syncUnitStatuses();
         });
@@ -608,27 +646,6 @@ class Contract extends Model
     }
 
     /**
-     * Check out everyone still staying under this contract on `$on` (at the
-     * earliest the day after they arrived) and refresh their rooms' counts.
-     */
-    private function closeOpenStays(CarbonInterface $on): void
-    {
-        $roomIds = [];
-
-        Occupancy::query()
-            ->whereIn('contract_line_id', $this->lines()->select('id'))
-            ->whereNull('check_out_date')
-            ->get()
-            ->each(function (Occupancy $stay) use ($on, &$roomIds) {
-                $earliest = $stay->check_in_date->copy()->addDay();
-                $stay->update(['check_out_date' => $on->lt($earliest) ? $earliest : $on]);
-                $roomIds[] = $stay->room_id;
-            });
-
-        Room::query()->whereKey(array_unique($roomIds))->get()->each->recalculateOccupancy();
-    }
-
-    /**
      * @return BelongsTo<Company, $this>
      */
     public function company(): BelongsTo
@@ -680,11 +697,13 @@ class Contract extends Model
     }
 
     /**
-     * @return HasManyThrough<Occupancy, ContractLine, $this>
+     * The people living under the contract, up to its number of people.
+     *
+     * @return HasMany<Occupant, $this>
      */
-    public function occupancies(): HasManyThrough
+    public function occupants(): HasMany
     {
-        return $this->hasManyThrough(Occupancy::class, ContractLine::class);
+        return $this->hasMany(Occupant::class);
     }
 
     /**

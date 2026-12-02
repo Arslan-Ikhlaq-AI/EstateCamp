@@ -10,7 +10,7 @@ import {
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, usePage } from '@inertiajs/react';
-import { BellRingIcon, Building2Icon, LogInIcon, PercentIcon, ReceiptIcon } from 'lucide-react';
+import { BellRingIcon, Building2Icon, FileSignatureIcon, PercentIcon, ReceiptIcon } from 'lucide-react';
 import AttentionCard from './Dashboard/Partials/AttentionCard';
 import RoomStatus from './Dashboard/Partials/RoomStatus';
 import ChequesOverview from './Dashboard/Partials/ChequesOverview';
@@ -106,10 +106,10 @@ function Greeting({ company, summary }) {
                             {t('leasing.payments.add')}
                         </Button>
                     )}
-                    {can('occupants.check_in') && (
-                        <Button variant="inverse" size="lg" nativeButton={false} render={<Link href={route('occupancies.create')} />}>
-                            <LogInIcon data-icon="inline-start" />
-                            {t('leasing.checkIn.button')}
+                    {can('contracts.create') && (
+                        <Button variant="inverse" size="lg" nativeButton={false} render={<Link href={route('contracts.create')} />}>
+                            <FileSignatureIcon data-icon="inline-start" />
+                            {t('leasing.contracts.add')}
                         </Button>
                     )}
                 </div>

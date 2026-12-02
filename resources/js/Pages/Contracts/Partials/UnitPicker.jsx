@@ -3,7 +3,7 @@ import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { ArrowDownToLineIcon, ArrowUpToLineIcon, Building2Icon, CheckIcon, DoorOpenIcon, HouseIcon, ListChecksIcon, LockIcon, StoreIcon, XIcon } from 'lucide-react';
+import { ArrowDownToLineIcon, ArrowUpToLineIcon, Building2Icon, CheckIcon, DoorOpenIcon, HouseIcon, ListChecksIcon, StoreIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
 const KINDS = {
@@ -51,18 +51,15 @@ function newLine(property, kind, unit) {
         [KINDS[kind].column]: unit.id,
         start_date: '',
         end_date: '',
-        hasStays: false,
     };
 }
 
 /**
- * A unit to tap on or off the contract. One people have stayed in under
- * the contract stays on it.
+ * A unit to tap on or off the contract.
  */
 function UnitChoice({ kind, unit, line, onToggle, currency }) {
     const { t, formatMoney } = useTranslation();
     const isChosen = Boolean(line);
-    const isLocked = Boolean(line?.hasStays);
     const Icon = KINDS[kind].icon;
     const label = {
         rooms: t('leasing.lines.roomName', { room: unit.number }),
@@ -75,10 +72,9 @@ function UnitChoice({ kind, unit, line, onToggle, currency }) {
         <button
             type="button"
             aria-pressed={isChosen}
-            disabled={isLocked}
             onClick={onToggle}
             className={cn(
-                'flex items-center gap-3 rounded-xl p-3 text-start ring-1 transition-shadow outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed sm:p-3.5',
+                'flex items-center gap-3 rounded-xl p-3 text-start ring-1 transition-shadow outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-3.5',
                 isChosen ? 'bg-brand-cyan/[0.06] shadow-(--raised-shadow) ring-2 ring-brand-cyan' : 'bg-surface ring-foreground/10 hover:bg-accent',
             )}
         >
@@ -88,7 +84,7 @@ function UnitChoice({ kind, unit, line, onToggle, currency }) {
                     isChosen ? 'bg-brand-cyan text-brand-navy' : 'bg-brand-cyan/10 text-brand-ink',
                 )}
             >
-                {isLocked ? <LockIcon className="size-4" /> : isChosen ? <CheckIcon className="size-4" /> : <Icon className="size-4" />}
+                {isChosen ? <CheckIcon className="size-4" /> : <Icon className="size-4" />}
             </span>
             <span className="flex min-w-0 flex-1 flex-col leading-tight">
                 <span className="flex items-center gap-1 truncate text-sm font-semibold">
@@ -103,7 +99,7 @@ function UnitChoice({ kind, unit, line, onToggle, currency }) {
                         </>
                     )}
                     <span className="block sm:inline">
-                        {isLocked ? t('leasing.contracts.form.picker.staying') : rent !== null ? formatMoney(rent, currency) : t('leasing.contracts.form.picker.noRate')}
+                        {rent !== null ? formatMoney(rent, currency) : t('leasing.contracts.form.picker.noRate')}
                     </span>
                 </span>
             </span>
@@ -226,11 +222,11 @@ export default function UnitPicker({ properties, lines, onChange, currency }) {
         onChange(line ? lines.filter((entry) => entry !== line) : [...lines, newLine(property, kind, unit)]);
     };
 
-    // Picking many replaces what is chosen among these units; ones people have stayed in stay on.
+    // Picking many replaces what is chosen among these units.
     const choose = (picked) => {
         const pickedIds = new Set(picked.map((unit) => unit.id));
         const shownIds = new Set(units.map((unit) => unit.id));
-        const kept = lines.filter((line) => line.property_id !== property.id || !shownIds.has(line[column]) || pickedIds.has(line[column]) || line.hasStays);
+        const kept = lines.filter((line) => line.property_id !== property.id || !shownIds.has(line[column]) || pickedIds.has(line[column]));
         const added = picked.filter((unit) => !lineFor(lines, kind, unit)).map((unit) => newLine(property, kind, unit));
 
         onChange([...kept, ...added]);

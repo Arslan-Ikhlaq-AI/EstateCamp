@@ -10,8 +10,7 @@ use Illuminate\Database\Seeder;
  * per billing period that has started, issued on the period's first day.
  *
  * Safe to re-run: Contract::generateNextInvoice() only bills periods that
- * have no invoice yet. Requires OccupancySeeder, because lines billed on
- * actual use count the stays.
+ * have no invoice yet. Requires ContractSeeder.
  */
 class InvoiceSeeder extends Seeder
 {

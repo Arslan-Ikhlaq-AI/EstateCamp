@@ -6,9 +6,10 @@ use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\MeasuresRooms;
 use App\Http\Controllers\Concerns\PreparesReports;
 use App\Models\Company;
-use App\Models\Occupancy;
+use App\Models\Contract;
 use App\Models\Property;
 use App\Models\Room;
+use App\Models\RoomRental;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -18,8 +19,10 @@ use Inertia\Response;
 /**
  * The occupancy report: how full each property and kind of room is today,
  * the rent the occupied rooms bring in against what a full house would,
- * who is staying (by client, nationality and gender), who moved in and out
- * over a period, a year of people staying, and the vacant rooms.
+ * how many people live under each client's contracts and rentals, who moved
+ * in and out over a period, a year of people living there, and the vacant
+ * rooms. People are counted from the number each contract and short-term
+ * rental is for; nobody checks in.
  */
 class OccupancyReportController extends Controller
 {
@@ -29,11 +32,6 @@ class OccupancyReportController extends Controller
      * Months in the trend, ending with the period's last month.
      */
     private const TREND_MONTHS = 12;
-
-    /**
-     * How many nationalities the report names before grouping the rest.
-     */
-    private const TOP_NATIONALITIES = 8;
 
     public function __invoke(Request $request): Response
     {
@@ -49,10 +47,9 @@ class OccupancyReportController extends Controller
             ->orderBy('property_id')
             ->orderBy('room_number')
             ->get();
-        $staying = $company->occupancies()
-            ->current()
-            ->with(['occupant:id,client_id,gender,nationality', 'occupant.client:id,name,client_type'])
-            ->get();
+        $agreements = $company->contracts()->runningOn()->with('client:id,name,client_type')->get(['id', 'client_id', 'people_count'])
+            ->concat($company->roomRentals()->runningOn()->with('client:id,name,client_type')->get(['id', 'client_id', 'people_count']));
+        $moving = $this->peopleMoving($company, $period);
 
         return Inertia::render('Reports/Occupancy', [
             'company' => $this->reportCompany($company),
@@ -62,11 +59,11 @@ class OccupancyReportController extends Controller
                 'properties' => $company->properties()->count(),
                 'rooms' => $rooms->count(),
                 'roomOccupancy' => $this->roomOccupancy($rooms),
-                'staying' => $staying->count(),
+                'staying' => (int) $agreements->sum('people_count'),
                 'rentRoll' => $this->rentRoll($rooms),
                 'potentialRent' => $this->potentialRent($rooms),
-                'checkIns' => $this->wherePeriod($company->occupancies(), 'check_in_date', $period)->count(),
-                'checkOuts' => $this->wherePeriod($company->occupancies()->whereNotNull('check_out_date'), 'check_out_date', $period)->count(),
+                'movedIn' => $moving['in'],
+                'movedOut' => $moving['out'],
             ],
             'properties' => $company->properties()
                 ->orderBy('name')
@@ -87,24 +84,19 @@ class OccupancyReportController extends Controller
                 ->sortByDesc('rooms')
                 ->values()
                 ->all(),
-            'clients' => $staying
-                ->groupBy('occupant.client_id')
-                ->map(fn (Collection $stays) => [
-                    'id' => $stays->first()->occupant->client->id,
-                    'name' => $stays->first()->occupant->client->name,
-                    'type' => $stays->first()->occupant->client->client_type,
-                    'staying' => $stays->count(),
-                    'male' => $stays->where('occupant.gender', 'male')->count(),
-                    'female' => $stays->where('occupant.gender', 'female')->count(),
+            'clients' => $agreements
+                ->filter(fn (Contract|RoomRental $agreement) => $agreement->client !== null && $agreement->people_count > 0)
+                ->groupBy('client_id')
+                ->map(fn (Collection $held) => [
+                    'id' => $held->first()->client->id,
+                    'name' => $held->first()->client->name,
+                    'type' => $held->first()->client->client_type,
+                    'staying' => (int) $held->sum('people_count'),
+                    'agreements' => $held->count(),
                 ])
                 ->sortBy([['staying', 'desc'], ['name', 'asc']])
                 ->values()
                 ->all(),
-            'nationalities' => $this->nationalities($staying),
-            'gender' => [
-                'male' => $staying->where('occupant.gender', 'male')->count(),
-                'female' => $staying->where('occupant.gender', 'female')->count(),
-            ],
             'trend' => $this->stayingTrend($company, CarbonImmutable::parse($period['to'] ?? today()), self::TREND_MONTHS),
             'vacancies' => $rooms
                 ->filter(fn (Room $room) => $this->isAvailable($room))
@@ -138,29 +130,5 @@ class OccupancyReportController extends Controller
             'rentRoll' => $this->rentRoll($rooms),
             'potentialRent' => $this->potentialRent($rooms),
         ];
-    }
-
-    /**
-     * The nationalities of the people staying, most first. Past the first
-     * few the rest are grouped as `other`, and those with none recorded as
-     * `unknown`.
-     *
-     * @param  Collection<int, Occupancy>  $staying
-     * @return list<array{nationality: ?string, group: string, count: int}>
-     */
-    private function nationalities(Collection $staying): array
-    {
-        $counts = $staying
-            ->countBy(fn (Occupancy $stay) => $stay->occupant->nationality ?? '')
-            ->sortDesc();
-        $named = $counts->except('')->take(self::TOP_NATIONALITIES);
-        $other = $counts->except(['', ...$named->keys()->all()])->sum();
-
-        return $named
-            ->map(fn (int $count, string $nationality) => ['nationality' => $nationality, 'group' => 'named', 'count' => $count])
-            ->values()
-            ->when($other > 0, fn (Collection $rows) => $rows->push(['nationality' => null, 'group' => 'other', 'count' => $other]))
-            ->when($counts->has(''), fn (Collection $rows) => $rows->push(['nationality' => null, 'group' => 'unknown', 'count' => $counts['']]))
-            ->all();
     }
 }

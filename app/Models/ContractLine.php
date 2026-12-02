@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One unit a contract rents whole, at its share of the contract's monthly
@@ -122,14 +121,6 @@ class ContractLine extends Model
     }
 
     /**
-     * Whether people check in under this line (rooms house them).
-     */
-    public function housesOccupants(): bool
-    {
-        return $this->unit_type === 'room';
-    }
-
-    /**
      * How many people the line can house at once: as many as its room sleeps.
      */
     public function capacity(): int
@@ -209,13 +200,5 @@ class ContractLine extends Model
     public function shop(): BelongsTo
     {
         return $this->belongsTo(Shop::class);
-    }
-
-    /**
-     * @return HasMany<Occupancy, $this>
-     */
-    public function occupancies(): HasMany
-    {
-        return $this->hasMany(Occupancy::class);
     }
 }

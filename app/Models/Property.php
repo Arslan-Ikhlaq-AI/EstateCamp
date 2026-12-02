@@ -288,7 +288,6 @@ class Property extends Model
                 ->where(fn (Builder $rooms) => $rooms
                     ->has('contractLines')
                     ->orHas('roomRentals')
-                    ->orHas('occupancies')
                     ->orWhereIn('id', $maintained('room_id')))
                 ->pluck('id')
                 ->all(),

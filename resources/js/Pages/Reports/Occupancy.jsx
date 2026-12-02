@@ -72,11 +72,12 @@ function useRoomColumns(currency) {
 }
 
 /**
- * The occupancy report: how full each property and kind of room is, who
- * is staying, who moved in and out over the period, a year of people
- * staying, and the rooms standing vacant.
+ * The occupancy report: how full each property and kind of room is, how
+ * many people live under each client's contracts and rentals, who moved in
+ * and out over the period, a year of people living there, and the rooms
+ * standing vacant. People come from the number on each contract and rental.
  */
-export default function Occupancy({ company, prepared, period, summary, properties, roomTypes, clients, nationalities, gender, trend, vacancies }) {
+export default function Occupancy({ company, prepared, period, summary, properties, roomTypes, clients, trend, vacancies }) {
     const { t, formatCurrency, formatMoney, formatNumber, formatPercent } = useTranslation();
     const { formatMonth } = useCalendarFormat();
     const roomColumns = useRoomColumns(company?.currency);
@@ -112,7 +113,7 @@ export default function Occupancy({ company, prepared, period, summary, properti
     ];
     const typeColumns = [{ id: 'type', header: t('reports.occupancy.columns.roomType'), cell: (row) => <span className="font-medium">{row.name}</span> }, ...roomColumns.filter((column) => column.id !== 'vacancyLoss')];
 
-    const staying = gender.male + gender.female;
+    const staying = summary.staying;
     const clientColumns = [
         {
             id: 'client',
@@ -127,8 +128,7 @@ export default function Occupancy({ company, prepared, period, summary, properti
             ),
         },
         { id: 'type', header: t('reports.occupancy.clients.columns.type'), cell: (row) => <PartyTypeBadge type={row.type} /> },
-        { id: 'male', header: t('gender.male'), align: 'end', cell: (row) => <span className="tabular-nums">{formatNumber(row.male)}</span> },
-        { id: 'female', header: t('gender.female'), align: 'end', cell: (row) => <span className="tabular-nums">{formatNumber(row.female)}</span> },
+        { id: 'agreements', header: t('reports.occupancy.clients.columns.agreements'), align: 'end', cell: (row) => <span className="tabular-nums">{formatNumber(row.agreements)}</span> },
         { id: 'staying', header: t('reports.occupancy.clients.columns.staying'), align: 'end', cell: (row) => <span className="font-semibold tabular-nums">{formatNumber(row.staying)}</span> },
         { id: 'share', header: '%', align: 'end', cell: (row) => <span className="text-muted-foreground tabular-nums">{staying > 0 ? formatPercent((row.staying / staying) * 100) : '—'}</span> },
     ];
@@ -155,8 +155,6 @@ export default function Occupancy({ company, prepared, period, summary, properti
             cell: (row) => <span className="font-semibold tabular-nums">{row.monthlyRent === null ? '—' : formatMoney(row.monthlyRent, currency)}</span>,
         },
     ];
-    const nationalityPeak = Math.max(...nationalities.map((row) => row.count), 1);
-    const nationalityName = (row) => (row.group === 'named' ? row.nationality : t(`reports.occupancy.nationalities.${row.group}`));
 
     const exports = [
         {
@@ -191,8 +189,8 @@ export default function Occupancy({ company, prepared, period, summary, properti
             key: 'clients',
             label: t('reports.occupancy.exports.clients'),
             name: 'who-is-staying',
-            header: [t('reports.occupancy.clients.columns.client'), t('reports.occupancy.clients.columns.type'), t('gender.male'), t('gender.female'), t('reports.occupancy.clients.columns.staying')],
-            rows: () => clients.map((row) => [row.name, t(`leasing.partyTypes.${row.type}`), row.male, row.female, row.staying]),
+            header: [t('reports.occupancy.clients.columns.client'), t('reports.occupancy.clients.columns.type'), t('reports.occupancy.clients.columns.agreements'), t('reports.occupancy.clients.columns.staying')],
+            rows: () => clients.map((row) => [row.name, t(`leasing.partyTypes.${row.type}`), row.agreements, row.staying]),
         },
         {
             key: 'vacancies',
@@ -239,7 +237,7 @@ export default function Occupancy({ company, prepared, period, summary, properti
                     icon={UsersRoundIcon}
                     label={t('reports.occupancy.stats.staying')}
                     value={formatNumber(summary.staying)}
-                    detail={t('reports.occupancy.stats.stayingDetail', { male: gender.male, female: gender.female })}
+                    detail={t('reports.occupancy.stats.stayingDetail')}
                 />
                 <StatCard
                     icon={DoorClosedIcon}
@@ -281,12 +279,12 @@ export default function Occupancy({ company, prepared, period, summary, properti
                     <Figures
                         columns={2}
                         items={[
-                            { label: t('reports.occupancy.movements.checkIns'), value: formatNumber(summary.checkIns) },
-                            { label: t('reports.occupancy.movements.checkOuts'), value: formatNumber(summary.checkOuts) },
+                            { label: t('reports.occupancy.movements.movedIn'), value: formatNumber(summary.movedIn) },
+                            { label: t('reports.occupancy.movements.movedOut'), value: formatNumber(summary.movedOut) },
                             {
                                 label: t('reports.occupancy.movements.net'),
-                                value: `${summary.checkIns - summary.checkOuts > 0 ? '+' : ''}${formatNumber(summary.checkIns - summary.checkOuts)}`,
-                                tone: summary.checkIns - summary.checkOuts < 0 ? 'warning' : undefined,
+                                value: `${summary.movedIn - summary.movedOut > 0 ? '+' : ''}${formatNumber(summary.movedIn - summary.movedOut)}`,
+                                tone: summary.movedIn - summary.movedOut < 0 ? 'warning' : undefined,
                             },
                             { label: t('reports.occupancy.movements.stayingNow'), value: formatNumber(summary.staying) },
                         ]}
@@ -298,40 +296,9 @@ export default function Occupancy({ company, prepared, period, summary, properti
                 <DataTable columns={typeColumns} rows={roomTypes} rowKey="slug" />
             </ReportSection>
 
-            <div className="grid gap-4 xl:grid-cols-5">
-                <ReportSection title={t('reports.occupancy.clients.title')} description={t('reports.occupancy.clients.description')} className="xl:col-span-3" flush={clients.length > 0}>
-                    {clients.length > 0 ? <DataTable columns={clientColumns} rows={clients} /> : <ReportEmpty>{t('reports.occupancy.clients.empty')}</ReportEmpty>}
-                </ReportSection>
-                <ReportSection title={t('reports.occupancy.nationalities.title')} description={t('reports.occupancy.nationalities.description')} className="xl:col-span-2">
-                    {nationalities.length > 0 ? (
-                        <div className="flex flex-col gap-6">
-                            <ul className="flex flex-col gap-3">
-                                {nationalities.map((row) => (
-                                    <li key={`${row.group}-${row.nationality}`} className="flex flex-col gap-1">
-                                        <div className="flex items-center gap-2 text-sm">
-                                            <span dir="auto" className="flex-1 truncate">
-                                                {nationalityName(row)}
-                                            </span>
-                                            <span className="font-medium tabular-nums">{formatNumber(row.count)}</span>
-                                            <span className="w-12 text-end text-xs text-muted-foreground tabular-nums">{staying > 0 ? formatPercent((row.count / staying) * 100) : '—'}</span>
-                                        </div>
-                                        <ShareBar value={row.count} max={nationalityPeak} color="var(--chart-1)" />
-                                    </li>
-                                ))}
-                            </ul>
-                            <Figures
-                                columns={2}
-                                items={[
-                                    { label: t('gender.male'), value: formatNumber(gender.male), detail: staying > 0 ? formatPercent((gender.male / staying) * 100) : null },
-                                    { label: t('gender.female'), value: formatNumber(gender.female), detail: staying > 0 ? formatPercent((gender.female / staying) * 100) : null },
-                                ]}
-                            />
-                        </div>
-                    ) : (
-                        <ReportEmpty>{t('reports.occupancy.clients.empty')}</ReportEmpty>
-                    )}
-                </ReportSection>
-            </div>
+            <ReportSection title={t('reports.occupancy.clients.title')} description={t('reports.occupancy.clients.description')} flush={clients.length > 0}>
+                {clients.length > 0 ? <DataTable columns={clientColumns} rows={clients} /> : <ReportEmpty>{t('reports.occupancy.clients.empty')}</ReportEmpty>}
+            </ReportSection>
 
             <ReportSection title={t('reports.occupancy.vacancies.title')} description={t('reports.occupancy.vacancies.description')} flush={vacancies.length > 0}>
                 {vacancies.length > 0 ? (

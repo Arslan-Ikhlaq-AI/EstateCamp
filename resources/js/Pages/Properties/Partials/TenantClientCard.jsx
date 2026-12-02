@@ -148,8 +148,8 @@ export function StageCounts({ summary }) {
 
 /**
  * Each room, apartment and shop a contract rents in this property: how
- * many a room sleeps and who is staying, its own dates when they differ
- * from the contract's, and its rent a month.
+ * many a room sleeps, its own dates when they differ from the contract's,
+ * and its rent a month.
  */
 function UnitsHere({ contract, currency }) {
     const { t, formatCurrency } = useTranslation();
@@ -162,7 +162,6 @@ function UnitsHere({ contract, currency }) {
                     const Icon = UNIT_ICONS[line.unitType];
                     const detail = [
                         line.unitType === 'room' && t('common.sleeps', { count: line.capacity }),
-                        line.housesOccupants && t('leasing.holdings.staying', { count: line.staying }),
                         (line.startDate !== contract.startDate || line.endDate !== contract.endDate) && period(line.startDate, line.endDate),
                     ]
                         .filter(Boolean)
@@ -224,7 +223,12 @@ function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuse
                             )}
                         </div>
                         <span className="text-xs text-muted-foreground">
-                            {[period(contract.startDate, contract.endDate), t(`leasing.billingCycles.${contract.billingCycle}`), holdingSummary(contract.holds)]
+                            {[
+                                period(contract.startDate, contract.endDate),
+                                t(`leasing.billingCycles.${contract.billingCycle}`),
+                                holdingSummary(contract.holds),
+                                contract.people > 0 && t('leasing.holdings.people', { count: contract.people }),
+                            ]
                                 .filter(Boolean)
                                 .join(' · ')}
                         </span>

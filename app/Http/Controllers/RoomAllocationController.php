@@ -57,7 +57,6 @@ class RoomAllocationController extends Controller
                 'city' => $property->city,
             ],
             'period' => $period,
-            'includesToday' => CarbonImmutable::today()->betweenIncluded($from, $to),
             ...$kinds,
             'summaries' => array_map(fn (array $rows) => $this->summary($rows, $from, $to), $kinds),
             'accounts' => $this->billingAccounts($property, $kinds, $from, $to),

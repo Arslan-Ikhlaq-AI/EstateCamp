@@ -3,7 +3,6 @@
 use App\Models\Company;
 use App\Models\Contract;
 use App\Models\Invoice;
-use App\Models\Occupancy;
 use App\Models\Property;
 use App\Models\Room;
 use App\Models\StaffMember;
@@ -59,7 +58,6 @@ test('shows a camp boss only their camp, and everything at it', function () {
         ->and(Room::query()->pluck('property_id')->unique()->values()->all())->toBe([$this->alQuoz->id])
         ->and(Contract::query()->get()->every(fn (Contract $contract) => $contract->lines()->where('property_id', $this->alQuoz->id)->exists()))->toBeTrue()
         ->and(Invoice::query()->with('contract.lines')->get()->every(fn (Invoice $invoice) => $invoice->contract->lines->contains('property_id', $this->alQuoz->id)))->toBeTrue()
-        ->and(Occupancy::query()->with('room')->get()->every(fn (Occupancy $stay) => $stay->room->property_id === $this->alQuoz->id))->toBeTrue()
         ->and(StaffMember::query()->pluck('property_id')->unique()->values()->all())->toBe([$this->alQuoz->id]);
 });
 

@@ -2,8 +2,10 @@
 
 namespace Database\Factories;
 
-use App\Models\Client;
+use App\Models\Company;
+use App\Models\Contract;
 use App\Models\Occupant;
+use App\Models\RoomRental;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -12,18 +14,17 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 class OccupantFactory extends Factory
 {
     /**
-     * Define the model's default state.
+     * Define the model's default state: a person on file, not under any
+     * contract or short-term rental yet.
      *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
-            'client_id' => Client::factory(),
-            // Occupants must share their client's company (enforced by a composite foreign key).
-            'company_id' => fn (array $attributes) => Client::query()->whereKey($attributes['client_id'])->value('company_id'),
+            'company_id' => Company::factory(),
             'full_name' => fake()->name('male'),
-            'gender' => 'male',
+            'phone' => fake()->numerify('+971 5# ### ####'),
             'nationality' => fake()->randomElement(['Indian', 'Pakistani', 'Bangladeshi', 'Nepali', 'Filipino']),
             'id_type' => 'passport',
             'id_number' => fake()->unique()->bothify('??#######'),
@@ -31,13 +32,15 @@ class OccupantFactory extends Factory
     }
 
     /**
-     * Indicate that the occupant is a woman.
+     * Indicate that the occupant lives under the given client contract or
+     * short-term rental, in its company.
      */
-    public function female(): static
+    public function on(Contract|RoomRental $agreement): static
     {
         return $this->state(fn (array $attributes) => [
-            'full_name' => fake()->name('female'),
-            'gender' => 'female',
+            'company_id' => $agreement->company_id,
+            'contract_id' => $agreement instanceof Contract ? $agreement->id : null,
+            'room_rental_id' => $agreement instanceof RoomRental ? $agreement->id : null,
         ]);
     }
 }

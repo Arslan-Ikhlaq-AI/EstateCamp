@@ -86,6 +86,7 @@ describe('invoices', function () {
             'billing_cycle' => 'monthly',
             'payment_terms_days' => 7,
             'monthly_rent' => 3000,
+            'people_count' => 2,
             'lines' => [[
                 'unit_type' => 'apartment', 'property_id' => $alQuoz->id, 'apartment_id' => $apartment->id,
                 'start_date' => '2026-11-16', 'end_date' => '2027-10-31',

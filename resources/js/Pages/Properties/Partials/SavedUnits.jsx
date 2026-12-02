@@ -283,7 +283,7 @@ function UnitBox({ kind, box, errors, onChange, onRemove, onUndo, autoFocus }) {
                         input={
                             field === 'area_sqm'
                                 ? { inputMode: 'decimal', min: 0, step: '0.01', placeholder: '—' }
-                                : { inputMode: 'numeric', min: field === 'capacity' ? Math.max(min, box.staying ?? 0) : min, max }
+                                : { inputMode: 'numeric', min, max }
                         }
                     />
                 ))}

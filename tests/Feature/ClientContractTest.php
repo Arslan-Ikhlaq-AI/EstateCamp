@@ -5,6 +5,7 @@ use App\Models\Client;
 use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ContractLine;
+use App\Models\Occupant;
 use App\Models\Property;
 use App\Models\Shop;
 use App\Models\User;
@@ -41,6 +42,7 @@ function apartmentContractInput(Client $client, Apartment $apartment, array $ove
         'payment_terms_days' => 7,
         'security_deposit' => null,
         'monthly_rent' => 5200,
+        'people_count' => 4,
         ...$overrides,
         'lines' => [['unit_type' => 'apartment', 'property_id' => $apartment->property_id, 'apartment_id' => $apartment->id]],
     ];
@@ -56,7 +58,7 @@ function existingContractInput(Contract $contract): array
     $lines = $contract->lines()->orderBy('id')->get();
 
     return [
-        ...$contract->only(['client_id', 'billing_cycle', 'payment_terms_days', 'security_deposit']),
+        ...$contract->only(['client_id', 'billing_cycle', 'payment_terms_days', 'security_deposit', 'people_count']),
         'start_date' => $contract->start_date->toDateString(),
         'end_date' => $contract->end_date->toDateString(),
         'monthly_rent' => $lines->sum(fn (ContractLine $line) => (float) $line->monthly_rate),
@@ -70,27 +72,32 @@ function existingContractInput(Contract $contract): array
 }
 
 describe('clients', function () {
-    test('lists clients with what they owe', function () {
+    test('lists the companies with what they owe and the people living under them', function () {
         $this->actingAs($this->superAdmin)
             ->get(route('clients.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Clients/Index')
-                ->where('clients.total', 12)
-                ->where('summary.companies', 8)
-                ->where('summary.staying', 27)
-                ->where('summary.receivable', 39800)
-                ->where('summary.overdue', 38100)
+                ->where('clients.total', 8)
+                ->where('summary', [
+                    'clients' => 8,
+                    'withContracts' => 6,
+                    'activeContracts' => 6,
+                    'people' => 32,
+                    'occupants' => 23,
+                    'receivable' => 38100,
+                    'overdue' => 38100,
+                ])
             );
     });
 
-    test('narrows clients by type', function () {
+    test('keeps people renting for themselves off the clients list, even when asked for by type', function () {
         $this->actingAs($this->superAdmin)
-            ->get(route('clients.index', ['types' => ['individual']]))
-            ->assertInertia(fn (Assert $page) => $page->where('clients.total', 4));
+            ->get(route('clients.index', ['types' => ['individual'], 'search' => ClientSeeder::RAHUL]))
+            ->assertInertia(fn (Assert $page) => $page->where('clients.total', 0));
     });
 
-    test('shows a client with their contracts, the people staying and their invoices', function () {
+    test('shows a client with their contracts, the people living under them and their invoices', function () {
         $this->actingAs($this->superAdmin)
             ->get(route('clients.show', $this->gulfBuilders))
             ->assertOk()
@@ -98,7 +105,7 @@ describe('clients', function () {
                 ->component('Clients/Show')
                 ->where('client.balance', 14700)
                 ->has('contracts', 1)
-                ->has('stays', 15)
+                ->where('client.people', 16)
                 ->has('invoices', 10)
             );
     });
@@ -152,7 +159,7 @@ describe('contracts', function () {
                 ->where('summary.monthlyValue', 55700)
                 ->where('summary.contractedRooms', 8)
                 ->where('summary.contractedCapacity', 30)
-                ->where('summary.staying', 27)
+                ->where('summary.people', 34)
             );
     });
 
@@ -248,7 +255,7 @@ describe('contracts', function () {
             ->and($apartment->refresh()->status)->toBe('occupied');
     });
 
-    test('a new contract takes a whole room without anyone checking in', function () {
+    test('a new contract takes a whole room for the number of people it is for, without anyone checking in', function () {
         $room = $this->alQuoz->rooms()->where('room_number', '202')->sole();
         $room->update(['status' => 'active']);
 
@@ -259,7 +266,7 @@ describe('contracts', function () {
             ])
             ->assertSessionHasNoErrors();
 
-        expect($room->peopleStaying())->toBe(0)
+        expect(Contract::where('contract_number', 'CTR-2026-0012')->value('people_count'))->toBe(4)
             ->and($room->refresh()->is_occupied)->toBeTrue();
     });
 
@@ -290,7 +297,7 @@ describe('contracts', function () {
         $this->actingAs($this->superAdmin)->post(route('contracts.activate', $active))->assertSessionHasErrors('status');
     });
 
-    test('terminating a contract checks everyone out and frees its units', function () {
+    test('terminating a contract frees its units', function () {
         $contract = Contract::where('contract_number', 'CTR-2026-0003')->sole();
 
         $this->actingAs($this->superAdmin)
@@ -298,7 +305,6 @@ describe('contracts', function () {
             ->assertSessionHasNoErrors();
 
         expect($contract->refresh()->status)->toBe('terminated')
-            ->and($contract->occupancies()->whereNull('check_out_date')->count())->toBe(0)
             ->and($this->jebelAli->rooms()->where('room_number', '103')->value('is_occupied'))->toBeFalse()
             ->and($this->jebelAli->apartments()->where('apartment_number', 'B-401')->value('status'))->toBe('vacant');
     });
@@ -327,14 +333,35 @@ describe('contracts', function () {
         expect((float) $contract->lines()->value('monthly_rate'))->toBe(3900.0);
     });
 
-    test('cannot remove a line people have stayed under', function () {
-        $contract = Contract::where('contract_number', 'CTR-2026-0001')->sole();
+    test('drops a unit from a contract and frees it, as nobody checks in to it', function () {
+        $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
+        $room = $this->alQuoz->rooms()->where('room_number', '202')->sole();
+        $room->update(['status' => 'active']);
+
+        $this->actingAs($this->superAdmin)->post(route('contracts.store'), [
+            ...apartmentContractInput($this->alNoor, $apartment, ['start_date' => '2026-10-17', 'monthly_rent' => 8000]),
+            'lines' => [
+                ['unit_type' => 'apartment', 'property_id' => $this->alQuoz->id, 'apartment_id' => $apartment->id],
+                ['unit_type' => 'room', 'property_id' => $this->alQuoz->id, 'room_id' => $room->id],
+            ],
+        ]);
+        $contract = Contract::where('contract_number', 'CTR-2026-0012')->sole();
         $input = existingContractInput($contract);
         $input['lines'] = array_values(array_filter($input['lines'], fn (array $line) => $line['unit_type'] === 'apartment'));
 
-        $this->actingAs($this->superAdmin)->put(route('contracts.update', $contract), $input)->assertSessionHasErrors('lines');
+        $this->actingAs($this->superAdmin)->put(route('contracts.update', $contract), $input)->assertSessionHasNoErrors();
 
-        expect($contract->lines()->count())->toBe(3);
+        expect($contract->lines()->count())->toBe(1)
+            ->and($room->refresh()->is_occupied)->toBeFalse();
+    });
+
+    test('cannot be for fewer people than are already on it', function () {
+        $contract = Contract::where('contract_number', 'CTR-2026-0006')->sole();
+        Occupant::factory()->on($contract)->count(2)->create();
+
+        $this->actingAs($this->superAdmin)
+            ->put(route('contracts.update', $contract), [...existingContractInput($contract), 'people_count' => 1])
+            ->assertSessionHasErrors(['people_count' => '2 people are already on this contract, so it must be for at least 2.']);
     });
 
     test('hides other companies\' contracts', function () {
@@ -396,15 +423,29 @@ test('adds a contract for a client created on the contract form, with its docume
     Storage::disk('public')->assertExists(str_replace('/storage/', '', $document->file_url));
 });
 
-test('requires an ID for a person added as a client on the contract form', function () {
+test('makes new contracts only for companies, and still saves an older one a person holds', function () {
+    $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
+    $person = Client::where('name', ClientSeeder::RAHUL)->sole();
+    $refused = 'Contracts are for companies. Rent rooms to a person as a short-term rental instead.';
+
     $this->actingAs($this->superAdmin)
-        ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $this->alQuoz->apartments()->first(), [
+        ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $apartment, [
             'client_mode' => 'new',
-            'new_client' => ['client_type' => 'individual', 'name' => 'Omar Haddad'],
+            'new_client' => ['client_type' => 'individual', 'name' => 'Omar Haddad', 'id_type' => 'passport', 'id_number' => 'P1234567'],
         ]))
-        ->assertSessionHasErrors(['new_client.id_type', 'new_client.id_number']);
+        ->assertSessionHasErrors(['new_client.client_type' => $refused]);
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('contracts.store'), apartmentContractInput($person, $apartment, ['client_mode' => 'existing']))
+        ->assertSessionHasErrors(['client_id' => $refused]);
 
     expect(Client::where('name', 'Omar Haddad')->exists())->toBeFalse();
+
+    $older = Contract::where('contract_number', 'CTR-2026-0006')->sole();
+
+    $this->actingAs($this->superAdmin)
+        ->put(route('contracts.update', $older), [...existingContractInput($older), 'client_mode' => 'existing'])
+        ->assertSessionDoesntHaveErrors('client_id');
 });
 
 test('shows which clients rent which units of a property', function () {
@@ -495,7 +536,8 @@ test('shows the contract\'s client, lines and documents on its edit page', funct
             ->where('contract.client.name', ClientSeeder::GULF_BUILDERS)
             ->has('contract.lines', 3)
             ->has('contract.documents', 1)
-            ->where('contract.staying', $contract->occupancies()->whereNull('check_out_date')->count())
+            ->where('contract.people_count', $contract->people_count)
+            ->where('contract.occupants', $contract->occupants()->count())
             ->has('contract.balance')
         );
 });

@@ -50,6 +50,7 @@ class SummaryReportController extends Controller
         $previous = $this->previousPeriod($period);
         $cash = fn (array $range) => $this->cashTotals($this->wherePeriod($this->cashLedger($company, $withStaff), 'date', $range), $categories);
         $rooms = $company->rooms()->get();
+        $moving = $this->peopleMoving($company, $period);
 
         return Inertia::render('Reports/Summary', [
             'company' => $this->reportCompany($company),
@@ -65,8 +66,8 @@ class SummaryReportController extends Controller
                 'roomOccupancy' => $this->roomOccupancy($rooms),
                 'rentRoll' => $this->rentRoll($rooms),
                 'potentialRent' => $this->potentialRent($rooms),
-                'checkIns' => $this->wherePeriod($company->occupancies(), 'check_in_date', $period)->count(),
-                'checkOuts' => $this->wherePeriod($company->occupancies()->whereNotNull('check_out_date'), 'check_out_date', $period)->count(),
+                'movedIn' => $moving['in'],
+                'movedOut' => $moving['out'],
             ],
             'tenancy' => $this->tenancy($company, $period),
             'billing' => [

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -285,27 +286,21 @@ class Company extends Model
     }
 
     /**
+     * How many people live under the company's contracts and short-term
+     * rentals on `$on` (today by default), from the number each is for.
+     */
+    public function peopleOn(?CarbonInterface $on = null): int
+    {
+        return (int) $this->contracts()->runningOn($on)->sum('people_count')
+            + (int) $this->roomRentals()->runningOn($on)->sum('people_count');
+    }
+
+    /**
      * @return HasMany<Contract, $this>
      */
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);
-    }
-
-    /**
-     * @return HasMany<Occupant, $this>
-     */
-    public function occupants(): HasMany
-    {
-        return $this->hasMany(Occupant::class);
-    }
-
-    /**
-     * @return HasMany<Occupancy, $this>
-     */
-    public function occupancies(): HasMany
-    {
-        return $this->hasMany(Occupancy::class);
     }
 
     /**
@@ -316,6 +311,16 @@ class Company extends Model
     public function roomRentals(): HasMany
     {
         return $this->hasMany(RoomRental::class);
+    }
+
+    /**
+     * The people living under the company's contracts and short-term rentals.
+     *
+     * @return HasMany<Occupant, $this>
+     */
+    public function occupants(): HasMany
+    {
+        return $this->hasMany(Occupant::class);
     }
 
     /**

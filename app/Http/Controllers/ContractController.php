@@ -13,7 +13,6 @@ use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ContractLine;
 use App\Models\Invoice;
-use App\Models\Occupancy;
 use App\Models\Property;
 use App\Models\Room;
 use App\Models\RoomRental;
@@ -39,7 +38,7 @@ class ContractController extends Controller
     private const RELATION_FIELDS = ['client_mode', 'client_id', 'new_client', 'monthly_rent', 'lines', 'documents'];
 
     /**
-     * List the company's contracts with their value, what they rent and who is staying.
+     * List the company's contracts with their value, what they rent and how many people live under them.
      */
     public function index(Request $request): Response
     {
@@ -67,7 +66,6 @@ class ContractController extends Controller
             'summary' => $this->summary($company),
             'contracts' => $this->filteredQuery($company, $filters)
                 ->with(['client:id,name,client_type', 'lines.room:id,capacity'])
-                ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $stays->whereNull('check_out_date')])
                 ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], DB::raw('total - amount_paid'))
                 ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
                 ->orderByDesc('start_date')
@@ -94,7 +92,7 @@ class ContractController extends Controller
 
     /**
      * Save a new contract with its lines and cheque schedule. It is active
-     * at once, so its units are taken for the term without anyone checking in.
+     * at once, so its units are taken from its start date to its end date.
      */
     public function store(ContractRequest $request): RedirectResponse
     {
@@ -124,7 +122,7 @@ class ContractController extends Controller
     }
 
     /**
-     * Show a contract with its lines, the people staying under it and its
+     * Show a contract with its lines, the individuals put on it and its
      * invoices.
      */
     public function show(Request $request, Contract $contract): Response
@@ -144,12 +142,6 @@ class ContractController extends Controller
             'renewal:id,renewed_from_id,contract_number',
             'documents' => fn (HasMany $documents) => $documents->orderBy('id'),
         ]);
-        $stays = $contract->occupancies()
-            ->with(['occupant:id,full_name,gender,employee_number', 'room:id,room_number,property_id', 'room.property:id,name'])
-            ->orderByRaw('case when check_out_date is null then 0 else 1 end')
-            ->orderByDesc('check_in_date')
-            ->get();
-        $current = $stays->whereNull('check_out_date');
         $invoices = $contract->invoices()->orderByDesc('period_start')->orderByDesc('id')->get();
         $period = $contract->status === 'active' ? $contract->nextBillingPeriod() : null;
         $cheques = $contract->cheques()
@@ -179,23 +171,9 @@ class ContractController extends Controller
             'documents' => $contract->documents->map(fn (ContractDocument $document) => self::documentDetails($document)),
             'lines' => $contract->lines->map(fn (ContractLine $line) => [
                 ...self::lineDetails($line),
-                'staying' => $current->where('contract_line_id', $line->id)->count(),
                 'capacity' => $line->capacity(),
-                'housesOccupants' => $line->housesOccupants(),
             ]),
-            'stays' => $stays->map(fn (Occupancy $stay) => [
-                'id' => $stay->id,
-                'occupant' => [
-                    'id' => $stay->occupant->id,
-                    'name' => $stay->occupant->full_name,
-                    'gender' => $stay->occupant->gender,
-                    'employeeNumber' => $stay->occupant->employee_number,
-                ],
-                'propertyName' => $stay->room->property->name,
-                'roomNumber' => $stay->room->room_number,
-                'checkInDate' => $stay->check_in_date->toDateString(),
-                'checkOutDate' => $stay->check_out_date?->toDateString(),
-            ]),
+            'occupants' => OccupantController::ofAgreement($contract),
             'invoices' => $invoices->map(fn (Invoice $invoice) => InvoiceController::listDetails($invoice)),
             'totals' => [
                 'invoiced' => round((float) $invoices->where('status', '!=', 'void')->sum('total'), 2),
@@ -220,7 +198,8 @@ class ContractController extends Controller
                 'terminate' => $contract->isEditable() && $user->can('contracts.terminate'),
                 'renew' => in_array($contract->status, ['active', 'ended'], true) && $contract->renewal === null && $user->can('contracts.create'),
                 'invoice' => $period !== null && $user->can('invoices.create'),
-                'checkIn' => $contract->status === 'active' && $contract->lines->contains(fn (ContractLine $line) => $line->housesOccupants()) && $user->can('occupants.check_in'),
+                'addOccupants' => $contract->status === 'active' && $contract->end_date->gte(today()) && $user->can('occupants.create'),
+                'takeOffOccupants' => $user->can('occupants.edit'),
                 'scheduleCheques' => $contract->isEditable() && $cheques->isEmpty() && $contract->lines->isNotEmpty() && $user->can('cheques.schedule'),
             ],
         ]);
@@ -239,7 +218,7 @@ class ContractController extends Controller
 
         $contract->load([
             'client',
-            'lines' => fn (HasMany $lines) => $lines->withCount('occupancies')->orderBy('id'),
+            'lines' => fn (HasMany $lines) => $lines->orderBy('id'),
             'documents' => fn (HasMany $documents) => $documents->orderBy('id'),
         ]);
 
@@ -248,7 +227,7 @@ class ContractController extends Controller
                 'id' => $contract->id,
                 'contract_number' => $contract->contract_number,
                 'status' => $contract->status,
-                ...$contract->only(['client_id', 'ejari_number', 'billing_cycle', 'payment_terms_days', 'security_deposit', 'notes']),
+                ...$contract->only(['client_id', 'ejari_number', 'billing_cycle', 'people_count', 'payment_terms_days', 'security_deposit', 'notes']),
                 'start_date' => $contract->start_date->toDateString(),
                 'end_date' => $contract->end_date->toDateString(),
                 'signed_on' => $contract->signed_on?->toDateString(),
@@ -258,13 +237,12 @@ class ContractController extends Controller
                     ...$line->only(['unit_type', 'property_id', 'room_id', 'apartment_id', 'shop_id', 'monthly_rate', 'vat_rate', 'description']),
                     'start_date' => $line->start_date->toDateString(),
                     'end_date' => $line->end_date->toDateString(),
-                    'hasStays' => $line->occupancies_count > 0,
                 ]),
                 'documents' => $contract->documents->map(fn (ContractDocument $document) => self::documentDetails($document)),
                 'client' => $contract->client->only([
                     'id', 'name', 'client_type', 'contact_person_name', 'phone', 'email', 'trade_license_number', 'id_type', 'id_number',
                 ]),
-                'staying' => $contract->occupancies()->whereNull('check_out_date')->count(),
+                'occupants' => $contract->occupants()->count(),
                 'balance' => (float) $contract->invoices()->whereNot('status', 'void')->sum(DB::raw('total - amount_paid')),
                 'hasLockedCheques' => $contract->cheques()->whereNotIn('status', Cheque::EDITABLE_STATUSES)->exists(),
                 'cheques' => $contract->cheques()->whereNull('replaces_id')->with('chequeStatus:id,name,slug,color,stage')->get()->map(fn (Cheque $cheque) => ChequeController::formDetails($cheque)),
@@ -279,7 +257,7 @@ class ContractController extends Controller
      * Save changes to a contract, its lines and its cheques. Saving a draft
      * (a renewal) puts it in force.
      *
-     * @throws ValidationException When the contract has ended, or a removed line has stays.
+     * @throws ValidationException When the contract has ended.
      */
     public function update(ContractRequest $request, Contract $contract): RedirectResponse
     {
@@ -327,7 +305,7 @@ class ContractController extends Controller
     }
 
     /**
-     * End a contract early; everyone staying under it checks out on the termination date.
+     * End a contract early, on the termination date.
      */
     public function terminate(ContractTerminationRequest $request, Contract $contract): RedirectResponse
     {
@@ -378,7 +356,7 @@ class ContractController extends Controller
                 'apartments' => $lines->where('unit_type', 'apartment')->count(),
                 'shops' => $lines->where('unit_type', 'shop')->count(),
             ],
-            'staying' => $contract->staying_count,
+            'people' => $contract->people_count,
             'balance' => $contract->balance === null ? null : round((float) $contract->balance, 2),
             'daysLeft' => (int) today()->diffInDays($contract->end_date, false),
         ];
@@ -412,17 +390,14 @@ class ContractController extends Controller
     /**
      * Create, update and remove lines to match the submitted units, sharing
      * the monthly rent between them. A new line rents its unit whole, with
-     * VAT on a shop; a line already on the contract keeps its VAT. A line
-     * that people have stayed under cannot be removed. Rooms the lines held
-     * before recount whether they are occupied.
+     * VAT on a shop; a line already on the contract keeps its VAT. Rooms the
+     * lines held before recount whether they are occupied.
      *
      * @param  list<array<string, mixed>>  $lines
-     *
-     * @throws ValidationException When a removed line has stays.
      */
     private function syncLines(Contract $contract, array $lines, float $monthlyRent): void
     {
-        $existing = $contract->lines()->withCount('occupancies')->get()->keyBy('id');
+        $existing = $contract->lines()->get()->keyBy('id');
         $previousRoomIds = $existing->pluck('room_id')->filter()->unique();
         $kept = [];
 
@@ -443,10 +418,6 @@ class ContractController extends Controller
         $keptIds = array_map(fn (ContractLine $line) => $line->id, $kept);
 
         foreach ($existing->except($keptIds) as $removed) {
-            if ($removed->occupancies_count > 0) {
-                throw ValidationException::withMessages(['lines' => 'People have stayed in a unit you took off, so it stays on the contract.']);
-            }
-
             $removed->delete();
             $this->releaseUnit($removed);
         }
@@ -544,11 +515,16 @@ class ContractController extends Controller
         $heldShops = $held->whereNotNull('shop_id')->pluck('shop_id')->flip();
 
         return [
-            'clientTypes' => Client::TYPES,
+            // Contracts are for companies; a person rents rooms short-term.
+            'clientTypes' => ['company'],
             'idTypes' => Client::ID_TYPES,
             'documentTypes' => ContractDocument::TYPES,
             'currency' => $company->default_currency,
-            'clients' => $company->clients()->where('status', 'active')->orderBy('name')->get(['id', 'name', 'client_type', 'phone']),
+            'clients' => $company->clients()
+                ->where('status', 'active')
+                ->where(fn (Builder $clients) => $clients->where('client_type', 'company')->when($contract, fn (Builder $query) => $query->orWhereKey($contract->client_id)))
+                ->orderBy('name')
+                ->get(['id', 'name', 'client_type', 'phone']),
             'properties' => $company->properties()
                 ->with([
                     'rooms' => fn (HasMany $rooms) => $rooms->orderBy('room_number'),
@@ -625,12 +601,12 @@ class ContractController extends Controller
             'contractedRooms' => (int) $active->sum(fn (Contract $contract) => $contract->lines
                 ->filter(fn (ContractLine $line) => $line->unit_type === 'room' && $line->covers(today()))
                 ->count()),
-            // How many people those rooms sleep, to set the people staying against.
+            // How many people those rooms sleep, to set the people living under the contracts against.
             'contractedCapacity' => (int) $active->sum(fn (Contract $contract) => $contract->lines
                 ->filter(fn (ContractLine $line) => $line->covers(today()))
                 ->sum(fn (ContractLine $line) => $line->capacity())),
-            // People staying under contracts; tenants renting without one are left out.
-            'staying' => $company->occupancies()->whereNotNull('contract_line_id')->whereNull('check_out_date')->count(),
+            // People the contracts running today are for; short-term rentals are left out.
+            'people' => (int) $active->filter(fn (Contract $contract) => $contract->start_date->lte(today()) && $contract->end_date->gte(today()))->sum('people_count'),
             'expiringSoon' => $active->filter(fn (Contract $contract) => $contract->end_date->lte(today()->addDays(60)))->count(),
         ];
     }

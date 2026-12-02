@@ -18,13 +18,13 @@ const SLIDES = [
             'Manage accommodation, residents and facilities across all your sites from a single workspace that is always up to date.',
     },
     {
-        key: 'check-ins',
-        label: 'Check-ins',
+        key: 'headcount',
+        label: 'Headcount',
         Scene: NightScene,
         title: 'Know who’s on site,',
         accent: 'around the clock.',
         description:
-            'Track check-ins, room allocations and headcounts in real time, from the morning shift to the night shift.',
+            'Track contracts, room allocations and headcounts in real time, from the morning shift to the night shift.',
     },
     {
         key: 'maintenance',

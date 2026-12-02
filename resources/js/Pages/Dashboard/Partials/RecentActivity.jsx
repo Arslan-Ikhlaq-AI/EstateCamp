@@ -9,13 +9,12 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { LOCALES, useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { FileSignatureIcon, HandCoinsIcon, LogInIcon, LogOutIcon, ReceiptTextIcon } from 'lucide-react';
+import { FileSignatureIcon, HandCoinsIcon, ReceiptTextIcon } from 'lucide-react';
 import { useState } from 'react';
 
 const FILTERS = {
     all: () => true,
     money: (event) => event.type === 'payment' || event.type === 'invoice',
-    stays: (event) => event.type === 'check_in' || event.type === 'check_out',
     contracts: (event) => event.type === 'contract',
 };
 
@@ -43,18 +42,13 @@ function describe(event, t) {
                 : { icon: HandCoinsIcon, tone: 'success', title: t('dashboard.activity.payment', { subject: event.subject }) };
         case 'invoice':
             return { icon: ReceiptTextIcon, tone: 'brand', title: t('dashboard.activity.invoice', { subject: event.subject }) };
-        case 'check_in':
-            return { icon: LogInIcon, tone: 'gold', title: t('dashboard.activity.checkIn', { subject: event.subject }) };
-        case 'check_out':
-            return { icon: LogOutIcon, tone: 'muted', title: t('dashboard.activity.checkOut', { subject: event.subject }) };
         default:
             return { icon: FileSignatureIcon, tone: 'navy', title: t('dashboard.activity.contract', { subject: event.subject }) };
     }
 }
 
 /**
- * The latest payments, invoices, check-ins, check-outs and contracts as a
- * timeline, narrowed with the filter above it. Each event opens its record.
+ * The latest payments, invoices and contracts as a timeline, narrowed with the filter above it. Each event opens its record.
  */
 export default function RecentActivity({ activity, currency, className }) {
     const { t, locale, formatMoney, formatDate } = useTranslation();
@@ -104,9 +98,7 @@ export default function RecentActivity({ activity, currency, className }) {
                     <ol className="relative flex flex-col">
                         {events.map((event, index) => {
                             const { icon: Icon, tone, title } = describe(event, t);
-                            const detail = event.room
-                                ? t('leasing.lines.roomName', { room: event.room })
-                                : event.reference;
+                            const detail = event.reference;
 
                             return (
                                 <li key={event.id} className="relative motion-safe:animate-enter" style={{ animationDelay: `${index * 40}ms` }}>

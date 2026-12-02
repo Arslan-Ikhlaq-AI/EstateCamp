@@ -45,6 +45,7 @@ function chequeContractInput(Client $client, Apartment $apartment, array $overri
         'payment_terms_days' => 7,
         'security_deposit' => 10000,
         'monthly_rent' => 5200,
+        'people_count' => 4,
         ...$overrides,
     ];
 

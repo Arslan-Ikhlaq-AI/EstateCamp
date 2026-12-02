@@ -11,11 +11,11 @@ use App\Models\ExtraIncome;
 use App\Models\HeadLease;
 use App\Models\Invoice;
 use App\Models\Landlord;
-use App\Models\Occupancy;
 use App\Models\Occupant;
 use App\Models\Payment;
 use App\Models\Property;
 use App\Models\Room;
+use App\Models\RoomRental;
 use App\Models\Settlement;
 use App\Models\Shop;
 use Database\Seeders\ClientSeeder;
@@ -27,7 +27,7 @@ beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 10, 17)->setTime(10, 0));
 });
 
-it('seeds landlords, clients, contracts, stays, invoices and payments for the demo company', function () {
+it('seeds landlords, clients, contracts, invoices and payments for the demo company', function () {
     $this->seed(DatabaseSeeder::class);
 
     expect(Room::count())->toBe(10)
@@ -37,16 +37,15 @@ it('seeds landlords, clients, contracts, stays, invoices and payments for the de
         ->and(Client::count())->toBe(12)
         ->and(Contract::count())->toBe(11)
         ->and(ContractLine::count())->toBe(16)
-        ->and(Occupant::count())->toBe(28)
-        ->and(Occupancy::whereNull('check_out_date')->count())->toBe(27)
+        ->and(Contract::where('people_count', '<', 1)->exists())->toBeFalse()
         ->and(Invoice::count())->toBe(50)
         ->and(Payment::count())->toBe(47);
 });
 
-it('marks a room occupied while a contract or rental holds it or people are staying in it', function () {
+it('marks a room occupied while a contract or rental holds it', function () {
     $this->seed(DatabaseSeeder::class);
 
-    Room::all()->each(fn (Room $room) => expect($room->is_occupied)->toBe($room->isHeld() || $room->peopleStaying() > 0));
+    Room::all()->each(fn (Room $room) => expect($room->is_occupied)->toBe($room->isHeld()));
 
     // Every room is let except the one under maintenance.
     expect(Room::where('is_occupied', false)->with('property')->get()->map(fn (Room $room) => "{$room->property->code}/{$room->room_number}")->all())
@@ -117,6 +116,7 @@ it('can be run again without duplicating leasing records', function () {
     $this->seed(DatabaseSeeder::class);
     $cheques = Cheque::count();
     $extraPayments = [Commission::count(), Deposit::count(), ExtraIncome::count(), Settlement::count()];
+    $occupants = Occupant::count();
     $this->seed(DatabaseSeeder::class);
 
     expect([Commission::count(), Deposit::count(), ExtraIncome::count(), Settlement::count()])->toBe($extraPayments)
@@ -124,7 +124,19 @@ it('can be run again without duplicating leasing records', function () {
         ->and(Cheque::where('direction', 'issued')->count())->toBe(16)
         ->and(Cheque::count())->toBe($cheques)
         ->and(Contract::count())->toBe(11)
-        ->and(Occupancy::count())->toBe(28)
+        ->and(Occupant::count())->toBe($occupants)
         ->and(Invoice::count())->toBe(50)
         ->and(Payment::count())->toBe(47);
+});
+
+it('names the people living under the demo contracts and rental, never more than each is for', function () {
+    $this->seed(DatabaseSeeder::class);
+
+    $agreements = Contract::withCount('occupants')->get()->concat(RoomRental::withCount('occupants')->get());
+
+    expect(Occupant::count())->toBe(24)
+        ->and(Occupant::whereNull('contract_id')->whereNull('room_rental_id')->pluck('full_name')->all())->toBe(['Santosh Rai'])
+        ->and($agreements->filter(fn (Contract|RoomRental $agreement) => $agreement->occupants_count > $agreement->people_count)->all())->toBe([])
+        // Some places are left without a name, so there are names still to collect.
+        ->and($agreements->sum('people_count'))->toBeGreaterThan($agreements->sum('occupants_count'));
 });

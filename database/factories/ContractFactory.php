@@ -26,6 +26,7 @@ class ContractFactory extends Factory
             'start_date' => '2026-01-01',
             'end_date' => '2026-12-31',
             'billing_cycle' => 'monthly',
+            'people_count' => 4,
             'payment_terms_days' => 7,
             'status' => 'draft',
         ];

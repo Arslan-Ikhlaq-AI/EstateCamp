@@ -44,9 +44,9 @@ $amcPages = collect(MaintenanceContract::SERVICES)->mapWithKeys(function (string
 })->all();
 
 /*
-| What area managers and camp bosses do at their camps: see them, let and
-| check in, collect rent and cash, and look after maintenance and the
-| attendance of the staff there.
+| What area managers and camp bosses do at their camps: see them, let
+| rooms, keep the occupants living there, collect rent and cash, and look
+| after maintenance and the attendance of the staff there.
 */
 $campWork = [
     'dashboard.view', 'analyze.view',
@@ -108,15 +108,6 @@ return [
                 'create' => ['clients.create', 'clients.store'],
                 'edit' => ['clients.edit', 'clients.update'],
             ],
-            'individuals' => [
-                'view' => ['individuals.index'],
-            ],
-            'occupants' => [
-                'view' => ['occupants.index', 'occupants.show'],
-                'create' => ['occupants.create', 'occupants.store'],
-                'edit' => ['occupants.edit', 'occupants.update'],
-                'check_in' => ['occupancies.create', 'occupancies.store', 'occupancies.check-out'],
-            ],
             'contracts' => [
                 'view' => ['contracts.index', 'contracts.show', 'properties.tenant-contracts'],
                 // Renewing writes the next contract.
@@ -124,11 +115,22 @@ return [
                 'edit' => ['contracts.edit', 'contracts.update', 'contracts.activate'],
                 'terminate' => ['contracts.terminate'],
             ],
+            'individuals' => [
+                'view' => ['individuals.index'],
+            ],
             'rentals' => [
                 'view' => ['rentals.index', 'rentals.show'],
                 'create' => ['rentals.create', 'rentals.store'],
                 'edit' => ['rentals.edit', 'rentals.update'],
                 'end' => ['rentals.end'],
+            ],
+            // The people living under contracts and rentals; nobody checks in.
+            'occupants' => [
+                'view' => ['occupants.index'],
+                'create' => ['occupants.create', 'occupants.store'],
+                // Moving someone to another contract or taking them off is an edit.
+                'edit' => ['occupants.edit', 'occupants.update', 'occupants.place'],
+                'remove' => ['occupants.destroy'],
             ],
         ],
 

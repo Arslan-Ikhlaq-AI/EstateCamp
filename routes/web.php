@@ -28,7 +28,6 @@ use App\Http\Controllers\MaintenanceReportController;
 use App\Http\Controllers\MaintenanceStatusController;
 use App\Http\Controllers\MaintenanceVisitController;
 use App\Http\Controllers\MyLeaveController;
-use App\Http\Controllers\OccupancyController;
 use App\Http\Controllers\OccupancyReportController;
 use App\Http\Controllers\OccupantController;
 use App\Http\Controllers\OnboardingEmailCodeController;
@@ -187,6 +186,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::redirect('landlord-payments', '/cheques?direction[]=issued')->name('landlord-payments.index');
     Route::resource('clients', ClientController::class)->except(['destroy']);
     // Individuals: the people who rent rooms themselves, as a list of their own beside the companies.
+    // Each can be put on a contract or short-term rental, up to the people it is for.
     Route::get('individuals', [IndividualController::class, 'index'])->name('individuals.index');
     Route::resource('contracts', ContractController::class)->except(['destroy']);
     Route::post('contracts/{contract}/activate', [ContractController::class, 'activate'])->name('contracts.activate');
@@ -194,16 +194,16 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::post('contracts/{contract}/renew', [ContractController::class, 'renew'])->name('contracts.renew');
     Route::post('contracts/{contract}/invoices', [InvoiceController::class, 'store'])->name('contracts.invoices.store');
     Route::post('contracts/{contract}/cheques', [ChequeController::class, 'scheduleContract'])->name('contracts.cheques.store');
-    Route::resource('occupants', OccupantController::class)->except(['destroy']);
-    Route::get('check-in', [OccupancyController::class, 'create'])->name('occupancies.create');
-    Route::post('occupancies', [OccupancyController::class, 'store'])->name('occupancies.store');
-    Route::patch('occupancies/{occupancy}/check-out', [OccupancyController::class, 'update'])->name('occupancies.check-out');
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
     Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])->name('invoices.show');
     Route::post('invoices/{invoice}/void', [InvoiceController::class, 'void'])->name('invoices.void');
     // Payments: every movement of money in one overview, then each kind on its own page.
     Route::get('payments/overview', PaymentOverviewController::class)->name('payments.overview');
     Route::resource('payments', PaymentController::class)->only(['index', 'create', 'store', 'show', 'update'])->whereNumber('payment');
+
+    // Occupants: the people living under contracts and short-term rentals; nobody checks in.
+    Route::resource('occupants', OccupantController::class)->except(['show'])->whereNumber('occupant');
+    Route::put('occupants/{occupant}/agreement', [OccupantController::class, 'place'])->whereNumber('occupant')->name('occupants.place');
 
     // Short-term rentals: whole rooms rented without a contract, and their receipts.
     Route::resource('rentals', RoomRentalController::class)->except(['destroy'])->parameters(['rentals' => 'roomRental'])->whereNumber('roomRental');

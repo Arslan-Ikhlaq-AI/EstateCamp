@@ -27,8 +27,9 @@ use Illuminate\Validation\ValidationException;
  * A short-term rental: a company or a person taking one or more whole rooms
  * of a property, straight from the company without a contract.
  * It has a start date and a monthly rent but no term: it runs, and goes on
- * being charged month after month, until it is ended. Nobody is checked in
- * and nothing is invoiced.
+ * being charged month after month, until it is ended. It says how many
+ * people live under it (`people_count`), and occupants can be put on it
+ * up to that number. Nobody checks in and nothing is invoiced.
  *
  * Rent falls due monthly from the start date, a month in advance: each
  * month that has begun is owed, and a month cut short by moving out is
@@ -43,6 +44,7 @@ use Illuminate\Validation\ValidationException;
  */
 #[Fillable([
     'monthly_rent',
+    'people_count',
     'security_deposit',
     'start_date',
     'notes',
@@ -97,6 +99,7 @@ class RoomRental extends Model
             'moved_out_on' => 'date',
             'monthly_rent' => 'decimal:2',
             'security_deposit' => 'decimal:2',
+            'people_count' => 'integer',
         ];
     }
 
@@ -527,8 +530,7 @@ class RoomRental extends Model
 
     /**
      * The tenant moves out on `$on`: the rental ends (rent stops the night
-     * before) and any deposit handed back settles the deposit. Anyone still
-     * staying under an older rental is checked out.
+     * before) and any deposit handed back settles the deposit.
      *
      * @throws ValidationException When the rental has already ended or the refund is more than the deposit held.
      */
@@ -545,12 +547,6 @@ class RoomRental extends Model
         }
 
         DB::transaction(function () use ($on, $refund, $refundMethod, $note, $by) {
-            $this->occupancies()->whereNull('check_out_date')->with('room')->get()->each(function (Occupancy $stay) use ($on) {
-                $earliest = $stay->check_in_date->copy()->addDay();
-                $stay->update(['check_out_date' => $on->lt($earliest) ? $earliest : $on]);
-                $stay->room?->recalculateOccupancy();
-            });
-
             $this->forceFill([
                 'status' => 'ended',
                 'moved_out_on' => $on,
@@ -572,7 +568,7 @@ class RoomRental extends Model
 
     /**
      * Recount whether the rental's rooms are occupied: it holds them from
-     * its start date while it runs, whether or not anyone checks in.
+     * its start date while it runs.
      */
     public function recountRooms(): void
     {
@@ -619,8 +615,8 @@ class RoomRental extends Model
 
     /**
      * Active rooms of the company a short-term rental could take whole: not
-     * held by a contract or another rental, with nobody staying in them,
-     * ordered by property and room number.
+     * held by a contract or another rental, ordered by property and room
+     * number.
      *
      * @return Collection<int, Room>
      */
@@ -629,11 +625,25 @@ class RoomRental extends Model
         return $company->rooms()
             ->where('status', 'active')
             ->whereKeyNot(self::unavailableRoomIds($company->id))
-            ->whereDoesntHave('occupancies', fn (Builder $stays) => $stays->whereNull('check_out_date'))
             ->with('property:id,name,code')
             ->get()
             ->sortBy(fn (Room $room) => [$room->property->name, $room->room_number])
             ->values();
+    }
+
+    /**
+     * Rentals people live under on `$on` (today by default): from the start
+     * date until the tenant moved out.
+     *
+     * @param  Builder<RoomRental>  $query
+     */
+    #[Scope]
+    protected function runningOn(Builder $query, ?CarbonInterface $on = null): void
+    {
+        $on ??= today();
+
+        $query->whereDate('room_rentals.start_date', '<=', $on)
+            ->where(fn (Builder $query) => $query->whereNull('room_rentals.moved_out_on')->orWhereDate('room_rentals.moved_out_on', '>', $on));
     }
 
     /**
@@ -682,13 +692,13 @@ class RoomRental extends Model
     }
 
     /**
-     * People checked into the rooms under an older rental.
+     * The people living under the rental, up to its number of people.
      *
-     * @return HasMany<Occupancy, $this>
+     * @return HasMany<Occupant, $this>
      */
-    public function occupancies(): HasMany
+    public function occupants(): HasMany
     {
-        return $this->hasMany(Occupancy::class);
+        return $this->hasMany(Occupant::class);
     }
 
     /**

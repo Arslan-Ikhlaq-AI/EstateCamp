@@ -34,7 +34,7 @@ test('shows this month’s rent, who rents here and the landlord rent it has to 
             ->where('tenancy.contracts.active', 5)
             ->where('tenancy.contracts.draft', 1)
             ->where('tenancy.rentals', 1)
-            ->where('tenancy.staying', 5)
+            ->where('tenancy.people', 9)
             ->where('tenancy.places', 7)
             ->has('rentals', 1)
             ->where('rentals.0.number', 'RNT-2026-0002')

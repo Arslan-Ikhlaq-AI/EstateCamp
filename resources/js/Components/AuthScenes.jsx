@@ -642,7 +642,7 @@ export function NightScene({ withMarker = true }) {
                     stroke="#24569C"
                     strokeOpacity="0.5"
                 />
-                {withMarker && <CampMarker x={412} y={700} title="Desert Camp" meta="36 check-ins tonight" />}
+                {withMarker && <CampMarker x={412} y={700} title="Desert Camp" meta="36 people tonight" />}
             </Layer>
 
             <Layer depth={18}>

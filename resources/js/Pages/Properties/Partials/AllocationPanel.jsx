@@ -59,7 +59,7 @@ export function unitDetails(kind, row, t, tOr) {
  * The header and rows of a CSV of one kind's units for the month, followed
  * by its summary. Amounts stay plain numbers so a spreadsheet can add them up.
  */
-export function allocationCsv({ kind, rows, summary, currency, periodLabel, includesToday, t, tOr }) {
+export function allocationCsv({ kind, rows, summary, currency, periodLabel, t, tOr }) {
     const header = [
         t(`propertyAllocation.columns.unit.${kind}`),
         t('propertyAllocation.csv.details'),
@@ -70,7 +70,6 @@ export function allocationCsv({ kind, rows, summary, currency, periodLabel, incl
         t('propertyAllocation.csv.start'),
         t('propertyAllocation.csv.end'),
         t('propertyAllocation.csv.freeFrom'),
-        ...(kind === 'rooms' && includesToday ? [t('propertyAllocation.columns.people')] : []),
         `${t('propertyAllocation.columns.standardRent')} (${currency})`,
         `${t('propertyAllocation.columns.actualRent')} (${currency})`,
     ];
@@ -84,7 +83,6 @@ export function allocationCsv({ kind, rows, summary, currency, periodLabel, incl
         row.holdings[0]?.startsOn ?? '',
         row.holdings[0] ? (row.holdings[0].endsOn ?? t('propertyAllocation.openEnded')) : '',
         row.freeFrom ?? '',
-        ...(kind === 'rooms' && includesToday ? [row.people] : []),
         row.standardRent ?? '',
         row.allocation === 'empty' ? '' : row.monthly,
     ]);
@@ -401,7 +399,7 @@ const matchesFilter = (row, filter) => filter === 'all' || (filter === 'freeing'
  * row tinted by who holds it, narrowed by holder and search, 50 to a page,
  * with the kind's summary below.
  */
-export default function AllocationPanel({ kind, rows, summary, currency, propertyId, periodLabel, includesToday }) {
+export default function AllocationPanel({ kind, rows, summary, currency, propertyId, periodLabel }) {
     const { t, formatNumber, formatDate } = useTranslation();
     const [filter, setFilter] = useState('all');
     const [search, setSearch] = useState('');
@@ -417,7 +415,6 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
     const lastPage = Math.max(1, Math.ceil(visibleRows.length / perPage));
     const currentPage = Math.min(page, lastPage);
     const pageRows = visibleRows.slice((currentPage - 1) * perPage, currentPage * perPage);
-    const showsPeople = kind === 'rooms' && includesToday;
     const filters = [
         { key: 'all', count: summary.total },
         ...ALLOCATIONS.map(({ key, swatch }) => ({ key, swatch, count: summary[key] })),
@@ -469,7 +466,6 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
                             <TableHead>{t('propertyAllocation.columns.allocation')}</TableHead>
                             <TableHead>{t('propertyAllocation.columns.customer')}</TableHead>
                             <TableHead>{t('propertyAllocation.columns.period')}</TableHead>
-                            {showsPeople && <TableHead className="text-end">{t('propertyAllocation.columns.people')}</TableHead>}
                             <TableHead className="text-end">{t('propertyAllocation.columns.standardRent')}</TableHead>
                             <TableHead className="text-end">{t('propertyAllocation.columns.actualRent')}</TableHead>
                             <TableHead className="w-12 pe-4 sm:pe-5 lg:pe-6">
@@ -501,7 +497,6 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
                                 <TableCell className="py-3">
                                     <PeriodCell holdings={row.holdings} />
                                 </TableCell>
-                                {showsPeople && <TableCell className="py-3 text-end tabular-nums">{formatNumber(row.people)}</TableCell>}
                                 <TableCell className="py-3 text-end">
                                     <Money value={row.standardRent} currency={currency} className="text-muted-foreground" />
                                 </TableCell>

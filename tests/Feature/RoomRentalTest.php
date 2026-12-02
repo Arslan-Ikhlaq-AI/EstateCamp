@@ -7,7 +7,6 @@ use App\Models\Company;
 use App\Models\Contract;
 use App\Models\ContractLine;
 use App\Models\Deposit;
-use App\Models\Occupancy;
 use App\Models\Occupant;
 use App\Models\RentalPayment;
 use App\Models\Room;
@@ -49,6 +48,7 @@ function rentalInput(array $overrides = []): array
         'start_date' => '2026-10-01',
         'monthly_rent' => 3700,
         'security_deposit' => 3700,
+        'people_count' => 3,
         'first_payment' => 'later',
         ...$overrides,
     ];
@@ -88,7 +88,7 @@ describe('renting rooms short-term', function () {
             ->and($rental->property_id)->toBe($this->privateRoom->property_id)
             ->and($rental->rooms()->pluck('rooms.id')->sort()->values()->all())->toBe([$this->privateRoom->id, $this->twinRoom->id])
             ->and($rental->lastDay())->toBeNull()
-            ->and(Occupancy::count())->toBe(0)
+            ->and($rental->people_count)->toBe(3)
             ->and($this->privateRoom->refresh()->is_occupied)->toBeTrue();
     });
 
@@ -234,6 +234,7 @@ describe('renting rooms short-term', function () {
                 'billing_cycle' => 'monthly',
                 'payment_terms_days' => 7,
                 'monthly_rent' => 2400,
+                'people_count' => 4,
                 'lines' => [['unit_type' => 'room', 'property_id' => $this->dormRoom->property_id, 'room_id' => $this->dormRoom->id]],
             ])
             ->assertSessionHasErrors(['lines.0.room_id' => "Rented short-term under {$rental->rental_number}."]);
@@ -438,27 +439,23 @@ describe('a running rental', function () {
         expect($rental->fresh()->status)->toBe('active');
     });
 
-    test('ends an older rental when its tenant is checked out from their occupant page', function () {
-        $rental = rentedRooms($this->dormRoom, ['start_date' => '2026-09-01']);
-        $stay = (new Occupancy(['check_in_date' => '2026-09-01']))->forceFill([
-            'company_id' => $this->company->id,
-            'occupant_id' => Occupant::factory()->create(['client_id' => $rental->client_id])->id,
-            'room_id' => $this->dormRoom->id,
-            'room_rental_id' => $rental->id,
-        ]);
-        $stay->save();
+    test('cannot be set for fewer people than the occupants already on it', function () {
+        $rental = rentedRooms($this->dormRoom, ['start_date' => '2026-10-01', 'monthly_rent' => 900, 'people_count' => 2]);
+        Occupant::factory()->on($rental)->count(2)->create();
+        $terms = ['monthly_rent' => 900, 'security_deposit' => (float) $rental->security_deposit, 'start_date' => '2026-10-01'];
 
         $this->actingAs($this->admin)
-            ->patch(route('occupancies.check-out', $stay), ['check_out_date' => '2026-10-17'])
-            ->assertSessionHasNoErrors();
+            ->put(route('rentals.update', $rental), [...$terms, 'people_count' => 1])
+            ->assertSessionHasErrors(['people_count' => '2 people are already on this rental, so it must be for at least 2.']);
 
-        expect($rental->fresh()->status)->toBe('ended')
-            ->and($rental->fresh()->moved_out_on->toDateString())->toBe('2026-10-17');
+        $this->actingAs($this->admin)->put(route('rentals.update', $rental), [...$terms, 'people_count' => 3])->assertSessionHasNoErrors();
+
+        expect($rental->fresh()->people_count)->toBe(3);
     });
 
     test('keeps the rent and start date once rent is paid, but lets the deposit change', function () {
         $rental = rentedRooms($this->dormRoom, ['start_date' => '2026-10-01', 'monthly_rent' => 900], paid: 900);
-        $terms = ['monthly_rent' => 900, 'security_deposit' => 900, 'start_date' => '2026-10-01'];
+        $terms = ['monthly_rent' => 900, 'security_deposit' => 900, 'start_date' => '2026-10-01', 'people_count' => 2];
 
         $this->actingAs($this->admin)
             ->put(route('rentals.update', $rental), [...$terms, 'monthly_rent' => 1100])

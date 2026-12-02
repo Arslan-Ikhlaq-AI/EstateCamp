@@ -30,6 +30,7 @@ class RoomRentalFactory extends Factory
             'client_id' => fn (array $attributes) => Client::factory()->create(['company_id' => $attributes['company_id']])->id,
             'rental_number' => fake()->unique()->numerify('RNT-####-####'),
             'monthly_rent' => 2400,
+            'people_count' => 2,
             'security_deposit' => 2400,
             'start_date' => '2026-01-01',
             'status' => 'active',

@@ -79,7 +79,7 @@ class UserRole extends Model
         ],
         self::CAMP_BOSS => [
             'name' => 'Camp Boss',
-            'description' => 'Runs one camp: its rooms, check-ins, rent collection, cash and maintenance.',
+            'description' => 'Runs one camp: its rooms, the people on its contracts, rent collection, cash and maintenance.',
         ],
     ];
 

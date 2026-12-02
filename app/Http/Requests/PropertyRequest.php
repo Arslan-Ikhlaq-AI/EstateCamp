@@ -263,7 +263,7 @@ class PropertyRequest extends FormRequest
     /**
      * Every required document type must be listed, as a new upload or one of
      * the property's saved documents. Saved units being removed must have no
-     * records, and edited rooms must sleep the people staying in them. Each
+     * records. Each
      * edited or added number must be free: not kept by a unit of the same
      * kind already in the property, nor taken by an earlier edit or batch in
      * this request. The property's units, saved and new, must not outnumber

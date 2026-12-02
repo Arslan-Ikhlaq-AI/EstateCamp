@@ -99,6 +99,7 @@ class RoomRentalSeeder extends Seeder
 
         $rental = new RoomRental([
             'monthly_rent' => self::RENT,
+            'people_count' => $room->capacity,
             'security_deposit' => self::RENT,
             'start_date' => $start,
             'notes' => $notes,

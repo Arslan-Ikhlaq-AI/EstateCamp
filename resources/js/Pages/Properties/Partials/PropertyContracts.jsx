@@ -45,7 +45,7 @@ function ContractRow({ contract, currency, chequeStatuses, banks, isOpen, onOpen
     const details = [
         period(contract.startDate, contract.endDate),
         unitsSummary(contract.units),
-        contract.staying > 0 && t('leasing.holdings.staying', { count: formatNumber(contract.staying) }),
+        contract.people > 0 && t('leasing.holdings.people', { count: formatNumber(contract.people) }),
     ]
         .filter(Boolean)
         .join(' · ');

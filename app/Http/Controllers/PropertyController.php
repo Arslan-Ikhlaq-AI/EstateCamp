@@ -15,7 +15,6 @@ use App\Models\HeadLease;
 use App\Models\Landlord;
 use App\Models\MaintenanceContract;
 use App\Models\MaintenanceJob;
-use App\Models\Occupancy;
 use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\PropertyType;
@@ -158,6 +157,7 @@ class PropertyController extends Controller
         $contractModels = $this->contracts($property, $mayViewClientCheques);
         $contracts = $contractModels->map(fn (Contract $contract) => [
             ...ContractController::listDetails($contract),
+            'people' => $contract->peopleAt($property->id),
             'cheques' => $mayViewClientCheques ? $contract->cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all() : null,
             'chequeSummary' => $mayViewClientCheques ? TenantContractController::chequeSummary($contract->cheques) : null,
         ])->all();
@@ -298,21 +298,13 @@ class PropertyController extends Controller
     /**
      * The property's rooms, shops and apartments for the edit form to list
      * floor by floor or block by block, in number order. A `locked` unit
-     * has records pointing at it, so it can't be removed; `staying` is how
-     * many people are in a room today, the fewest it can sleep.
+     * has records pointing at it, so it can't be removed.
      *
      * @return array<string, list<array<string, mixed>>>
      */
     private function existingUnits(Property $property): array
     {
         $locked = array_map(array_flip(...), $property->unitsInUse());
-        $staying = Occupancy::query()
-            ->current()
-            ->whereIn('room_id', $property->rooms()->select('id'))
-            ->toBase()
-            ->selectRaw('room_id, count(*) as people')
-            ->groupBy('room_id')
-            ->pluck('people', 'room_id');
         $sizes = ['rooms' => ['capacity'], 'shops' => [], 'apartments' => ['bedrooms']];
 
         return collect(Property::UNIT_NUMBER_COLUMNS)
@@ -325,7 +317,6 @@ class PropertyController extends Controller
                     ...$unit->only(['floor_number', 'block', ...$sizes[$kind]]),
                     'area_sqm' => $unit->area_sqm === null ? null : (float) $unit->area_sqm,
                     'locked' => isset($locked[$kind][$unit->id]),
-                    ...($kind === 'rooms' ? ['staying' => (int) ($staying[$unit->id] ?? 0)] : []),
                 ])
                 ->values()
                 ->all())
@@ -520,8 +511,7 @@ class PropertyController extends Controller
 
     /**
      * Every client contract that rents something in the property, live ones
-     * first. Their units, monthly value and the people staying count only
-     * what they rent here. `$withCheques` loads each contract's cheques,
+     * first. Their units and monthly value count only what they rent here. `$withCheques` loads each contract's cheques,
      * which cover the whole contract, also where it rents elsewhere.
      *
      * @return Collection<int, Contract>
@@ -537,7 +527,6 @@ class PropertyController extends Controller
                 'lines' => $here,
                 ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => ChequeController::scheduleOrder($cheques)] : []),
             ])
-            ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $here($stays->whereNull('check_out_date'))])
             ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
             ->orderByDesc('start_date')
             ->orderByDesc('id')
@@ -882,14 +871,15 @@ class PropertyController extends Controller
      * Who rents in the property and how many stay there: the clients
      * holding its units under live or draft contracts or renting its rooms
      * short-term (companies and individuals apart), its contracts by status,
-     * the running short-term rentals, and the people staying now against
-     * the places its rooms in service sleep. The counts are the same for
+     * the running short-term rentals, and the people living there now (from
+     * the number each running contract and rental is for) against the places
+     * its rooms in service sleep. The counts are the same for
      * everyone who may see the property, whether or not they may open the
      * rentals themselves.
      *
      * @param  list<array<string, mixed>>  $clients  from clientShares()
      * @param  list<array<string, mixed>>  $contracts  from contracts()
-     * @return array{clients: int, companies: int, individuals: int, contracts: array<string, int>, rentals: int, staying: int, places: int}
+     * @return array{clients: int, companies: int, individuals: int, contracts: array<string, int>, rentals: int, people: int, places: int}
      */
     private function tenancy(Property $property, array $clients, array $contracts): array
     {
@@ -897,7 +887,7 @@ class PropertyController extends Controller
             ->where('property_id', $property->id)
             ->where('status', 'active')
             ->with('client:id,client_type')
-            ->get(['id', 'client_id']);
+            ->get(['id', 'client_id', 'start_date', 'people_count']);
         $renters = collect($clients)
             ->map(fn (array $client) => ['id' => $client['id'], 'type' => $client['type']])
             ->concat($running->pluck('client')->filter()->map(fn (Client $client) => ['id' => $client->id, 'type' => $client->client_type]))
@@ -910,10 +900,10 @@ class PropertyController extends Controller
             'individuals' => $renters->where('type', 'individual')->count(),
             'contracts' => array_combine(Contract::STATUSES, array_map(fn (string $status) => $statuses->get($status, 0), Contract::STATUSES)),
             'rentals' => $running->count(),
-            'staying' => Occupancy::query()
-                ->whereNull('check_out_date')
-                ->whereIn('room_id', $property->rooms()->select('id'))
-                ->count(),
+            'people' => collect($contracts)
+                ->filter(fn (array $contract) => $contract['status'] === 'active' && $contract['startDate'] <= today()->toDateString() && $contract['endDate'] >= today()->toDateString())
+                ->sum('people')
+                + $running->filter(fn (RoomRental $rental) => $rental->start_date->lte(today()))->sum('people_count'),
             'places' => (int) $property->rooms()->where('status', 'active')->sum('capacity'),
         ];
     }

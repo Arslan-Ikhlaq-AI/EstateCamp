@@ -10,12 +10,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Whoever pays the operator: a company housing its workers, or an
- * individual. The people who actually stay are Occupants.
+ * Whoever pays the operator: a company on a long-term contract, or an
+ * individual renting rooms short-term. The people who actually live under
+ * its contracts and rentals are Occupants.
  */
 #[Fillable([
     'client_type',
@@ -68,11 +70,23 @@ class Client extends Model
     }
 
     /**
-     * @return HasMany<Occupant, $this>
+     * The people living under the client's contracts.
+     *
+     * @return HasManyThrough<Occupant, Contract, $this>
      */
-    public function occupants(): HasMany
+    public function contractOccupants(): HasManyThrough
     {
-        return $this->hasMany(Occupant::class);
+        return $this->hasManyThrough(Occupant::class, Contract::class);
+    }
+
+    /**
+     * The people living under the client's short-term rentals.
+     *
+     * @return HasManyThrough<Occupant, RoomRental, $this>
+     */
+    public function rentalOccupants(): HasManyThrough
+    {
+        return $this->hasManyThrough(Occupant::class, RoomRental::class);
     }
 
     /**

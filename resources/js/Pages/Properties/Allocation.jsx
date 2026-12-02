@@ -37,9 +37,9 @@ const PERIOD_PRESETS = ['this_month', 'next_month', 'last_month', 'this_quarter'
  * Downloads of the period's units as CSV files that open in Excel: one
  * kind, or every kind one after another, each followed by its summary.
  */
-function ExportMenu({ property, rows, summaries, currency, period, periodLabel, includesToday }) {
+function ExportMenu({ property, rows, summaries, currency, period, periodLabel }) {
     const { t, tOr } = useTranslation();
-    const csvFor = (kind) => allocationCsv({ kind, rows: rows[kind], summary: summaries[kind], currency, periodLabel, includesToday, t, tOr });
+    const csvFor = (kind) => allocationCsv({ kind, rows: rows[kind], summary: summaries[kind], currency, periodLabel, t, tOr });
     const download = (name, header, lines) => downloadCsv(`room-allocation-${property.code}-${name}-${period.from}-to-${period.to}.csv`, header, lines);
 
     const downloadAll = () => {
@@ -99,7 +99,7 @@ function ExportMenu({ property, rows, summaries, currency, period, periodLabel, 
  * standard and actual rent, and a summary. The billing tab bills each
  * company for the period as a whole and collects its payments.
  */
-export default function Allocation({ property, period, includesToday, rooms, shops, apartments, summaries, accounts, collectionMethods, currency }) {
+export default function Allocation({ property, period, rooms, shops, apartments, summaries, accounts, collectionMethods, currency }) {
     const { t, tOr, formatNumber, formatCurrency } = useTranslation();
     const can = useCan();
     const { range } = usePeriodLabel();
@@ -163,7 +163,6 @@ export default function Allocation({ property, period, includesToday, rooms, sho
                     currency={currency}
                     period={period}
                     periodLabel={periodLabel}
-                    includesToday={includesToday}
                 />
             </div>
 
@@ -223,7 +222,6 @@ export default function Allocation({ property, period, includesToday, rooms, sho
                             currency={currency}
                             propertyId={property.id}
                             periodLabel={periodLabel}
-                            includesToday={includesToday}
                         />
                     </TabsContent>
                 ))}

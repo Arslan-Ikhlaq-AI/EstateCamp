@@ -1,6 +1,6 @@
 import DataTable from '@/Components/DataTable';
 import FlashMessages from '@/Components/FlashMessages';
-import { ClientStatusBadge, PartyTypeBadge } from '@/Components/LeasingBadges';
+import { ClientStatusBadge } from '@/Components/LeasingBadges';
 import PageHeader from '@/Components/PageHeader';
 import RecordList, { ListEmpty, NoCompany } from '@/Components/RecordList';
 import RowActions from '@/Components/RowActions';
@@ -18,17 +18,20 @@ import {
     CirclePauseIcon,
     EyeIcon,
     FileSignatureIcon,
+    IdCardIcon,
     PencilIcon,
     PlusIcon,
     ReceiptIcon,
     UserCheckIcon,
-    UserIcon,
-    UsersIcon,
 } from 'lucide-react';
 
-const TYPE_ICONS = { company: Building2Icon, individual: UserIcon };
 const STATUS_ICONS = { active: CircleCheckIcon, inactive: CirclePauseIcon };
 
+/**
+ * Clients: the companies that rent from the operator on contracts, with
+ * their contracts, the people living under them and what they owe. People
+ * renting short-term for themselves are under Individuals.
+ */
 export default function Index({ company, filters, facets, summary, clients }) {
     const { t, formatNumber, formatCurrency, formatMoney } = useTranslation();
     const can = useCan();
@@ -46,21 +49,19 @@ export default function Index({ company, filters, facets, summary, clients }) {
             id: 'name',
             header: t('leasing.clients.columns.client'),
             cell: (client) => (
-                <div className="flex min-w-0 flex-col">
-                    <Link href={route('clients.show', client.id)} dir="auto" className="font-medium underline-offset-4 hover:text-brand-ink hover:underline">
-                        {client.name}
-                    </Link>
-                    <span className="truncate text-xs text-muted-foreground">{client.contactPerson || '—'}</span>
-                </div>
-            ),
-        },
-        {
-            id: 'type',
-            header: t('leasing.clients.columns.type'),
-            cell: (client) => (
-                <div className="flex flex-wrap gap-1">
-                    <PartyTypeBadge type={client.type} />
-                    {client.status !== 'active' && <ClientStatusBadge status={client.status} />}
+                <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-cyan/10 text-brand-ink">
+                        <Building2Icon className="size-4.5" />
+                    </span>
+                    <div className="flex min-w-0 flex-col">
+                        <span className="flex items-center gap-1.5">
+                            <Link href={route('clients.show', client.id)} dir="auto" className="truncate font-medium underline-offset-4 hover:text-brand-ink hover:underline">
+                                {client.name}
+                            </Link>
+                            {client.status !== 'active' && <ClientStatusBadge status={client.status} />}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">{client.contactPerson || '—'}</span>
+                    </div>
                 </div>
             ),
         },
@@ -75,7 +76,19 @@ export default function Index({ company, filters, facets, summary, clients }) {
             ),
         },
         { id: 'contracts', header: t('leasing.clients.columns.contracts'), cell: (client) => formatNumber(client.activeContracts) },
-        { id: 'staying', header: t('leasing.clients.columns.staying'), cell: (client) => formatNumber(client.staying) },
+        {
+            id: 'people',
+            header: t('leasing.clients.columns.people'),
+            align: 'end',
+            cell: (client) => (
+                <div className="flex flex-col items-end">
+                    <span className="font-medium tabular-nums">{formatNumber(client.people)}</span>
+                    {client.people > 0 && (
+                        <span className="text-xs text-muted-foreground tabular-nums">{t('leasing.clients.named', { count: formatNumber(client.occupants) })}</span>
+                    )}
+                </div>
+            ),
+        },
         {
             id: 'balance',
             header: t('leasing.clients.columns.balance'),
@@ -103,15 +116,15 @@ export default function Index({ company, filters, facets, summary, clients }) {
             <FlashMessages />
 
             {company === null ? (
-                <NoCompany icon={UsersIcon} />
+                <NoCompany icon={Building2Icon} />
             ) : (
                 <>
                     <section aria-label={t('leasing.clients.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                         <StatCard
-                            icon={UsersIcon}
+                            icon={Building2Icon}
                             label={t('leasing.clients.stats.clients')}
                             value={formatNumber(summary.clients)}
-                            detail={t('leasing.clients.stats.clientsDetail', { companies: summary.companies, individuals: summary.individuals })}
+                            detail={t('leasing.clients.stats.clientsDetail', { count: formatNumber(summary.withContracts) })}
                         />
                         <StatCard
                             icon={FileSignatureIcon}
@@ -121,9 +134,11 @@ export default function Index({ company, filters, facets, summary, clients }) {
                         />
                         <StatCard
                             icon={UserCheckIcon}
-                            label={t('leasing.clients.stats.staying')}
-                            value={formatNumber(summary.staying)}
-                            detail={t('leasing.clients.stats.stayingDetail')}
+                            label={t('leasing.clients.stats.people')}
+                            value={formatNumber(summary.people)}
+                            detail={t('leasing.clients.stats.peopleDetail', { count: formatNumber(summary.occupants) })}
+                            meter={summary.people > 0 ? Math.min(100, (summary.occupants / summary.people) * 100) : undefined}
+                            href={can('occupants.view') ? route('occupants.index') : undefined}
                         />
                         <StatCard
                             icon={BanknoteIcon}
@@ -138,15 +153,14 @@ export default function Index({ company, filters, facets, summary, clients }) {
                         routeName="clients.index"
                         filters={filters}
                         facets={{
-                            types: facets.types.map((option) => ({ ...option, label: t(`leasing.partyTypes.${option.value}`), icon: TYPE_ICONS[option.value] })),
                             status: facets.status.map((option) => ({ ...option, label: t(`leasing.status.client.${option.value}`), icon: STATUS_ICONS[option.value] })),
                         }}
-                        labels={{ types: t('leasing.clients.columns.type'), status: t('leasing.common.status') }}
+                        labels={{ status: t('leasing.common.status') }}
                         only={['clients', 'facets']}
                         paginator={clients}
                         searchLabel={t('leasing.clients.searchLabel')}
                         searchPlaceholder={t('leasing.clients.searchPlaceholder')}
-                        empty={<ListEmpty icon={UsersIcon} title={t('leasing.clients.empty.title')} description={t('leasing.clients.empty.description')} action={addButton} />}
+                        empty={<ListEmpty icon={Building2Icon} title={t('leasing.clients.empty.title')} description={t('leasing.clients.empty.description')} action={addButton} />}
                     >
                         <DataTable
                             columns={columns}
@@ -158,6 +172,9 @@ export default function Index({ company, filters, facets, summary, clients }) {
                                         { label: t('leasing.common.view'), href: route('clients.show', client.id), icon: EyeIcon, permission: 'clients.view' },
                                         { label: t('leasing.common.edit'), href: route('clients.edit', client.id), icon: PencilIcon, permission: 'clients.edit' },
                                         { label: t('leasing.contracts.add'), href: route('contracts.create', { client: client.id }), icon: FileSignatureIcon, permission: 'contracts.create' },
+                                        ...(client.people > 0
+                                            ? [{ label: t('leasing.clients.actions.occupants'), href: route('occupants.index', { search: client.name }), icon: IdCardIcon, permission: 'occupants.view' }]
+                                            : []),
                                         { label: t('leasing.payments.add'), href: route('payments.create', { client: client.id }), icon: ReceiptIcon, permission: 'payments_received.create' },
                                     ]}
                                 />

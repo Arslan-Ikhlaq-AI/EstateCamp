@@ -86,7 +86,7 @@ export default function Index({ company, filters, facets, summary, contracts }) 
             align: 'end',
             cell: (contract) => <span className="font-medium tabular-nums">{formatCurrency(contract.monthlyValue, company.currency)}</span>,
         },
-        { id: 'staying', header: t('leasing.contracts.columns.staying'), cell: (contract) => formatNumber(contract.staying ?? 0) },
+        { id: 'people', header: t('leasing.contracts.columns.people'), align: 'end', cell: (contract) => <span className="tabular-nums">{formatNumber(contract.people ?? 0)}</span> },
         {
             id: 'balance',
             header: t('leasing.contracts.columns.balance'),
@@ -135,8 +135,8 @@ export default function Index({ company, filters, facets, summary, contracts }) 
                             icon={DoorOpenIcon}
                             label={t('leasing.contracts.stats.rooms')}
                             value={formatNumber(summary.contractedRooms)}
-                            meter={summary.contractedCapacity > 0 ? Math.min(100, (summary.staying / summary.contractedCapacity) * 100) : 0}
-                            detail={t('leasing.contracts.stats.roomsDetail', { count: summary.staying, capacity: summary.contractedCapacity })}
+                            meter={summary.contractedCapacity > 0 ? Math.min(100, (summary.people / summary.contractedCapacity) * 100) : 0}
+                            detail={t('leasing.contracts.stats.roomsDetail', { count: summary.people, capacity: summary.contractedCapacity })}
                         />
                         <StatCard
                             icon={CalendarClockIcon}

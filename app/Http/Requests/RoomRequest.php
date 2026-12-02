@@ -3,7 +3,6 @@
 namespace App\Http\Requests;
 
 use App\Models\Room;
-use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -49,18 +48,7 @@ class RoomRequest extends FormRequest
             ],
             'block' => ['nullable', 'string', 'max:50'],
             'floor_number' => ['nullable', 'integer', 'between:-5,200'],
-            'capacity' => [
-                'required', 'integer', 'between:1,100',
-                // A room cannot shrink below the people checked into it.
-                function (string $attribute, mixed $value, Closure $fail) {
-                    $room = $this->route('room');
-                    $staying = $room instanceof Room ? $room->peopleStaying() : 0;
-
-                    if ((int) $value < $staying) {
-                        $fail("{$staying} people are staying in this room, so it must be available for at least {$staying}.");
-                    }
-                },
-            ],
+            'capacity' => ['required', 'integer', 'between:1,100'],
             'area_sqm' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'monthly_rent' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'amenities' => ['array'],

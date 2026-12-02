@@ -56,7 +56,7 @@ function something()
 
 /**
  * Let rooms 101 to 103 at Al Quoz and 101 at Jebel Ali, for tests that seed
- * the portfolio without the contracts and stays a room's occupancy follows.
+ * the portfolio without the contracts a room's occupancy follows.
  */
 function letDemoRooms(): void
 {

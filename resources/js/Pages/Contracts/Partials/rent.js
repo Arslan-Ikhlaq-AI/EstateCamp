@@ -29,6 +29,13 @@ export function standardRent(line, properties) {
 }
 
 /**
+ * How many people the chosen rooms sleep together; apartments and shops add none.
+ */
+export function sleepsTotal(lines, properties) {
+    return lines.reduce((sum, line) => sum + (line.unit_type === 'room' ? (unitOf(line, properties)?.capacity ?? 0) : 0), 0);
+}
+
+/**
  * The list price of every line together, or null when any unit has none.
  */
 export function standardTotal(lines, properties) {

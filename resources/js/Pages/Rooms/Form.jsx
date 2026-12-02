@@ -328,7 +328,7 @@ export default function Form({ room, propertyId, currency, properties, layouts, 
                                     max={100}
                                     error={errors.capacity}
                                 />
-                                {/* Whether the room is taken follows contracts, rentals and check-ins, so it is shown, not edited. */}
+                                {/* Whether the room is taken follows contracts and rentals, so it is shown, not edited. */}
                                 <Field>
                                     <FieldLabel htmlFor="is_occupied">{t('roomForm.fields.occupied')}</FieldLabel>
                                     <InputGroup>

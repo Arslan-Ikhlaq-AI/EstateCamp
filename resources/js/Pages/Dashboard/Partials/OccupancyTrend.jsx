@@ -18,8 +18,8 @@ import { useMemo } from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 
 /**
- * How many people were staying at the end of each month, from check-in and
- * check-out dates, with today's count and the change over the window.
+ * How many people were living there at the end of each month, from the number
+ * each running contract and rental is for, with today's count and the change over the window.
  */
 export default function OccupancyTrend({ trend, className }) {
     const { t, locale, dir, isRtl, formatNumber } = useTranslation();

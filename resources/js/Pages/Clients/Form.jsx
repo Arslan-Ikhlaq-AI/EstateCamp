@@ -4,9 +4,6 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
-import { Building2Icon, UserIcon } from 'lucide-react';
-
-const TYPE_ICONS = { company: Building2Icon, individual: UserIcon };
 
 const FIELDS = [
     'client_type', 'name', 'contact_person_name', 'email', 'phone', 'trade_license_number', 'tax_registration_number',
@@ -15,15 +12,26 @@ const FIELDS = [
 
 const DEFAULTS = { client_type: 'company', status: 'active', id_type: 'passport' };
 
-export default function Form({ client, defaultType = 'company', types, statuses, idTypes }) {
+/**
+ * Adding or editing a client. Which kind is fixed by where it is opened:
+ * Clients adds companies (who sign contracts), Individuals adds people
+ * (who rent short-term). An existing client keeps their kind.
+ */
+export default function Form({ client, defaultType = 'company', statuses, idTypes }) {
     const { t } = useTranslation();
     const isEditing = client !== null;
     const defaults = { ...DEFAULTS, client_type: defaultType };
     const form = useForm(Object.fromEntries(FIELDS.map((field) => [field, client?.[field] ?? defaults[field] ?? ''])));
     const { data, setData, errors, processing } = form;
     const isCompany = data.client_type === 'company';
-    const title = isEditing ? t('leasing.clients.form.editTitle') : t('leasing.clients.form.addTitle');
     const isPersonList = (client?.client_type ?? defaultType) === 'individual';
+    const title = isPersonList
+        ? isEditing
+            ? t('leasing.clients.form.editPersonTitle')
+            : t('leasing.individuals.add')
+        : isEditing
+          ? t('leasing.clients.form.editTitle')
+          : t('leasing.clients.form.addTitle');
     const listTitle = isPersonList ? t('leasing.individuals.title') : t('leasing.clients.title');
     const listHref = isPersonList ? route('individuals.index') : route('clients.index');
 
@@ -38,24 +46,17 @@ export default function Form({ client, defaultType = 'company', types, statuses,
             <FormShell
                 breadcrumbs={[{ label: listTitle, href: listHref }, { label: isEditing ? client.name : title }]}
                 title={title}
-                description={t('leasing.clients.form.description')}
+                description={isPersonList ? t('leasing.clients.form.personDescription') : t('leasing.clients.form.description')}
                 cancelHref={isEditing ? route('clients.show', client.id) : listHref}
                 submitLabel={isEditing ? t('leasing.common.saveChanges') : t('leasing.clients.form.save')}
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('leasing.clients.form.identity.title')} description={t('leasing.clients.form.identity.description')}>
+                <FormSection
+                    title={isCompany ? t('leasing.clients.form.identity.title') : t('leasing.clients.form.identity.personTitle')}
+                    description={isCompany ? t('leasing.clients.form.identity.description') : t('leasing.clients.form.identity.personDescription')}
+                >
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                        <ChoiceField
-                            id="client_type"
-                            label={t('leasing.clients.form.fields.type')}
-                            value={data.client_type}
-                            onChange={(value) => setData('client_type', value)}
-                            options={types.map((type) => ({ value: type, label: t(`leasing.partyTypes.${type}`), icon: TYPE_ICONS[type] }))}
-                            description={t('leasing.clients.form.typeHint')}
-                            error={errors.client_type}
-                            className="sm:col-span-2"
-                        />
                         <TextField
                             {...bind('name')}
                             label={isCompany ? t('leasing.clients.form.fields.companyName') : t('leasing.clients.form.fields.fullName')}

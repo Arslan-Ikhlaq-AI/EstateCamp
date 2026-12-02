@@ -212,6 +212,11 @@ class RoomRentalController extends Controller
                 'otherPaid' => $roomRental->paidFor('other'),
                 'canChangeRent' => ! $roomRental->payments->contains(fn (RentalPayment $payment) => $payment->purpose === 'rent' && ! $payment->isVoid()),
             ],
+            'occupants' => OccupantController::ofAgreement($roomRental),
+            'occupantsCan' => [
+                'add' => $roomRental->isActive() && $request->user()->can('occupants.create'),
+                'takeOff' => $request->user()->can('occupants.edit'),
+            ],
             'statement' => array_slice($roomRental->rentMonths($roomRental->start_date, today()), -self::STATEMENT_MONTHS),
             'payments' => $roomRental->payments->map(fn (RentalPayment $payment) => RentalPaymentController::details($payment)),
             'cheques' => $cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque)),
@@ -240,9 +245,11 @@ class RoomRentalController extends Controller
             'rental' => [
                 ...self::listDetails($roomRental, $roomRental->rentStanding()),
                 'canChangeRent' => ! $roomRental->payments()->where('purpose', 'rent')->where('status', 'cleared')->exists(),
+                'occupants' => $roomRental->occupants()->count(),
                 'form' => [
                     'start_date' => $roomRental->start_date->toDateString(),
                     'monthly_rent' => (float) $roomRental->monthly_rent,
+                    'people_count' => $roomRental->people_count,
                     'security_deposit' => (float) $roomRental->security_deposit,
                 ],
                 ...ExtraPaymentController::ofAgreement($roomRental),
@@ -328,6 +335,7 @@ class RoomRentalController extends Controller
             'property' => $rental->property?->only(['id', 'name', 'code']),
             'rooms' => $rental->rooms->map(fn (Room $room) => ['id' => $room->id, 'number' => $room->room_number, 'capacity' => $room->capacity])->values()->all(),
             'monthlyRent' => (float) $rental->monthly_rent,
+            'people' => $rental->people_count,
             'securityDeposit' => (float) $rental->security_deposit,
             'startDate' => $rental->start_date->toDateString(),
             'movedOutOn' => $rental->moved_out_on?->toDateString(),

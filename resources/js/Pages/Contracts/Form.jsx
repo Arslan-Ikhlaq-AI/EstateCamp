@@ -17,7 +17,7 @@ import { useState } from 'react';
 import DocumentFields from '../Properties/Partials/DocumentFields';
 import ClientPicker, { emptyClient } from './Partials/ClientPicker';
 import RentedSummary from './Partials/RentedSummary';
-import { shareRent, standardTotal } from './Partials/rent';
+import { shareRent, sleepsTotal, standardTotal } from './Partials/rent';
 import UnitPicker from './Partials/UnitPicker';
 
 const CYCLE_MONTHS = { monthly: 1, quarterly: 3, semi_annual: 6, annual: 12 };
@@ -52,6 +52,7 @@ function initialData(contract, clientId, clients) {
             start_date: '',
             end_date: '',
             billing_cycle: 'monthly',
+            people_count: '',
             payment_terms_days: 7,
             security_deposit: '',
             ...extraPaymentValues(),
@@ -78,6 +79,7 @@ function initialData(contract, clientId, clients) {
         start_date: contract.start_date,
         end_date: contract.end_date,
         billing_cycle: contract.billing_cycle,
+        people_count: contract.people_count,
         payment_terms_days: contract.payment_terms_days,
         security_deposit: contract.security_deposit ?? '',
         ...extraPaymentValues(contract.commission, contract.deposit),
@@ -100,7 +102,7 @@ function initialData(contract, clientId, clients) {
 
 /**
  * The contract being edited at a glance: its number and status, the client
- * with their contact details, who is staying and what is owed.
+ * with their contact details, the people added to it and what is owed.
  */
 function ContractOverview({ contract, currency }) {
     const { t, formatMoney } = useTranslation();
@@ -136,7 +138,7 @@ function ContractOverview({ contract, currency }) {
                         client.client_type === 'company'
                             ? { label: t('leasing.clients.form.fields.tradeLicense'), value: client.trade_license_number }
                             : { label: t(`leasing.idTypes.${client.id_type ?? 'passport'}`), value: client.id_number },
-                        { label: t('leasing.contracts.form.overview.staying'), value: t('leasing.contracts.form.overview.people', { count: contract.staying }) },
+                        { label: t('leasing.contracts.form.overview.occupants'), value: t('leasing.contracts.form.overview.occupantsValue', { count: contract.occupants, people: contract.people_count }) },
                         { label: t('leasing.contracts.form.overview.balance'), value: formatMoney(contract.balance, currency) },
                     ]}
                 />
@@ -186,13 +188,15 @@ export default function Form({ contract, clientId, currency, clients, clientType
     const isEditing = contract !== null;
     const form = useForm(initialData(contract, clientId, clients));
     const { data, setData, errors, processing } = form;
-    // The rent follows the chosen units' standard rent until it is typed.
+    // The rent follows the chosen units' standard rent until it is typed, and the people what the rooms sleep.
     const [rentTyped, setRentTyped] = useState(isEditing);
+    const [peopleTyped, setPeopleTyped] = useState(isEditing);
     const isKept = Boolean(contract?.hasLockedCheques);
     const pricedLines = (values) => shareRent(values.lines, values.monthly_rent, properties);
     const chequeRows = (values) => scheduleRows(planContractCheques({ ...values, lines: pricedLines(values) }), values.cheques, contract?.cheques ?? [], isKept);
     const rows = chequeRows(data);
     const standard = standardTotal(data.lines, properties);
+    const sleeps = sleepsTotal(data.lines, properties);
     const cycleMonths = CYCLE_MONTHS[data.billing_cycle] ?? 1;
     const monthlyRent = Number(data.monthly_rent) || 0;
     const commissionBase = data.start_date && data.end_date > data.start_date ? monthlyRent * monthsBetween(data.start_date, addDays(data.end_date, 1)) : 0;
@@ -204,7 +208,12 @@ export default function Form({ contract, clientId, currency, clients, clientType
     const bind = (field) => ({ id: field, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
 
     const changeLines = (lines) =>
-        setData((current) => ({ ...current, lines, monthly_rent: rentTyped ? current.monthly_rent : (standardTotal(lines, properties) ?? current.monthly_rent) }));
+        setData((current) => ({
+            ...current,
+            lines,
+            monthly_rent: rentTyped ? current.monthly_rent : (standardTotal(lines, properties) ?? current.monthly_rent),
+            people_count: peopleTyped ? current.people_count : sleepsTotal(lines, properties) || current.people_count,
+        }));
 
     const applyStandardRent = () => {
         setRentTyped(false);
@@ -305,6 +314,25 @@ export default function Form({ contract, clientId, currency, clients, clientType
                     <div className="flex flex-col gap-4">
                         <UnitPicker properties={properties} lines={data.lines} onChange={changeLines} currency={currency} />
                     </div>
+                </FormSection>
+
+                <FormSection title={t('leasing.contracts.form.people.title')} description={t('leasing.contracts.form.people.description')}>
+                    <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                        <TextField
+                            id="people_count"
+                            type="number"
+                            inputMode="numeric"
+                            min={Math.max(1, contract?.occupants ?? 0)}
+                            label={t('leasing.contracts.form.people.field')}
+                            value={data.people_count}
+                            onChange={(value) => {
+                                setPeopleTyped(true);
+                                setData('people_count', value);
+                            }}
+                            error={errors.people_count}
+                            description={sleeps > 0 ? t('leasing.contracts.form.people.sleeps', { count: sleeps }) : t('leasing.contracts.form.people.hint')}
+                        />
+                    </FieldGroup>
                 </FormSection>
 
                 <FormSection title={t('leasing.contracts.form.rent.title')} description={t('leasing.contracts.form.rent.description')}>

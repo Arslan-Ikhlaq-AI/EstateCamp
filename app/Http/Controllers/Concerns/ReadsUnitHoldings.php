@@ -240,7 +240,6 @@ trait ReadsUnitHoldings
 
         $rooms = $property->rooms()
             ->with('roomType:id,name,slug')
-            ->withCount(['occupancies as people_staying' => fn (Builder $stays) => $stays->current()])
             ->get();
 
         return $this->sortedRows($rooms->map(fn (Room $room) => $this->row(
@@ -249,10 +248,7 @@ trait ReadsUnitHoldings
             $byRoom->get($room->id, collect())->pluck(1),
             $room->monthly_rent === null ? null : (float) $room->monthly_rent,
             $to,
-            [
-                'type' => $room->roomType ? ['name' => $room->roomType->name, 'slug' => $room->roomType->slug] : null,
-                'people' => $room->people_staying,
-            ],
+            ['type' => $room->roomType ? ['name' => $room->roomType->name, 'slug' => $room->roomType->slug] : null],
         )));
     }
 

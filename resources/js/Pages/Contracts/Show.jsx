@@ -1,4 +1,5 @@
 import ActionDialog from '@/Components/ActionDialog';
+import AgreementOccupants from '@/Components/AgreementOccupants';
 import ChequeSchedule from '@/Components/ChequeSchedule';
 import DataTable from '@/Components/DataTable';
 import { DetailList, SectionCard } from '@/Components/DetailCards';
@@ -13,7 +14,6 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
 import { todayIso, useLeasingFormat } from '@/hooks/use-leasing-format';
-import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -22,8 +22,6 @@ import {
     CalendarClockIcon,
     CircleCheckIcon,
     FilePlusIcon,
-    LogInIcon,
-    LogOutIcon,
     PencilIcon,
     RefreshCwIcon,
     UsersIcon,
@@ -34,7 +32,6 @@ import {
 import { useState } from 'react';
 import AgreementMoneyCard from '../ExtraPayments/Partials/AgreementMoneyCard';
 import DocumentsOnFile from '../HeadLeases/Partials/DocumentsOnFile';
-import CheckOutDialog from '../Occupants/Partials/CheckOutDialog';
 
 function TerminateDialog({ contract, open, onOpenChange }) {
     const { t } = useTranslation();
@@ -100,47 +97,11 @@ function ChequeFigure({ label, value, tone = 'muted' }) {
     );
 }
 
-export default function Show({ contract, lines, stays, invoices, documents, totals, nextPeriod, cheques, chequeStats, banks, chequeStatuses, can, currency, settlementMethods }) {
+export default function Show({ contract, lines, occupants, invoices, documents, totals, nextPeriod, cheques, chequeStats, banks, chequeStatuses, can, currency, settlementMethods }) {
     const { t, formatCurrency, formatMoney, formatDate, formatNumber } = useTranslation();
-    // `can` holds what this contract allows the user next; this is what they may do anywhere.
-    const hasPermission = useCan();
     const { period, lineLabel } = useLeasingFormat();
     const [isTerminating, setIsTerminating] = useState(false);
-    const [checkingOut, setCheckingOut] = useState(null);
-    const current = stays.filter((stay) => stay.checkOutDate === null);
-    const past = stays.filter((stay) => stay.checkOutDate !== null);
-    const capacity = lines.reduce((sum, line) => sum + line.capacity, 0);
-    const firstHousingLine = lines.find((line) => line.housesOccupants);
-
-    const stayColumns = (withCheckOut) => [
-        {
-            id: 'name',
-            header: t('leasing.occupants.columns.name'),
-            cell: (stay) => (
-                <div className="flex flex-col">
-                    <Link href={route('occupants.show', stay.occupant.id)} className="font-medium underline-offset-4 hover:text-brand-ink hover:underline" dir="auto">
-                        {stay.occupant.name}
-                    </Link>
-                    <span className="text-xs text-muted-foreground">{stay.occupant.employeeNumber || t(`gender.${stay.occupant.gender}`)}</span>
-                </div>
-            ),
-        },
-        {
-            id: 'room',
-            header: t('leasing.occupants.columns.room'),
-            cell: (stay) => (
-                <div className="flex flex-col text-sm">
-                    <span>{t('leasing.lines.roomName', { room: stay.roomNumber })}</span>
-                    <span className="text-xs text-muted-foreground" dir="auto">{stay.propertyName}</span>
-                </div>
-            ),
-        },
-        {
-            id: 'dates',
-            header: withCheckOut ? t('leasing.occupants.columns.since') : t('leasing.occupants.columns.stayed'),
-            cell: (stay) => <span className="text-sm tabular-nums">{withCheckOut ? formatDate(stay.checkInDate) : period(stay.checkInDate, stay.checkOutDate)}</span>,
-        },
-    ];
+    const sleeps = lines.reduce((sum, line) => sum + line.capacity, 0);
 
     return (
         <DashboardLayout>
@@ -178,12 +139,6 @@ export default function Show({ contract, lines, stays, invoices, documents, tota
                                 {t('leasing.contracts.renew')}
                             </PostButton>
                         )}
-                        {can.checkIn && firstHousingLine && (
-                            <Button variant="outline" nativeButton={false} render={<Link href={route('occupancies.create', { contract_line: firstHousingLine.id })} />}>
-                                <LogInIcon data-icon="inline-start" />
-                                {t('leasing.checkIn.button')}
-                            </Button>
-                        )}
                         {can.invoice && (
                             <PostButton href={route('contracts.invoices.store', contract.id)} icon={FilePlusIcon}>
                                 {t('leasing.contracts.invoiceNext', { period: period(nextPeriod.start, nextPeriod.end) })}
@@ -216,10 +171,14 @@ export default function Show({ contract, lines, stays, invoices, documents, tota
                 />
                 <StatCard
                     icon={UsersIcon}
-                    label={t('leasing.contracts.show.staying')}
-                    value={capacity > 0 ? `${formatNumber(current.length)} / ${formatNumber(capacity)}` : '—'}
-                    meter={capacity > 0 ? (current.length / capacity) * 100 : undefined}
-                    detail={capacity > 0 ? t('leasing.contracts.show.stayingDetail') : t('leasing.contracts.show.noHousing')}
+                    label={t('leasing.contracts.show.people')}
+                    value={formatNumber(contract.people)}
+                    meter={contract.people > 0 ? Math.min(100, (occupants.length / contract.people) * 100) : undefined}
+                    detail={
+                        sleeps > 0
+                            ? t('leasing.contracts.show.peopleDetail', { added: formatNumber(occupants.length), sleeps: formatNumber(sleeps) })
+                            : t('leasing.contracts.show.peopleAdded', { added: formatNumber(occupants.length) })
+                    }
                 />
                 <StatCard
                     icon={CalendarClockIcon}
@@ -308,64 +267,20 @@ export default function Show({ contract, lines, stays, invoices, documents, tota
                                     ),
                                 },
                                 {
-                                    id: 'occupancy',
-                                    header: t('leasing.contracts.show.columns.occupancy'),
+                                    id: 'sleeps',
+                                    header: t('leasing.contracts.show.columns.sleeps'),
                                     cell: (line) =>
-                                        line.housesOccupants ? (
-                                            <span className={cn('text-sm tabular-nums', line.staying >= line.capacity && 'font-medium')}>
-                                                {t('leasing.contracts.show.occupancy', { staying: line.staying, capacity: line.capacity })}
-                                            </span>
+                                        line.capacity > 0 ? (
+                                            <span className="text-sm tabular-nums">{t('leasing.contracts.show.sleeps', { count: line.capacity })}</span>
                                         ) : (
                                             <span className="text-sm text-muted-foreground">—</span>
                                         ),
                                 },
                             ]}
-                            actions={
-                                can.checkIn
-                                    ? (line) =>
-                                          line.housesOccupants && line.staying < line.capacity ? (
-                                              <Button variant="outline" size="sm" nativeButton={false} render={<Link href={route('occupancies.create', { contract_line: line.id })} />}>
-                                                  <LogInIcon data-icon="inline-start" />
-                                                  {t('leasing.checkIn.button')}
-                                              </Button>
-                                          ) : null
-                                    : undefined
-                            }
                         />
                     </SectionCard>
 
-                    {capacity > 0 && (
-                        <SectionCard
-                            title={t('leasing.contracts.show.peopleStaying', { count: current.length })}
-                            description={t('leasing.contracts.show.peopleStayingDescription')}
-                            flush
-                        >
-                            {current.length === 0 ? (
-                                <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5 lg:px-6">{t('leasing.contracts.show.nobodyStaying')}</p>
-                            ) : (
-                                <DataTable
-                                    rows={current}
-                                    columns={stayColumns(true)}
-                                    actions={
-                                        hasPermission('occupants.check_in')
-                                            ? (stay) => (
-                                                  <Button variant="outline" size="sm" onClick={() => setCheckingOut(stay)}>
-                                                      <LogOutIcon data-icon="inline-start" />
-                                                      {t('leasing.occupants.checkOut.button')}
-                                                  </Button>
-                                              )
-                                            : undefined
-                                    }
-                                />
-                            )}
-                        </SectionCard>
-                    )}
-
-                    {past.length > 0 && (
-                        <SectionCard title={t('leasing.contracts.show.pastStays', { count: past.length })} flush>
-                            <DataTable rows={past} columns={stayColumns(false)} />
-                        </SectionCard>
-                    )}
+                    <AgreementOccupants occupants={occupants} people={contract.people} canAdd={can.addOccupants} canTakeOff={can.takeOffOccupants} agreement={`contract:${contract.id}`} />
 
                     <SectionCard title={t('leasing.invoices.title')} description={t('leasing.contracts.show.invoicesDescription')} flush>
                         {invoices.length === 0 ? (
@@ -454,15 +369,6 @@ export default function Show({ contract, lines, stays, invoices, documents, tota
             </div>
 
             {isTerminating && <TerminateDialog contract={contract} open onOpenChange={(open) => !open && setIsTerminating(false)} />}
-
-            {checkingOut && (
-                <CheckOutDialog
-                    key={checkingOut.id}
-                    stay={{ ...checkingOut, occupantName: checkingOut.occupant.name }}
-                    open
-                    onOpenChange={(open) => !open && setCheckingOut(null)}
-                />
-            )}
         </DashboardLayout>
     );
 }

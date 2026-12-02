@@ -44,6 +44,7 @@ function extraPaymentContract(array $overrides = []): array
         'billing_cycle' => 'monthly',
         'payment_terms_days' => 7,
         'monthly_rent' => 4000,
+        'people_count' => 2,
         'lines' => [['unit_type' => 'apartment', 'property_id' => test()->property->id, 'apartment_id' => test()->apartment->id]],
         ...$overrides,
     ];
@@ -63,6 +64,7 @@ function extraPaymentRental(array $overrides = []): array
         'room_ids' => [test()->room->id],
         'start_date' => '2026-10-01',
         'monthly_rent' => 2000,
+        'people_count' => 2,
         'first_payment' => 'later',
         ...$overrides,
     ];

@@ -126,16 +126,6 @@ class Room extends Model
     }
 
     /**
-     * Stays in the room, past and present.
-     *
-     * @return HasMany<Occupancy, $this>
-     */
-    public function occupancies(): HasMany
-    {
-        return $this->hasMany(Occupancy::class);
-    }
-
-    /**
      * Short-term rentals that hold the room, ended ones included.
      *
      * @return BelongsToMany<RoomRental, $this>
@@ -148,12 +138,12 @@ class Room extends Model
     /**
      * Set `is_occupied` from today's agreements: the room is occupied while
      * a running contract or short-term rental holds it, from the agreement's
-     * first day, or while anyone is staying in it. Agreements, check-ins and
-     * check-outs call this; it is not set by hand.
+     * first day to its last. Nobody checks in. Agreements call this; it is
+     * not set by hand.
      */
     public function recalculateOccupancy(): void
     {
-        $this->update(['is_occupied' => $this->isHeld() || $this->peopleStaying() > 0]);
+        $this->update(['is_occupied' => $this->isHeld()]);
     }
 
     /**
@@ -169,13 +159,5 @@ class Room extends Model
             ->whereHas('contract', fn (Builder $contracts) => $contracts->where('status', 'active'))
             ->exists()
             || $this->roomRentals()->active()->whereDate('room_rentals.start_date', '<=', today())->exists();
-    }
-
-    /**
-     * People staying in the room today.
-     */
-    public function peopleStaying(): int
-    {
-        return $this->occupancies()->current()->count();
     }
 }

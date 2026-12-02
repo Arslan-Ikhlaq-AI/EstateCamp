@@ -7,6 +7,7 @@ use App\Models\Client;
 use App\Models\Company;
 use App\Models\Room;
 use App\Models\RoomRental;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -38,6 +39,7 @@ class RoomRentalRequest extends CompanyScopedRequest
         $terms = [
             'start_date' => ['required', 'date'],
             'monthly_rent' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'people_count' => ['required', 'integer', 'min:1', 'max:10000', $this->notFewerThanOccupants()],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             ...$this->extraPaymentRules(),
         ];
@@ -122,6 +124,20 @@ class RoomRentalRequest extends CompanyScopedRequest
     }
 
     /**
+     * A rental being edited can't be for fewer people than are already on it.
+     */
+    private function notFewerThanOccupants(): Closure
+    {
+        $placed = $this->route('roomRental')?->occupants()->count() ?? 0;
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($placed) {
+            if ((int) $value < $placed) {
+                $fail("{$placed} people are already on this rental, so it must be for at least {$placed}.");
+            }
+        };
+    }
+
+    /**
      * Why this rental cannot start, by field.
      *
      * @return array<string, string>
@@ -153,6 +169,7 @@ class RoomRentalRequest extends CompanyScopedRequest
     {
         return [
             'monthly_rent' => $this->validated('monthly_rent'),
+            'people_count' => $this->validated('people_count'),
             'security_deposit' => $this->validated('security_deposit') ?? 0,
             'start_date' => Carbon::parse($this->validated('start_date'))->toDateString(),
         ];
@@ -179,6 +196,7 @@ class RoomRentalRequest extends CompanyScopedRequest
             'property_id' => 'property',
             'room_ids' => 'rooms',
             'monthly_rent' => 'monthly rent',
+            'people_count' => 'number of people',
             'security_deposit' => 'security deposit',
             'payment_method' => 'payment method',
             'payment_reference' => 'reference',

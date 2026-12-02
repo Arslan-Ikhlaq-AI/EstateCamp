@@ -20,7 +20,8 @@ export const emptyClient = () => ({
  * buttons choose between one of the company's clients and a new client
  * entered here and saved with the contract, and only the chosen one's
  * fields show. `data` holds `client_mode` ('existing' or 'new'), `client_id`
- * and `new_client`. Rendered inside a two-column field grid.
+ * and `new_client`. With one client type allowed (contracts are for
+ * companies) its choice is not shown. Rendered inside a two-column field grid.
  */
 export default function ClientPicker({ clients, clientTypes, idTypes, data, setData, errors }) {
     const { t } = useTranslation();
@@ -62,12 +63,14 @@ export default function ClientPicker({ clients, clientTypes, idTypes, data, setD
                 />
             ) : (
                 <>
-                    <ChoiceField
-                        {...bindNew('client_type')}
-                        label={t('leasing.clients.form.fields.type')}
-                        options={clientTypes.map((type) => ({ value: type, label: t(`leasing.partyTypes.${type}`), icon: type === 'company' ? Building2Icon : UserIcon }))}
-                        className="sm:col-span-2"
-                    />
+                    {clientTypes.length > 1 && (
+                        <ChoiceField
+                            {...bindNew('client_type')}
+                            label={t('leasing.clients.form.fields.type')}
+                            options={clientTypes.map((type) => ({ value: type, label: t(`leasing.partyTypes.${type}`), icon: type === 'company' ? Building2Icon : UserIcon }))}
+                            className="sm:col-span-2"
+                        />
+                    )}
                     <TextField
                         {...bindNew('name')}
                         label={isCompany ? t('leasing.clients.form.fields.companyName') : t('leasing.clients.form.fields.fullName')}

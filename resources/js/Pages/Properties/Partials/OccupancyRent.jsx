@@ -208,12 +208,13 @@ function Rent({ rent, currency }) {
 /**
  * Who rents here: the clients as the headline, then companies and
  * individuals, the contracts, the short-term rentals and the people
- * staying against the places the rooms sleep.
+ * living here (the number on each contract and rental) against the places
+ * the rooms sleep.
  */
 function Tenants({ tenancy }) {
     const { t, formatNumber } = useTranslation();
     const isDrawn = useDrawn();
-    const filled = tenancy.places > 0 ? Math.min(100, (tenancy.staying / tenancy.places) * 100) : 0;
+    const filled = tenancy.places > 0 ? Math.min(100, (tenancy.people / tenancy.places) * 100) : 0;
 
     return (
         <section aria-labelledby="tenants-heading" className="flex min-w-0 flex-col gap-4">
@@ -232,11 +233,11 @@ function Tenants({ tenancy }) {
                 <StatementLine label={t('propertyShow.tenants.shortTerm')} value={formatNumber(tenancy.rentals)} />
                 <div className="flex flex-col gap-2 py-2.5">
                     <div className="flex items-baseline justify-between gap-4">
-                        <dt className="text-sm text-muted-foreground">{t('propertyShow.tenants.staying')}</dt>
+                        <dt className="text-sm text-muted-foreground">{t('propertyShow.tenants.people')}</dt>
                         <dd className="shrink-0 text-sm font-semibold tabular-nums">
                             {tenancy.places > 0
-                                ? t('propertyShow.tenants.stayingOf', { count: formatNumber(tenancy.staying), places: formatNumber(tenancy.places) })
-                                : formatNumber(tenancy.staying)}
+                                ? t('propertyShow.tenants.stayingOf', { count: formatNumber(tenancy.people), places: formatNumber(tenancy.places) })
+                                : formatNumber(tenancy.people)}
                         </dd>
                     </div>
                     {tenancy.places > 0 && (

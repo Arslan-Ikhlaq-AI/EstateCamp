@@ -83,7 +83,7 @@ describe('the company summary', function () {
                 ->where('period.kind', 'all')
                 ->where('previousPeriod', null)
                 ->where('previousCash', null)
-                ->where('occupancy.checkIns', 28)
+                ->where('occupancy.movedIn', 36)
                 ->where('tenancy.signed', 9)
             );
     });
@@ -172,34 +172,33 @@ describe('receivables', function () {
 });
 
 describe('occupancy', function () {
-    test('measures each property and kind of room today, and who is staying', function () {
+    test('measures each property and kind of room today, and how many people live under each client', function () {
         $this->actingAs($this->admin)
             ->get(route('reports.occupancy'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Reports/Occupancy')
-                ->where('summary.staying', 27)
+                ->where('summary.staying', 35)
                 ->where('summary.roomOccupancy', ['total' => 10, 'occupied' => 9, 'available' => 0, 'outOfService' => 1, 'occupancyRate' => 100])
                 ->where('properties.0.roomOccupancy.occupancyRate', 100)
                 ->where('properties.0.potentialRent', 12000)
                 ->has('roomTypes', 1)
                 ->has('vacancies', 0)
-                ->where('gender', ['male' => 25, 'female' => 2])
-                ->where('nationalities.0', ['nationality' => 'Indian', 'group' => 'named', 'count' => 9])
                 ->where('clients.0.name', 'Gulf Builders Contracting L.L.C.')
-                ->where('clients.0.staying', 15)
+                ->where('clients.0.staying', 16)
+                ->where('clients.0.agreements', 1)
                 ->has('trend', 12)
-                ->where('trend.11', ['month' => '2026-10', 'staying' => 27])
+                ->where('trend.11', ['month' => '2026-10', 'staying' => 35])
             );
     });
 
-    test('counts moves in and out over a period, with the year up to it', function () {
+    test('counts people moving in and out with their contracts and rentals over a period, with the year up to it', function () {
         $this->actingAs($this->admin)
             ->get(route('reports.occupancy', ['period' => '2026-02']))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('summary.checkIns', 11)
-                ->where('summary.checkOuts', 0)
+                ->where('summary.movedIn', 5)
+                ->where('summary.movedOut', 0)
                 ->where('trend.0.month', '2025-03')
-                ->where('trend.11', ['month' => '2026-02', 'staying' => 19])
+                ->where('trend.11', ['month' => '2026-02', 'staying' => 22])
             );
     });
 });

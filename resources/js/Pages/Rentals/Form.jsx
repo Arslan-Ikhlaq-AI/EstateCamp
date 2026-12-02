@@ -344,6 +344,9 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
     const isEdit = rental !== null;
     const initialType = defaults?.client_type ?? 'company';
     const [rentTyped, setRentTyped] = useState(isEdit);
+    // The number of people follows what the chosen rooms sleep until it is typed.
+    const [peopleTyped, setPeopleTyped] = useState(isEdit);
+    const sleepsOf = (chosen) => chosen.reduce((sum, room) => sum + (room.capacity ?? 0), 0) || '';
 
     const form = useForm(
         isEdit
@@ -368,6 +371,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                   room_ids: defaults?.room_ids ?? [],
                   start_date: todayIso(),
                   monthly_rent: standardRent(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
+                  people_count: sleepsOf(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
                   security_deposit: '',
                   ...extraPaymentValues(),
                   first_payment: 'now',
@@ -394,9 +398,17 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
             ...current,
             room_ids: roomIds,
             monthly_rent: rentTyped ? current.monthly_rent : standardRent(rooms.filter((room) => roomIds.includes(room.id))),
+            people_count: peopleTyped ? current.people_count : sleepsOf(rooms.filter((room) => roomIds.includes(room.id))),
         }));
 
-    const chooseProperty = (propertyId) => setData((current) => ({ ...current, property_id: propertyId, room_ids: [], monthly_rent: rentTyped ? current.monthly_rent : '' }));
+    const chooseProperty = (propertyId) =>
+        setData((current) => ({
+            ...current,
+            property_id: propertyId,
+            room_ids: [],
+            monthly_rent: rentTyped ? current.monthly_rent : '',
+            people_count: peopleTyped ? current.people_count : '',
+        }));
 
     const choosePaymentMethod = (method) => setData((current) => ({ ...current, payment_method: method, payment_reference: method === 'bank_transfer' ? current.payment_reference : '' }));
 
@@ -460,6 +472,18 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                             currency={currency}
                             suffix={t('finance.rentals.form.perMonth')}
                             description={chosenRent !== '' ? t('finance.rentals.form.rentHint', { amount: formatMoney(chosenRent, currency) }) : undefined}
+                        />
+                        <TextField
+                            {...bind('people_count')}
+                            onChange={(value) => {
+                                setPeopleTyped(true);
+                                setData('people_count', value);
+                            }}
+                            type="number"
+                            inputMode="numeric"
+                            min={Math.max(1, rental?.occupants ?? 0)}
+                            label={t('finance.rentals.form.people')}
+                            description={t('finance.rentals.form.peopleHint')}
                         />
                     </FieldGroup>
                 </FormSection>

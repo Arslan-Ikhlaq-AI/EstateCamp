@@ -106,7 +106,6 @@ test('a unit whose contract ends this month is available in the next', function 
         ->assertInertia(fn (Assert $page) => $page
             ->where('period.from', '2026-10-01')
             ->where('period.to', '2026-10-31')
-            ->where('includesToday', true)
             ->where('rooms.0.allocation', 'contract')
             ->where('rooms.0.freeFrom', '2026-10-26')
             ->where('summaries.rooms.freeing', 1)
@@ -119,7 +118,6 @@ test('a unit whose contract ends this month is available in the next', function 
         ->get(route('properties.allocation', [$this->property, 'period' => '2026-11']))
         ->assertInertia(fn (Assert $page) => $page
             ->where('period.kind', 'month')
-            ->where('includesToday', false)
             ->where('rooms.0.allocation', 'empty')
             ->where('summaries.rooms.available', 1)
             ->where('summaries.rooms.rent.overall', 0)

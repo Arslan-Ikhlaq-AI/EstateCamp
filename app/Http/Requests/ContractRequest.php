@@ -12,6 +12,7 @@ use App\Models\ContractLine;
 use App\Models\Room;
 use App\Models\RoomRental;
 use App\Models\Shop;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\Rule;
@@ -40,12 +41,13 @@ class ContractRequest extends CompanyScopedRequest
     {
         return [
             'client_mode' => ['required', Rule::in(['existing', 'new'])],
-            'client_id' => ['nullable', 'required_if:client_mode,existing', 'integer', $this->existsInCompany('clients')],
+            'client_id' => ['nullable', 'required_if:client_mode,existing', 'integer', $this->existsInCompany('clients'), $this->isCompanyClient()],
             ...$this->newClientRules(),
             'ejari_number' => ['nullable', 'string', 'max:50'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
             'billing_cycle' => ['required', Rule::in(array_keys(Contract::BILLING_CYCLES))],
+            'people_count' => ['required', 'integer', 'min:1', 'max:10000', $this->notFewerThanOccupants()],
             'payment_terms_days' => ['required', 'integer', 'between:0,120'],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'monthly_rent' => ['required', 'numeric', 'min:0', 'max:100000000'],
@@ -87,7 +89,8 @@ class ContractRequest extends CompanyScopedRequest
 
         return [
             'new_client' => ['nullable', 'array'],
-            'new_client.client_type' => [Rule::requiredIf($isNew), 'nullable', Rule::in(Client::TYPES)],
+            // Contracts are for companies; a person rents rooms short-term instead.
+            'new_client.client_type' => [Rule::requiredIf($isNew), 'nullable', Rule::in(['company'])],
             'new_client.name' => [Rule::requiredIf($isNew), 'nullable', 'string', 'max:255'],
             'new_client.contact_person_name' => ['nullable', 'string', 'max:255'],
             'new_client.phone' => ['nullable', 'string', 'max:40'],
@@ -148,6 +151,35 @@ class ContractRequest extends CompanyScopedRequest
         });
 
         $this->merge(['lines' => $lines->all()]);
+    }
+
+    /**
+     * Contracts are made with companies. A contract already made with a
+     * person, before that rule, may keep them.
+     */
+    private function isCompanyClient(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) {
+            $isCompany = Client::query()->whereKey($value)->where('client_type', 'company')->exists();
+
+            if (! $isCompany && (int) $value !== $this->route('contract')?->client_id) {
+                $fail('Contracts are for companies. Rent rooms to a person as a short-term rental instead.');
+            }
+        };
+    }
+
+    /**
+     * A contract being edited can't be for fewer people than are already on it.
+     */
+    private function notFewerThanOccupants(): Closure
+    {
+        $placed = $this->route('contract')?->occupants()->count() ?? 0;
+
+        return function (string $attribute, mixed $value, Closure $fail) use ($placed) {
+            if ((int) $value < $placed) {
+                $fail("{$placed} people are already on this contract, so it must be for at least {$placed}.");
+            }
+        };
     }
 
     /**
@@ -271,6 +303,7 @@ class ContractRequest extends CompanyScopedRequest
             'documents.*.file' => 'file',
             'documents.*.expires_on' => 'expiry date',
             'billing_cycle' => 'billing cycle',
+            'people_count' => 'number of people',
             'payment_terms_days' => 'payment terms',
             'lines.*.unit_type' => 'unit type',
             'lines.*.property_id' => 'property',
@@ -292,6 +325,7 @@ class ContractRequest extends CompanyScopedRequest
     {
         return [
             'documents.*.file.required_without' => 'Upload the file.',
+            'new_client.client_type.in' => 'Contracts are for companies. Rent rooms to a person as a short-term rental instead.',
             'lines.required' => 'Choose at least one room, apartment or shop the client rents.',
             'lines.*.start_date.after_or_equal' => 'A line cannot start before the contract.',
             'lines.*.end_date.before_or_equal' => 'A line cannot run past the end of the contract.',

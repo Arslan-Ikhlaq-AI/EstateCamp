@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Company;
 use App\Models\Contract;
+use App\Models\ContractLine;
 use App\Models\Property;
 use Illuminate\Database\Seeder;
 
@@ -46,6 +47,11 @@ class ContractSeeder extends Seeder
 
             foreach ($lines as $line) {
                 $this->saveLine($company, $contract, $line);
+            }
+
+            // As many people as its rooms sleep, until someone changes it.
+            if (! $contract->people_count) {
+                $contract->update(['people_count' => max(1, (int) $contract->lines()->with('room:id,capacity')->get()->sum(fn (ContractLine $line) => $line->capacity()))]);
             }
 
             $contract->syncUnitStatuses();

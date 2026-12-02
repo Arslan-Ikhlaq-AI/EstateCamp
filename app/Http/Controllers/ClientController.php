@@ -11,7 +11,6 @@ use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ContractLine;
 use App\Models\Invoice;
-use App\Models\Occupancy;
 use App\Models\Payment;
 use App\Models\RoomRental;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,7 +26,9 @@ class ClientController extends Controller
     use ListsRecords;
 
     /**
-     * List the company's clients with their contracts, people housed and balance.
+     * List the companies the operator has contracts with: their contracts,
+     * the people living under them and what they owe. People renting for
+     * themselves are listed under Individuals.
      */
     public function index(Request $request): Response
     {
@@ -37,21 +38,20 @@ class ClientController extends Controller
             return Inertia::render('Clients/Index', ['company' => null]);
         }
 
-        $filters = $this->listFilters($request, ['types' => Client::TYPES, 'status' => Client::STATUSES]);
+        $filters = $this->listFilters($request, ['status' => Client::STATUSES]);
 
         return Inertia::render('Clients/Index', [
             'company' => ['currency' => $company->default_currency],
             'filters' => $filters,
             'facets' => [
-                'types' => $this->facetOptions(Client::TYPES, $this->countBy($this->filteredQuery($company, $filters, except: 'types'), 'client_type')),
                 'status' => $this->facetOptions(Client::STATUSES, $this->countBy($this->filteredQuery($company, $filters, except: 'status'), 'status')),
             ],
             'summary' => $this->summary($company),
             'clients' => $this->filteredQuery($company, $filters)
-                ->withCount([
-                    'contracts as active_contracts_count' => fn (Builder $contracts) => $contracts->where('status', 'active'),
-                    'occupants as staying_count' => fn (Builder $occupants) => $occupants->whereHas('currentStay'),
-                ])
+                ->withCount(['contracts as active_contracts_count' => fn (Builder $contracts) => $contracts->where('status', 'active')])
+                ->withSum(['contracts as contract_people' => fn (Builder $contracts) => $contracts->runningOn()], 'people_count')
+                ->withSum(['roomRentals as rental_people' => fn (Builder $rentals) => $rentals->runningOn()], 'people_count')
+                ->withCount(['contractOccupants', 'rentalOccupants'])
                 ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], DB::raw('total - amount_paid'))
                 ->orderBy('name')
                 ->paginate($filters['perPage'])
@@ -65,7 +65,8 @@ class ClientController extends Controller
                     'phone' => $client->phone,
                     'email' => $client->email,
                     'activeContracts' => $client->active_contracts_count,
-                    'staying' => $client->staying_count,
+                    'people' => (int) $client->contract_people + (int) $client->rental_people,
+                    'occupants' => $client->contract_occupants_count + $client->rental_occupants_count,
                     'balance' => round((float) $client->balance, 2),
                 ]),
         ]);
@@ -97,8 +98,8 @@ class ClientController extends Controller
     }
 
     /**
-     * Show a client with their contracts, the people staying for them, and
-     * their invoices and payments.
+     * Show a client with their contracts, how many people live under them,
+     * and their invoices and payments.
      */
     public function show(Request $request, Client $client): Response
     {
@@ -106,24 +107,16 @@ class ClientController extends Controller
 
         $contracts = $client->contracts()
             ->with('lines.room:id,capacity')
-            ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $stays->whereNull('check_out_date')])
             ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], DB::raw('total - amount_paid'))
             ->orderByDesc('start_date')
             ->get()
             ->each(fn (Contract $contract) => $contract->setRelation('client', $client));
-        $stays = Occupancy::query()
-            ->whereNull('check_out_date')
-            ->whereHas('occupant', fn (Builder $occupants) => $occupants->where('client_id', $client->id))
-            ->with(['occupant:id,full_name,employee_number', 'room:id,room_number,property_id', 'room.property:id,name,code', 'contractLine.contract:id,contract_number', 'roomRental:id,rental_number'])
-            ->orderBy('check_in_date')
-            ->get();
         $invoices = $client->invoices()->with('contract:id,contract_number')->orderByDesc('issue_date')->orderByDesc('id')->limit(12)->get();
         $payments = $client->payments()->orderByDesc('received_on')->orderByDesc('id')->limit(8)->get();
         $holdings = ContractLine::query()
             ->whereDate('end_date', '>=', today())
             ->whereHas('contract', fn (Builder $contracts) => $contracts->where('client_id', $client->id)->whereIn('status', ['draft', 'active']))
-            ->with(['property:id,name,code', 'room:id,room_number,capacity', 'apartment:id,apartment_number', 'shop:id,shop_number', 'contract:id,contract_number,status'])
-            ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $stays->whereNull('check_out_date')])
+            ->with(['property:id,name,code', 'room:id,room_number,capacity', 'apartment:id,apartment_number', 'shop:id,shop_number', 'contract:id,contract_number,status,people_count'])
             ->orderBy('property_id')
             ->orderBy('id')
             ->get();
@@ -153,27 +146,18 @@ class ClientController extends Controller
                     'id_type', 'id_number', 'nationality', 'address', 'status', 'notes',
                 ]),
                 'balance' => $client->outstandingBalance(),
-                'occupants' => $client->occupants()->count(),
+                // People living under the client's contracts and rentals today.
+                'people' => (int) $client->contracts()->runningOn()->sum('people_count') + (int) $client->roomRentals()->runningOn()->sum('people_count'),
             ],
             'contracts' => $contracts->map(fn (Contract $contract) => ContractController::listDetails($contract)),
             'holdings' => $holdings->map(fn (ContractLine $line) => [
                 ...ContractController::lineDetails($line),
                 'capacity' => $line->capacity(),
-                'staying' => $line->staying_count,
-                'housesOccupants' => $line->housesOccupants(),
-                'contract' => ['id' => $line->contract->id, 'number' => $line->contract->contract_number, 'status' => $line->contract->status],
+                'contract' => ['id' => $line->contract->id, 'number' => $line->contract->contract_number, 'status' => $line->contract->status, 'people' => $line->contract->people_count],
             ]),
             'documents' => $documents->map(fn (ContractDocument $document) => [
                 ...ContractController::documentDetails($document),
                 'contract' => ['id' => $document->contract->id, 'number' => $document->contract->contract_number],
-            ]),
-            'stays' => $stays->map(fn (Occupancy $stay) => [
-                'id' => $stay->id,
-                'occupant' => ['id' => $stay->occupant->id, 'name' => $stay->occupant->full_name, 'employeeNumber' => $stay->occupant->employee_number],
-                'property' => $stay->room->property->only(['id', 'name', 'code']),
-                'roomNumber' => $stay->room->room_number,
-                'contractNumber' => $stay->contractLine?->contract->contract_number ?? $stay->roomRental?->rental_number,
-                'checkInDate' => $stay->check_in_date->toDateString(),
             ]),
             'invoices' => $invoices->map(fn (Invoice $invoice) => InvoiceController::listDetails($invoice)),
             'cheques' => $upcomingCheques->map(fn (Cheque $cheque) => ChequeController::details($cheque)),
@@ -248,30 +232,36 @@ class ClientController extends Controller
         $search = $filters['search'];
 
         return $company->clients()
+            ->where('client_type', 'company')
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereLike('name', "%{$search}%")
                 ->orWhereLike('contact_person_name', "%{$search}%")
                 ->orWhereLike('email', "%{$search}%")
                 ->orWhereLike('phone', "%{$search}%")
-                ->orWhereLike('trade_license_number', "%{$search}%")
-                ->orWhereLike('id_number', "%{$search}%")))
-            ->when($except !== 'types' && $filters['types'] !== [], fn (Builder $query) => $query->whereIn('client_type', $filters['types']))
+                ->orWhereLike('trade_license_number', "%{$search}%")))
             ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query->whereIn('status', $filters['status']));
     }
 
     /**
+     * The headline numbers for the companies: how many, how many have an
+     * active contract, the people living under their running contracts and
+     * rentals (and how many of those are added by name), and what they owe.
+     *
      * @return array<string, mixed>
      */
     private function summary(Company $company): array
     {
-        $openInvoices = fn () => $company->invoices()->whereNot('status', 'void')->whereColumn('amount_paid', '<', 'total');
+        $isCompany = fn (Builder $clients) => $clients->where('client_type', 'company');
+        $openInvoices = fn () => $company->invoices()->whereHas('client', $isCompany)->whereNot('status', 'void')->whereColumn('amount_paid', '<', 'total');
+        $running = $company->contracts()->runningOn()->whereHas('client', $isCompany)->withCount('occupants')->get(['id', 'people_count'])
+            ->concat($company->roomRentals()->runningOn()->whereHas('client', $isCompany)->withCount('occupants')->get(['id', 'people_count']));
 
         return [
-            'clients' => $company->clients()->count(),
-            'companies' => $company->clients()->where('client_type', 'company')->count(),
-            'individuals' => $company->clients()->where('client_type', 'individual')->count(),
-            'activeContracts' => $company->contracts()->where('status', 'active')->count(),
-            'staying' => $company->occupancies()->whereNull('check_out_date')->count(),
+            'clients' => $company->clients()->where('client_type', 'company')->count(),
+            'withContracts' => $company->clients()->where('client_type', 'company')->whereHas('contracts', fn (Builder $contracts) => $contracts->where('status', 'active'))->count(),
+            'activeContracts' => $company->contracts()->where('status', 'active')->whereHas('client', $isCompany)->count(),
+            'people' => (int) $running->sum('people_count'),
+            'occupants' => (int) $running->sum('occupants_count'),
             'receivable' => round((float) $openInvoices()->sum(DB::raw('total - amount_paid')), 2),
             'overdue' => round((float) $openInvoices()->whereDate('due_date', '<', today())->sum(DB::raw('total - amount_paid')), 2),
         ];

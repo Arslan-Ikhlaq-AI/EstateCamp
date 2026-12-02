@@ -10,7 +10,7 @@ class ContractTerminationRequest extends CompanyScopedRequest
 
     /**
      * Get the validation rules that apply to the request. Termination takes
-     * effect today or on a past date, since occupants check out on it.
+     * effect today or on a past date.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */

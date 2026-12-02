@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Concerns;
 
-use App\Models\Occupancy;
 use App\Models\Property;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
@@ -88,8 +87,7 @@ trait ValidatesUnitEdits
     }
 
     /**
-     * Units with records pointing at them can't be removed, and a room
-     * can't sleep fewer than the people staying in it today.
+     * Units with records pointing at them can't be removed.
      */
     protected function checkUnitEdits(Validator $validator, Property $property): void
     {
@@ -103,30 +101,8 @@ trait ValidatesUnitEdits
 
                 if ($blocked !== []) {
                     $numbers = $property->{$kind}()->whereKey($blocked)->orderBy($column)->pluck($column)->join(', ');
-                    $validator->errors()->add("removed_units.{$kind}", self::UNIT_LABELS[$kind]." {$numbers} can't be removed: it has contracts, stays or maintenance on record.");
+                    $validator->errors()->add("removed_units.{$kind}", self::UNIT_LABELS[$kind]." {$numbers} can't be removed: it has contracts, rentals or maintenance on record.");
                 }
-            }
-        }
-
-        $roomEdits = collect($this->input('unit_edits.rooms', []))->filter(fn (array $edit) => isset($edit['id']));
-
-        if ($roomEdits->isEmpty()) {
-            return;
-        }
-
-        $staying = Occupancy::query()
-            ->current()
-            ->whereIn('room_id', $roomEdits->pluck('id'))
-            ->toBase()
-            ->selectRaw('room_id, count(*) as people')
-            ->groupBy('room_id')
-            ->pluck('people', 'room_id');
-
-        foreach ($roomEdits as $key => $edit) {
-            $people = (int) ($staying[$edit['id']] ?? 0);
-
-            if ((int) $edit['capacity'] < $people) {
-                $validator->errors()->add("unit_edits.rooms.{$key}.capacity", "{$people} people are staying in room {$edit['number']}, so it must be available for at least {$people}.");
             }
         }
     }

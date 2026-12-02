@@ -74,8 +74,8 @@ export default function Summary({ company, prepared, period, previousPeriod, can
                 { label: t('reports.summary.figures.vacant'), value: formatNumber(rooms.available), detail: t('reports.summary.figures.vacantDetail', { count: rooms.outOfService }) },
                 { label: t('reports.summary.figures.rentRoll'), value: money(occupancy.rentRoll), detail: t('reports.summary.figures.rentRollDetail', { amount: money(occupancy.potentialRent) }) },
                 { label: t('reports.summary.figures.vacancyLoss'), value: money(occupancy.potentialRent - occupancy.rentRoll), detail: t('reports.summary.figures.vacancyLossDetail') },
-                { label: t('reports.summary.figures.checkIns'), value: formatNumber(occupancy.checkIns), detail: t('reports.common.inPeriod') },
-                { label: t('reports.summary.figures.checkOuts'), value: formatNumber(occupancy.checkOuts), detail: t('reports.common.inPeriod') },
+                { label: t('reports.summary.figures.movedIn'), value: formatNumber(occupancy.movedIn), detail: t('reports.common.inPeriod') },
+                { label: t('reports.summary.figures.movedOut'), value: formatNumber(occupancy.movedOut), detail: t('reports.common.inPeriod') },
             ],
         },
         {

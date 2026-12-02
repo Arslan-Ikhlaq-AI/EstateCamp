@@ -38,15 +38,13 @@ test('every leasing page opens for a member of the company', function (Closure $
     'add client' => [fn () => route('clients.create'), 'Clients/Form'],
     'edit client' => [fn () => route('clients.edit', Client::first()), 'Clients/Form'],
     'individuals' => [fn () => route('individuals.index'), 'Individuals/Index'],
+    'occupants' => [fn () => route('occupants.index'), 'Occupants/Index'],
+    'add occupants' => [fn () => route('occupants.create'), 'Occupants/Form'],
+    'edit occupant' => [fn () => route('occupants.edit', Occupant::first()), 'Occupants/Form'],
     'contracts' => [fn () => route('contracts.index'), 'Contracts/Index'],
     'contract' => [fn () => route('contracts.show', Contract::first()), 'Contracts/Show'],
     'new contract' => [fn () => route('contracts.create'), 'Contracts/Form'],
     'edit contract' => [fn () => route('contracts.edit', Contract::first()), 'Contracts/Form'],
-    'occupants' => [fn () => route('occupants.index'), 'Occupants/Index'],
-    'occupant' => [fn () => route('occupants.show', Occupant::first()), 'Occupants/Show'],
-    'register occupant' => [fn () => route('occupants.create'), 'Occupants/Form'],
-    'edit occupant' => [fn () => route('occupants.edit', Occupant::first()), 'Occupants/Form'],
-    'check in' => [fn () => route('occupancies.create'), 'Occupancies/CheckIn'],
     'invoices' => [fn () => route('invoices.index'), 'Invoices/Index'],
     'invoice' => [fn () => route('invoices.show', Invoice::first()), 'Invoices/Show'],
     'payments' => [fn () => route('payments.index'), 'Payments/Index'],
@@ -56,7 +54,7 @@ test('every leasing page opens for a member of the company', function (Closure $
 
 test('guests are sent to the login page', function (string $routeName) {
     $this->get(route($routeName))->assertRedirect(route('login'));
-})->with(['landlords.index', 'head-leases.index', 'cheques.index', 'clients.index', 'individuals.index', 'contracts.index', 'occupants.index', 'invoices.index', 'payments.index']);
+})->with(['landlords.index', 'head-leases.index', 'cheques.index', 'clients.index', 'individuals.index', 'occupants.index', 'contracts.index', 'invoices.index', 'payments.index']);
 
 test('users without a company see empty lists and cannot add records', function (string $index, string $create, string $component) {
     $user = User::factory()->create();
@@ -72,8 +70,8 @@ test('users without a company see empty lists and cannot add records', function 
     'head leases' => ['head-leases.index', 'head-leases.create', 'HeadLeases/Index'],
     'clients' => ['clients.index', 'clients.create', 'Clients/Index'],
     'individuals' => ['individuals.index', 'clients.create', 'Individuals/Index'],
+    'occupants' => ['occupants.index', 'occupants.create', 'Occupants/Index'],
     'contracts' => ['contracts.index', 'contracts.create', 'Contracts/Index'],
-    'occupants' => ['occupants.index', 'occupancies.create', 'Occupants/Index'],
     'payments' => ['payments.index', 'payments.create', 'Payments/Index'],
 ]);
 

@@ -15,14 +15,14 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
-import { BanknoteIcon, Building2Icon, FileSignatureIcon, KeyRoundIcon, PencilIcon, ReceiptIcon, UserCheckIcon, UserPlusIcon } from 'lucide-react';
+import { BanknoteIcon, Building2Icon, FileSignatureIcon, KeyRoundIcon, PencilIcon, ReceiptIcon, UserCheckIcon } from 'lucide-react';
 import DocumentsOnFile from '../HeadLeases/Partials/DocumentsOnFile';
 
 function EmptyLine({ children }) {
     return <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5 lg:px-6">{children}</p>;
 }
 
-export default function Show({ client, contracts, stays, invoices, cheques, chequeTotals, payments, holdings, documents, rentals = [], currency }) {
+export default function Show({ client, contracts, invoices, cheques, chequeTotals, payments, holdings, documents, rentals = [], currency }) {
     const { t, formatMoney, formatCurrency, formatDate, formatNumber } = useTranslation();
     const can = useCan();
     const { period, unitsSummary } = useLeasingFormat();
@@ -56,12 +56,6 @@ export default function Show({ client, contracts, stays, invoices, cheques, cheq
                             <Button variant="outline" nativeButton={false} render={<Link href={route('clients.edit', client.id)} />}>
                                 <PencilIcon data-icon="inline-start" />
                                 {t('leasing.common.edit')}
-                            </Button>
-                        )}
-                        {can('occupants.create') && (
-                            <Button variant="outline" nativeButton={false} render={<Link href={route('occupants.create', { client: client.id })} />}>
-                                <UserPlusIcon data-icon="inline-start" />
-                                {t('leasing.occupants.add')}
                             </Button>
                         )}
                         {can('payments_received.create') && (
@@ -107,9 +101,9 @@ export default function Show({ client, contracts, stays, invoices, cheques, cheq
                 <StatCard
                     icon={UserCheckIcon}
                     tone="success"
-                    label={t('leasing.clients.stats.staying')}
-                    value={formatNumber(stays.length)}
-                    detail={t('leasing.holdings.stayingOf', { count: client.occupants })}
+                    label={t('leasing.clients.stats.people')}
+                    value={formatNumber(client.people)}
+                    detail={t('leasing.clients.stats.peopleDetail')}
                 />
             </section>
 
@@ -178,42 +172,6 @@ export default function Show({ client, contracts, stays, invoices, cheques, cheq
                                         cell: (contract) => <span className="tabular-nums">{formatCurrency(contract.monthlyValue, currency)}</span>,
                                     },
                                     { id: 'status', header: t('leasing.common.status'), cell: (contract) => <ContractStatusBadge status={contract.status} /> },
-                                ]}
-                            />
-                        )}
-                    </SectionCard>
-
-                    <SectionCard title={t('leasing.clients.show.staying')} description={t('leasing.clients.show.stayingDescription')} flush>
-                        {stays.length === 0 ? (
-                            <EmptyLine>{t('leasing.clients.show.nobodyStaying')}</EmptyLine>
-                        ) : (
-                            <DataTable
-                                rows={stays}
-                                columns={[
-                                    {
-                                        id: 'name',
-                                        header: t('leasing.occupants.columns.name'),
-                                        cell: (stay) => (
-                                            <div className="flex flex-col">
-                                                <Link href={route('occupants.show', stay.occupant.id)} className="font-medium underline-offset-4 hover:text-brand-ink hover:underline" dir="auto">
-                                                    {stay.occupant.name}
-                                                </Link>
-                                                <span className="text-xs text-muted-foreground">{stay.occupant.employeeNumber || '—'}</span>
-                                            </div>
-                                        ),
-                                    },
-                                    {
-                                        id: 'room',
-                                        header: t('leasing.occupants.columns.room'),
-                                        cell: (stay) => (
-                                            <div className="flex flex-col text-sm">
-                                                <span>{t('leasing.lines.roomName', { room: stay.roomNumber })}</span>
-                                                <span className="text-xs text-muted-foreground" dir="auto">{stay.property.name}</span>
-                                            </div>
-                                        ),
-                                    },
-                                    { id: 'contract', header: t('leasing.contracts.columns.contract'), cell: (stay) => stay.contractNumber },
-                                    { id: 'since', header: t('leasing.occupants.columns.since'), cell: (stay) => <span className="tabular-nums">{formatDate(stay.checkInDate)}</span> },
                                 ]}
                             />
                         )}

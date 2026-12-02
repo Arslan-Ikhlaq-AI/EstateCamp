@@ -40,8 +40,8 @@ export function useHoldingSummary() {
 
 /**
  * Contract lines as one card per property: each room (with how many it
- * sleeps and who is staying), apartment and shop, its monthly amount and, with
- * `showContract`, the contract it is rented under.
+ * sleeps), apartment and shop, its monthly amount and, with `showContract`,
+ * the contract it is rented under.
  */
 export default function PropertyHoldings({ lines, currency, showContract = false }) {
     const { t, formatMoney } = useTranslation();
@@ -97,7 +97,6 @@ export default function PropertyHoldings({ lines, currency, showContract = false
                                 const detail = [
                                     t(`leasing.unitTypes.${line.unitType}`),
                                     line.capacity > 0 && t('common.sleeps', { count: line.capacity }),
-                                    line.housesOccupants && t('leasing.holdings.staying', { count: line.staying ?? 0 }),
                                 ]
                                     .filter(Boolean)
                                     .join(' · ');

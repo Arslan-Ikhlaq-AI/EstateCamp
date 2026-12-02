@@ -1,3 +1,4 @@
+import AgreementOccupants from '@/Components/AgreementOccupants';
 import ChequeSchedule from '@/Components/ChequeSchedule';
 import DataTable from '@/Components/DataTable';
 import { DetailList, SectionCard } from '@/Components/DetailCards';
@@ -74,8 +75,8 @@ function ReceiptActions({ payment, onVoid }) {
  * the term and what was paid towards it, its receipts and cheques, and
  * recording a payment or moving the renter out.
  */
-export default function Show({ rental, statement, payments, cheques, pendingCheques, banks, chequeStatuses, methods, refundMethods, currency, settlementMethods }) {
-    const { t, formatMoney, formatDate, formatCurrency } = useTranslation();
+export default function Show({ rental, occupants, occupantsCan, statement, payments, cheques, pendingCheques, banks, chequeStatuses, methods, refundMethods, currency, settlementMethods }) {
+    const { t, formatMoney, formatDate, formatCurrency, formatNumber } = useTranslation();
     const can = useCan();
     const { period } = useLeasingFormat();
     const place = useRentalPlace();
@@ -277,6 +278,8 @@ export default function Show({ rental, statement, payments, cheques, pendingCheq
                             <ChequeSchedule cheques={cheques} currency={currency} statuses={chequeStatuses} banks={banks} />
                         )}
                     </SectionCard>
+
+                    <AgreementOccupants occupants={occupants} people={rental.people} canAdd={occupantsCan.add} canTakeOff={occupantsCan.takeOff} agreement={`rental:${rental.id}`} />
                 </div>
 
                 <aside className="flex flex-col gap-6">
@@ -323,6 +326,7 @@ export default function Show({ rental, statement, payments, cheques, pendingCheq
                             rows={[
                                 { label: t('finance.rentals.columns.place'), value: `${place(rental)} · ${rental.property?.name ?? ''}` },
                                 { label: t('finance.rentals.form.monthlyRent'), value: formatMoney(rental.monthlyRent, currency) },
+                                { label: t('finance.rentals.form.people'), value: formatNumber(rental.people) },
                                 { label: t('finance.rentals.form.startDate'), value: formatDate(rental.startDate) },
                                 rental.movedOutOn
                                     ? { label: t('finance.rentals.show.movedOut'), value: formatDate(rental.movedOutOn) }

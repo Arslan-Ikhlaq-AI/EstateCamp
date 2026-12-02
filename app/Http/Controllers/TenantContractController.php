@@ -33,8 +33,8 @@ class TenantContractController extends Controller
     /**
      * Show the property's clients, each with their contracts (running and
      * draft ones first, then past ones), and figures for the property as a
-     * whole. What a contract rents, its monthly value and the people staying
-     * count this property only; its cheques, documents and invoices cover
+     * whole. What a contract rents, its monthly value and its people count
+     * this property only; its cheques, documents and invoices cover
      * the whole contract.
      */
     public function show(Request $request, Property $property): Response
@@ -49,7 +49,6 @@ class TenantContractController extends Controller
                 'client' => fn (BelongsTo $client) => $client->withTrashed(),
                 'lines' => fn (HasMany $lines) => $here($lines)
                     ->with(['property:id,name,code', 'room:id,room_number,capacity', 'apartment:id,apartment_number', 'shop:id,shop_number'])
-                    ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $stays->whereNull('check_out_date')])
                     ->orderBy('id'),
                 'documents' => fn (HasMany $documents) => $documents->orderBy('id'),
                 'renewedFrom:id,contract_number',
@@ -65,7 +64,6 @@ class TenantContractController extends Controller
                     ->orderBy('sequence')
                     ->orderBy('id'),
             ])
-            ->withCount(['occupancies as staying_count' => fn (Builder $stays) => $here($stays->whereNull('check_out_date'))])
             ->withSum(['invoices as invoiced' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], 'total')
             ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], DB::raw('total - amount_paid'))
             ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
@@ -160,6 +158,7 @@ class TenantContractController extends Controller
     {
         return [
             ...ContractController::listDetails($contract),
+            'people' => $otherProperties === 0 ? $contract->people_count : $contract->peopleAt($contract->lines->first()->property_id),
             'ejariNumber' => $contract->ejari_number,
             'paymentTermsDays' => $contract->payment_terms_days,
             'securityDeposit' => $contract->security_deposit === null ? null : (float) $contract->security_deposit,
@@ -174,8 +173,6 @@ class TenantContractController extends Controller
             'lines' => $contract->lines->map(fn (ContractLine $line) => [
                 ...ContractController::lineDetails($line),
                 'capacity' => $line->capacity(),
-                'staying' => $line->staying_count,
-                'housesOccupants' => $line->housesOccupants(),
             ])->all(),
             'documents' => $contract->documents->map(fn (ContractDocument $document) => ContractController::documentDetails($document))->all(),
             'cheques' => $contract->cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all(),

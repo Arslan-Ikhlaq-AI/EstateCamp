@@ -8,7 +8,6 @@ use App\Models\Company;
 use App\Models\Contract;
 use App\Models\Invoice;
 use App\Models\MaintenanceVisit;
-use App\Models\Occupancy;
 use App\Models\Payment;
 use App\Models\Property;
 use App\Models\PropertyDocument;
@@ -308,17 +307,15 @@ class DashboardController extends Controller
 
     /**
      * The latest things that happened, newest first: payments received,
-     * invoices issued, check-ins, check-outs and contracts signed, each kind
-     * only for a user who may see it. Events dated in the future (such as a
-     * booked check-in) wait until their day.
+     * invoices issued and contracts signed, each kind only for a user who
+     * may see it. Events dated in the future wait until their day.
      *
-     * @return list<array{id: string, type: string, date: string, subject: string, reference: string|null, room: string|null, amount: float|null, status: string|null, url: string}>
+     * @return list<array{id: string, type: string, date: string, subject: string, reference: string|null, amount: float|null, status: string|null, url: string}>
      */
     private function recentActivity(Company $company, User $user): array
     {
         $event = fn (array $values) => [
             'reference' => null,
-            'room' => null,
             'amount' => null,
             'status' => null,
             ...$values,
@@ -360,23 +357,6 @@ class DashboardController extends Controller
                 'url' => route('invoices.show', $invoice),
             ]));
 
-        $stays = fn (string $column, string $type) => $company->occupancies()
-            ->with(['occupant:id,full_name', 'room:id,room_number'])
-            ->whereNotNull($column)
-            ->whereDate($column, '<=', today())
-            ->latest($column)
-            ->latest('id')
-            ->limit(self::ACTIVITY_ITEMS)
-            ->get()
-            ->map(fn (Occupancy $occupancy) => $event([
-                'id' => "{$type}-{$occupancy->id}",
-                'type' => $type,
-                'date' => $occupancy->{$column}->toDateString(),
-                'subject' => $occupancy->occupant->full_name,
-                'room' => $occupancy->room->room_number,
-                'url' => route('occupants.show', $occupancy->occupant_id),
-            ]));
-
         $contracts = $company->contracts()
             ->with('client:id,name')
             ->whereNotNull('signed_on')
@@ -397,7 +377,6 @@ class DashboardController extends Controller
         return collect()
             ->concat($user->can('payments_received.view') ? $payments : [])
             ->concat($user->can('invoices.view') ? $invoices : [])
-            ->concat($user->can('occupants.view') ? $stays('check_in_date', 'check_in')->concat($stays('check_out_date', 'check_out')) : [])
             ->concat($user->can('contracts.view') ? $contracts : [])
             ->sort(fn (array $first, array $second) => strcmp($second['date'], $first['date']))
             ->take(self::ACTIVITY_ITEMS)
