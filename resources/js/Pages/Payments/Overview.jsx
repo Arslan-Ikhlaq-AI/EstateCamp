@@ -313,7 +313,8 @@ function Breakdown({ title, description, categories, totals, currency, emptyLabe
  */
 function Methods({ methods, currency }) {
     const { t, formatCurrency, formatPercent } = useTranslation();
-    const keys = ['cash', 'bank_transfer', 'cheque', 'card'];
+    // Rent paid from a deposit shows only when there is some.
+    const keys = ['cash', 'bank_transfer', 'cheque', 'card', ...(methods.in.deposit || methods.out.deposit ? ['deposit'] : [])];
 
     return (
         <Card>

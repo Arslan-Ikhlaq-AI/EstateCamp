@@ -11,10 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One of a company's regional sub-offices, between the head office and its
- * camps and buildings. Switched off, it stays on the staff already placed
- * there but is no longer offered.
+ * camps and buildings, which it looks after. Switched off, it stays on the
+ * staff already placed there but is no longer offered.
  */
-#[Fillable(['name', 'code', 'city', 'address', 'phone', 'is_active'])]
+#[Fillable(['name', 'code', 'country_code', 'city', 'address', 'phone', 'email', 'is_active'])]
 class RegionalOffice extends Model
 {
     /** @use HasFactory<RegionalOfficeFactory> */
@@ -38,6 +38,16 @@ class RegionalOffice extends Model
     public function company(): BelongsTo
     {
         return $this->belongsTo(Company::class);
+    }
+
+    /**
+     * The camps and buildings the office looks after.
+     *
+     * @return HasMany<Property, $this>
+     */
+    public function properties(): HasMany
+    {
+        return $this->hasMany(Property::class);
     }
 
     /**

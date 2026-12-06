@@ -83,7 +83,7 @@ describe('invoices', function () {
             'client_id' => ($this->client)(ClientSeeder::AL_NOOR)->id,
             'start_date' => '2026-11-01',
             'end_date' => '2027-10-31',
-            'billing_cycle' => 'monthly',
+            'payments_per_year' => 12,
             'payment_terms_days' => 7,
             'monthly_rent' => 3000,
             'people_count' => 2,

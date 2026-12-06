@@ -161,6 +161,9 @@ export function SalaryHistory({ salaries, currency, linkToPayroll = false, empty
                         <div className="flex flex-col items-start gap-0.5">
                             <SalaryStatusBadge status={salary.status} />
                             {salary.paidOn && <span className="text-xs text-muted-foreground tabular-nums">{formatDate(salary.paidOn)}</span>}
+                            {salary.status === 'partial' && (
+                                <span className="text-xs text-warning tabular-nums">{t('staff.payroll.left', { amount: formatMoney(salary.remaining, currency) })}</span>
+                            )}
                         </div>
                     ),
                 },

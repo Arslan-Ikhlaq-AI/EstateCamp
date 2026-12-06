@@ -1,4 +1,4 @@
-import { ContractStateBadge, SERVICE_ICONS, amcNavTitle, amcRoute } from '@/Components/AmcBadges';
+import { ContractStateBadge, SERVICE_ICONS, amcNavTitle, amcPaymentLabel, amcRoute } from '@/Components/AmcBadges';
 import ChequeSchedule from '@/Components/ChequeSchedule';
 import { LeaseStatusBadge } from '@/Components/LeasingBadges';
 import { Button } from '@/components/ui/button';
@@ -93,7 +93,7 @@ function AgreementRow({ agreement, currency, statuses, banks, period, periodLabe
     const Icon = isLease(agreement) ? KeyRoundIcon : SERVICE_ICONS[agreement.service];
     const terms = isLease(agreement)
         ? [t('propertyPayments.out.annualRent', { amount: formatCurrency(agreement.value, currency) }), t('propertyPayments.out.perYear', { count: agreement.paymentsPerYear })]
-        : [t('propertyPayments.out.contractValue', { amount: formatCurrency(agreement.value, currency) }), t(`amcs.paymentTerms.${agreement.paymentTerms}`)];
+        : [t('propertyPayments.out.contractValue', { amount: formatCurrency(agreement.value, currency) }), amcPaymentLabel(t, agreement.paidPerVisit ? 'per_visit' : 'cheques', agreement.paymentsPerYear)];
     const summary = [`${formatDate(agreement.startsOn)} – ${formatDate(agreement.endsOn)}`, ...terms].join(' · ');
 
     return (

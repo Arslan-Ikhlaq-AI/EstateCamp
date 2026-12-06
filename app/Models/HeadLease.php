@@ -118,36 +118,6 @@ class HeadLease extends Model
     }
 
     /**
-     * Each lease year holds `payments_per_year` instalments, falling whole
-     * months from the start date: evenly when the count divides twelve
-     * (every three months for four a year), otherwise as evenly as whole
-     * months allow (five a year fall 0, 2, 4, 7 and 9 months in).
-     *
-     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
-     */
-    protected function chequePeriods(): array
-    {
-        $start = $this->start_date->toImmutable()->startOfDay();
-        $end = $this->end_date->toImmutable()->startOfDay();
-        $perYear = $this->payments_per_year;
-        $monthsIn = fn (int $index) => 12 * intdiv($index, $perYear) + intdiv(12 * ($index % $perYear), $perYear);
-        $periods = [];
-
-        for ($index = 0; $index < 600; $index++) {
-            $from = $start->addMonthsNoOverflow($monthsIn($index));
-
-            if ($from->gt($end)) {
-                break;
-            }
-
-            $to = $start->addMonthsNoOverflow($monthsIn($index + 1))->subDay();
-            $periods[] = [$from, $to->gt($end) ? $end : $to];
-        }
-
-        return $periods;
-    }
-
-    /**
      * Record how the security deposit was paid: in cash or by bank transfer,
      * with a photo of the receipt or the transfer, or by a cheque handed to
      * the landlord, with its number, bank, photos and a date only when it is

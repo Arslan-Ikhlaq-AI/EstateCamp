@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\AddedByCompany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'description', 'level', 'staff_access', 'app_access', 'sort_order', 'is_active'])]
 class StaffRole extends Model
 {
+    use AddedByCompany;
+
     public const LEVELS = ['head_office', 'regional', 'site'];
 
     /**

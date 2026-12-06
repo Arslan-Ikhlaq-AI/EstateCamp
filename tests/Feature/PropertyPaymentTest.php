@@ -17,6 +17,8 @@ use App\Models\RoomRental;
 use App\Models\User;
 use App\Models\UserRole;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -115,7 +117,8 @@ test('lists the head lease and maintenance contracts paid from here, with what i
         'start_date' => '2026-06-01',
         'end_date' => '2027-05-31',
         'contract_value' => 12000,
-        'payment_terms' => 'quarterly',
+        'payment_terms' => 'cheques',
+        'payments_per_year' => 4,
     ]);
     $drainageCheque = Cheque::factory()->forAgreement($drainage)->create(['sequence' => 2, 'cheque_date' => '2026-09-01', 'amount' => 3000]);
 
@@ -170,11 +173,18 @@ test('lists maintenance bills still to pay, those paid this month and finished w
 });
 
 test('pays finished work with its cost in one go', function () {
+    Storage::fake(MaintenanceJob::INVOICE_DISK);
     $job = ($this->job)('2026-10-10', ['amount' => null]);
 
     $this->actingAs($this->user)
         ->from(route('properties.payments', $this->property))
-        ->post(route('maintenance-bills.pay', $job), ['paid_on' => '2026-10-17', 'payment_method' => 'cash', 'amount' => 375])
+        ->post(route('maintenance-bills.pay', $job), [
+            'paid_on' => '2026-10-17',
+            'payment_method' => 'cash',
+            'amount' => 375,
+            'invoice' => UploadedFile::fake()->image('invoice.jpg'),
+            'payment_front_image' => UploadedFile::fake()->image('receipt.jpg'),
+        ])
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('properties.payments', $this->property));
 
@@ -186,6 +196,8 @@ test('pays finished work with its cost in one go', function () {
 });
 
 test('adds maintenance from the payments page, paid as it is added, and lists its payment there', function () {
+    Storage::fake(MaintenanceJob::INVOICE_DISK);
+
     $this->actingAs($this->user)
         ->get(route('maintenance.create', ['property' => $this->property->id, 'from' => 'payments']))
         ->assertInertia(fn (Assert $page) => $page
@@ -207,6 +219,8 @@ test('adds maintenance from the payments page, paid as it is added, and lists it
             'amount' => 850,
             'payment_method' => 'bank_transfer',
             'paid_on' => '2026-10-17',
+            'invoice' => UploadedFile::fake()->image('invoice.jpg'),
+            'payment_front_image' => UploadedFile::fake()->image('transfer.png'),
         ])
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('properties.payments', ['property' => $this->property, 'tab' => 'out']));

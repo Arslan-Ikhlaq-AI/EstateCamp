@@ -12,22 +12,9 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
-import {
-    BanknoteIcon,
-    CircleCheckIcon,
-    ClockIcon,
-    CreditCardIcon,
-    EyeIcon,
-    LandmarkIcon,
-    PlusIcon,
-    ReceiptIcon,
-    ScrollTextIcon,
-    UndoIcon,
-    UserIcon,
-    WalletIcon,
-} from 'lucide-react';
+import { BanknoteIcon, CircleCheckIcon, ClockIcon, CreditCardIcon, EyeIcon, LandmarkIcon, PlusIcon, ReceiptIcon, ScrollTextIcon, ShieldCheckIcon, UndoIcon, UserIcon, WalletIcon } from 'lucide-react';
 
-const METHOD_ICONS = { cash: BanknoteIcon, bank_transfer: LandmarkIcon, cheque: ScrollTextIcon, card: CreditCardIcon };
+const METHOD_ICONS = { cash: BanknoteIcon, bank_transfer: LandmarkIcon, cheque: ScrollTextIcon, card: CreditCardIcon, deposit: ShieldCheckIcon };
 const STATUS_ICONS = { pending: ClockIcon, cleared: CircleCheckIcon, bounced: UndoIcon };
 
 export default function Index({ company, filters, period, facets, summary, payments }) {

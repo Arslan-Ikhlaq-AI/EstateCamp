@@ -595,7 +595,7 @@ function AccountRow({ account, currency, propertyId, through, periodLabel, metho
     const summary = [
         unitsSummary(account.units) || t('propertyAllocation.billing.nothingHere'),
         `${formatDate(account.startsOn)} – ${account.endsOn ? formatDate(account.endsOn) : t('propertyAllocation.openEnded')}`,
-        t(`leasing.billingCycles.${account.billingCycle}`),
+        t('leasing.paymentsAYear', { count: account.paymentsPerYear }),
     ].join(' · ');
 
     return (

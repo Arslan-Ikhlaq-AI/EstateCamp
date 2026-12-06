@@ -4,9 +4,11 @@ use App\Models\Company;
 use App\Models\MaintenanceContract;
 use App\Models\MaintenanceVisit;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\PortfolioSeeder;
 use Database\Seeders\PropertySeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -43,7 +45,8 @@ function pestControlInput(array $overrides = []): array
         'start_date' => '2026-11-01',
         'end_date' => '2027-10-31',
         'contract_value' => 9000,
-        'payment_terms' => 'four_monthly',
+        'payment_terms' => 'cheques',
+        'payments_per_year' => 3,
         'visit_frequency' => 'monthly',
         'visit_alert_days' => 2,
         'coverage' => ['crawling_insects', 'bed_bugs'],
@@ -75,6 +78,60 @@ test('adds the contractor\'s visits, only within the contract', function () {
     $this->actingAs($this->admin)
         ->post(route('amc-visits.store', $other), ['visits' => [['scheduled_on' => today()->toDateString()]]])
         ->assertNotFound();
+});
+
+test('only a super admin adds visits to a contract that has ended or was cancelled', function () {
+    $ended = MaintenanceContract::factory()->create([
+        'property_id' => $this->property->id,
+        'service' => 'pest_control',
+        'start_date' => '2025-07-01',
+        'end_date' => '2026-06-30',
+    ]);
+    $cancelled = MaintenanceContract::factory()->create(['property_id' => $this->property->id, 'service' => 'pest_control', 'status' => 'cancelled']);
+    $officeAdmin = User::factory()->create(['company_id' => $this->company->id, 'user_role_id' => UserRole::builtIn(UserRole::OFFICE_ADMIN)->id]);
+
+    foreach ([$ended, $cancelled] as $contract) {
+        $this->actingAs($officeAdmin)
+            ->post(route('amc-visits.store', $contract), ['visits' => [['scheduled_on' => $contract->start_date->toDateString()]]])
+            ->assertSessionHasErrors(['visits' => 'This contract is no longer running, so only a super admin can add visits to it.']);
+
+        $this->actingAs($officeAdmin)
+            ->get(route('amcs.pest-control.show', $contract))
+            ->assertInertia(fn (Assert $page) => $page->where('contract.canSchedule', false));
+
+        $this->actingAs($this->admin)
+            ->post(route('amc-visits.store', $contract), ['visits' => [['scheduled_on' => $contract->start_date->toDateString()]]])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($this->admin)
+            ->get(route('amcs.pest-control.show', $contract))
+            ->assertInertia(fn (Assert $page) => $page->where('contract.canSchedule', true));
+
+        expect($contract->visits()->count())->toBe(1);
+    }
+});
+
+test('offers the contracts to add visits to from the list only when asked', function () {
+    $ended = MaintenanceContract::factory()->create(['property_id' => $this->property->id, 'start_date' => '2025-07-01', 'end_date' => '2026-06-30']);
+    MaintenanceVisit::factory()->for($this->contract, 'contract')->on(19)->create();
+    $officeAdmin = User::factory()->create(['company_id' => $this->company->id, 'user_role_id' => UserRole::builtIn(UserRole::OFFICE_ADMIN)->id]);
+
+    $this->actingAs($officeAdmin)
+        ->get(route('amc-visits.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('schedulable')
+            ->reloadOnly('schedulable', fn (Assert $reload) => $reload
+                ->where('schedulable', fn (Collection $contracts) => $contracts->doesntContain('id', $ended->id))
+                ->where('schedulable', function (Collection $contracts) {
+                    $running = $contracts->firstWhere('id', $this->contract->id);
+
+                    return $running['scheduled'] === ['2026-11-10'] && $running['suggestedVisits'][0] === '2026-12-10';
+                })));
+
+    $this->actingAs($this->admin)
+        ->get(route('amc-visits.index'))
+        ->assertInertia(fn (Assert $page) => $page->reloadOnly('schedulable', fn (Assert $reload) => $reload
+            ->where('schedulable', fn (Collection $contracts) => $contracts->contains('id', $this->contract->id) && $contracts->contains('id', $ended->id))));
 });
 
 test('marks a visit done with its service report, which becomes the contract\'s last visit', function () {
@@ -214,6 +271,43 @@ test('lists every visit across the contracts, those needing attention first', fu
         ->assertInertia(fn (Assert $page) => $page->has('visits.data', 1)->where('visits.data.0.id', $done->id));
 });
 
+test('narrows the visit schedule to one contract, showing how far its visits have got', function () {
+    MaintenanceVisit::factory()->for($this->contract, 'contract')->on(-40)->done()->create();
+    MaintenanceVisit::factory()->for($this->contract, 'contract')->on(-5)->create();
+    MaintenanceVisit::factory()->for($this->contract, 'contract')->on(10)->create();
+    MaintenanceVisit::factory()->for($this->contract, 'contract')->on(-20)->create(['status' => 'missed']);
+    MaintenanceVisit::factory()->for($this->contract, 'contract')->on(30)->create(['status' => 'cancelled']);
+    $other = MaintenanceContract::factory()->create(['property_id' => $this->property->id]);
+    MaintenanceVisit::factory()->for($other, 'contract')->on(3)->create();
+    $progress = ['total' => 4, 'done' => 1, 'open' => 2, 'overdue' => 1, 'missed' => 1, 'cancelled' => 1];
+
+    $this->actingAs($this->admin)
+        ->get(route('amc-visits.index', ['contract' => [$this->contract->contract_number]]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('visits.data', 5)
+            ->where('visits.data', fn (Collection $visits) => $visits->every(fn (array $visit) => $visit['contract']['id'] === $this->contract->id))
+            ->where('focus.id', $this->contract->id)
+            ->where('focus.progress', $progress)
+            ->where('focus.canSchedule', true)
+            ->where('facets.contract', fn (Collection $options) => $options->firstWhere('value', $other->contract_number)['count'] === 1
+                && $options->firstWhere('value', $this->contract->contract_number)['count'] === 5)
+        );
+
+    // Every contract, or more than one, has no single contract to show.
+    $this->actingAs($this->admin)
+        ->get(route('amc-visits.index', ['contract' => [$this->contract->contract_number, $other->contract_number]]))
+        ->assertInertia(fn (Assert $page) => $page->has('visits.data', 6)->where('focus', null));
+
+    // Each contract's list and page say how far its visits have got.
+    $this->actingAs($this->admin)
+        ->get(route('amcs.pest-control', ['search' => $this->contract->contract_number]))
+        ->assertInertia(fn (Assert $page) => $page->where('contracts.data.0.visitProgress', $progress));
+
+    $this->actingAs($this->admin)
+        ->get(route('amcs.pest-control.show', $this->contract))
+        ->assertInertia(fn (Assert $page) => $page->where('contract.visitProgress', $progress)->where('visitStats.missed', 1)->where('visitStats.cancelled', 1));
+});
+
 test('pays a contract every four months by three cheques to the contractor', function () {
     $this->actingAs($this->admin)
         ->post(route('amcs.pest-control.store'), pestControlInput(['contract_value' => 10000, 'cheques' => [
@@ -272,7 +366,7 @@ test('shows a contract\'s visit schedule and sets up the cheques of one added be
         ->assertInertia(fn (Assert $page) => $page
             ->component('Amcs/Show')
             ->has('visits', 2)
-            ->where('visitStats', ['total' => 2, 'done' => 1, 'open' => 1, 'overdue' => 0, 'due' => 1])
+            ->where('visitStats', ['total' => 2, 'done' => 1, 'open' => 1, 'overdue' => 0, 'due' => 1, 'missed' => 0, 'cancelled' => 0])
             ->where('contract.nextVisitOn', $next->scheduled_on->toDateString())
             ->where('contract.hasSchedule', true)
             ->where('contract.paysByCheque', true)

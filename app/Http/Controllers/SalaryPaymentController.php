@@ -10,13 +10,14 @@ use App\Models\SalaryPayment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
  * Staff salaries as payments: every salary the payroll worked out, across
- * months, paid or still to pay. A period picks the salary months it covers
+ * months, paid, partly paid or still to pay. A period picks the salary months it covers
  * (this quarter shows July, August and September's salaries). Preparing,
  * adjusting and paying salaries stays on the payroll page.
  */
@@ -54,15 +55,19 @@ class SalaryPaymentController extends Controller
                 'net' => round((float) $inPeriod()->sum('net_pay'), 2),
                 'deductions' => round((float) $inPeriod()->sum('absence_deduction') + (float) $inPeriod()->sum('deductions'), 2),
                 'additions' => round((float) $inPeriod()->sum('additions'), 2),
-                'paid' => ['count' => $inPeriod()->where('status', 'paid')->count(), 'amount' => round((float) $inPeriod()->where('status', 'paid')->sum('net_pay'), 2)],
-                'pending' => ['count' => $inPeriod()->where('status', 'pending')->count(), 'amount' => round((float) $inPeriod()->where('status', 'pending')->sum('net_pay'), 2)],
+                // Paid counts every payment, including parts of salaries not yet paid in full; pending is what is left of them.
+                'paid' => ['count' => $inPeriod()->where('status', 'paid')->count(), 'amount' => round((float) $inPeriod()->sum('amount_paid'), 2)],
+                'pending' => [
+                    'count' => $inPeriod()->where('status', '!=', 'paid')->count(),
+                    'amount' => round((float) $inPeriod()->where('status', '!=', 'paid')->sum(DB::raw('net_pay - amount_paid')), 2),
+                ],
                 'staff' => $inPeriod()->distinct()->count('staff_member_id'),
                 'months' => $inPeriod()->distinct()->count('period'),
             ],
             'salaries' => $this->filteredQuery($company, $filters, $period)
                 ->with(['staffMember' => fn ($query) => $query->withTrashed()->with(self::staffRelations()), 'paidBy:id,name'])
                 ->orderByDesc('period')
-                ->orderByRaw("case status when 'pending' then 0 else 1 end")
+                ->orderByRaw("case status when 'pending' then 0 when 'partial' then 1 else 2 end")
                 ->orderByDesc('net_pay')
                 ->orderBy('id')
                 ->paginate($filters['perPage'])

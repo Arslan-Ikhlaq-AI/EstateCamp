@@ -7,12 +7,14 @@ use App\Models\Deposit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
 /**
  * An agreement that can take a commission and a security deposit, each paid
- * by cash or cheque or left for later. Both are kept in tables of their own,
- * so the agreement's rent, invoices and receipts never see them.
+ * in cash, by bank transfer or by cheque, with photos as proof, or left for
+ * later. Both are kept in tables of their own, so the agreement's rent,
+ * invoices and receipts never see them.
  *
  * The model says what a commission percentage is worked out on
  * (commissionBase()) and which property the money sits at
@@ -35,7 +37,7 @@ trait HasExtraPayments
      * Save the commission as the form left it, working a percentage out on
      * the agreement's rent.
      *
-     * @param  array{type: ?string, rate: mixed, amount: mixed, payment: ?string, cheque_number: ?string, bank_name: ?string, cheque_date: mixed}  $terms
+     * @param  array{type: ?string, rate: mixed, amount: mixed, payment: ?string, cheque_number: ?string, bank_name: ?string, cheque_date: mixed, front_image?: ?UploadedFile, back_image?: ?UploadedFile, remove_front_image?: bool, remove_back_image?: bool}  $terms
      *
      * @throws ValidationException When that leaves less than has been settled.
      */
@@ -55,7 +57,7 @@ trait HasExtraPayments
     /**
      * Save the deposit for the agreement's `security_deposit`.
      *
-     * @param  array{payment: ?string, cheque_number: ?string, bank_name: ?string, cheque_date: mixed}  $terms
+     * @param  array{payment: ?string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: mixed, front_image?: ?UploadedFile, back_image?: ?UploadedFile, remove_front_image?: bool, remove_back_image?: bool}  $terms
      *
      * @throws ValidationException When that leaves less than has been settled.
      */
@@ -65,11 +67,12 @@ trait HasExtraPayments
     }
 
     /**
-     * Create, change or remove a commission or deposit. A cancelled one is
-     * left alone until its amount changes. Without a choice of how it is
-     * paid, a saved one stays as it is and a new one waits for its money.
+     * Create, change or remove a commission or deposit, with its proof. A
+     * cancelled one is left alone until its amount changes. Without a choice
+     * of how it is paid, a saved one stays as it is and a new one waits for
+     * its money.
      *
-     * @param  array{payment: ?string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: mixed}  $terms
+     * @param  array{payment: ?string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: mixed, front_image?: ?UploadedFile, back_image?: ?UploadedFile, remove_front_image?: bool, remove_back_image?: bool}  $terms
      * @param  array<string, mixed>  $columns
      *
      * @throws ValidationException When that leaves less than has been settled.
@@ -84,7 +87,7 @@ trait HasExtraPayments
 
         if ($amount <= 0) {
             if ($record->exists) {
-                $record->delete();
+                $record->discard();
             }
 
             return;
@@ -111,10 +114,12 @@ trait HasExtraPayments
             'property_id' => $this->extraPaymentPropertyId(),
             ...$this->paymentColumns($record, $terms, $field),
         ])->save();
+
+        $record->keepProof($terms);
     }
 
     /**
-     * What the form's choice of cash, cheque or later means for `$record`.
+     * What the form's choice of cash, bank transfer, cheque or later means for `$record`.
      *
      * @param  array{payment: ?string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: mixed}  $terms
      * @return array<string, mixed>

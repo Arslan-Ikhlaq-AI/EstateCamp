@@ -3,6 +3,7 @@
 use App\Models\Company;
 use App\Models\Property;
 use App\Models\RegionalOffice;
+use App\Models\StaffLeave;
 use App\Models\StaffMember;
 use App\Models\StaffRole;
 use App\Models\User;
@@ -64,6 +65,17 @@ test('adds a cleaner at a camp with an employee number for the year they joined'
         ->and($member->iban)->toBe('AE070331234567890123456')
         ->and($member->created_by)->toBe($this->admin->id);
 });
+
+test('rejects a staff IBAN that is not as long as its country makes them', function (string $iban, string $message) {
+    $this->actingAs($this->admin)
+        ->post(route('staff.store'), staffInput(['iban' => $iban]))
+        ->assertSessionHasErrors(['iban' => $message]);
+
+    expect(StaffMember::count())->toBe(0);
+})->with([
+    'a UAE IBAN one character too long' => ['AE07 0331 2345 6789 0123 4567', 'IBANs starting with AE have 23 characters.'],
+    'a UAE IBAN one character short' => ['AE07 0331 2345 6789 0123 45', 'IBANs starting with AE have 23 characters.'],
+]);
 
 test('places staff at the head office or a regional office of their own company only', function () {
     $office = RegionalOffice::factory()->for($this->company)->create();
@@ -144,6 +156,23 @@ test('lists only the company\'s staff, filtered by role and workplace, with what
         ->assertInertia(fn (Assert $page) => $page->has('staff.data', 1)->where('staff.data.0.name', 'Regional manager')->where('staff.data.0.documentAlert', 'expiring'));
 });
 
+test('the staff list shows who is on approved leave today and who is working', function () {
+    $onLeave = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Away today']);
+    $working = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Working today']);
+    StaffLeave::factory()->for($onLeave)->approved(isPaid: false)->create(['type' => 'sick', 'starts_on' => '2026-10-20', 'ends_on' => '2026-10-24']);
+    StaffLeave::factory()->for($working)->approved()->create(['starts_on' => '2026-10-23', 'ends_on' => '2026-10-30']);
+    StaffLeave::factory()->for($working)->create(['starts_on' => '2026-10-21', 'ends_on' => '2026-10-22']);
+
+    $leaveToday = $this->actingAs($this->admin)
+        ->get(route('staff.index', ['search' => 'today']))
+        ->viewData('page')['props']['staff']['data'];
+
+    expect(collect($leaveToday)->pluck('leaveToday', 'name')->all())->toBe([
+        'Away today' => ['id' => StaffLeave::where('type', 'sick')->sole()->id, 'type' => 'sick', 'isPaid' => false, 'endsOn' => '2026-10-24'],
+        'Working today' => null,
+    ]);
+});
+
 test('another company\'s staff member is not found', function () {
     $member = StaffMember::factory()->create();
 
@@ -205,6 +234,43 @@ test('a member of the company manages its regional offices, and one with staff i
 
     $this->actingAs($member)->put(route('configuration.regional-offices.update', $otherOffice), ['name' => 'Taken over'])->assertNotFound();
     $this->actingAs($member)->delete(route('configuration.regional-offices.destroy', $otherOffice))->assertNotFound();
+});
+
+test('a regional office is added on its own page with the properties it looks after, taking them from another office', function () {
+    $member = User::factory()->create(['company_id' => $this->company->id, 'is_admin' => false]);
+    $other = RegionalOffice::factory()->create(['company_id' => $this->company->id, 'name' => 'Old Region']);
+    $this->property->forceFill(['regional_office_id' => $other->id])->save();
+
+    $this->actingAs($member)
+        ->get(route('configuration.regional-offices.create'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('Configuration/RegionalOfficeForm')
+            ->has('properties', $this->company->properties()->count())
+            ->where('properties', fn ($properties) => collect($properties)->firstWhere('id', $this->property->id)['office']['name'] === 'Old Region')
+        );
+
+    $this->actingAs($member)
+        ->post(route('configuration.regional-offices.store'), ['name' => 'Dubai Region', 'country_code' => 'ae', 'email' => 'dubai@example.test', 'property_ids' => [$this->property->id]])
+        ->assertRedirect(route('configuration.regional-offices'));
+
+    $office = RegionalOffice::where('name', 'Dubai Region')->sole();
+
+    expect($office->country_code)->toBe('AE')
+        ->and($this->property->refresh()->regional_office_id)->toBe($office->id);
+
+    // Switching it off from the list leaves its properties; saving the page without them takes them off.
+    $this->actingAs($member)->put(route('configuration.regional-offices.update', $office), ['name' => 'Dubai Region', 'is_active' => false]);
+    expect($this->property->refresh()->regional_office_id)->toBe($office->id);
+
+    $this->actingAs($member)->put(route('configuration.regional-offices.update', $office), ['name' => 'Dubai Region', 'property_ids' => []]);
+    expect($this->property->refresh()->regional_office_id)->toBeNull();
+
+    $otherCompanyProperty = Property::factory()->create();
+
+    $this->actingAs($member)
+        ->put(route('configuration.regional-offices.update', $office), ['name' => 'Dubai Region', 'property_ids' => [$otherCompanyProperty->id]])
+        ->assertSessionHasErrors('property_ids.0');
 });
 
 test('lets an admin add a staff role at a level, and keeps one in use', function () {

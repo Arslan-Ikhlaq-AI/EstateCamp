@@ -193,7 +193,8 @@ test('shows a staff member their own month of attendance and only their own sala
     StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01']);
     StaffAttendance::factory()->for($user->staffMember)->create(['company_id' => $this->company->id, 'work_date' => '2026-09-14', 'status' => 'absent']);
     SalaryPayment::prepareMonth($this->company, now()->subMonth());
-    SalaryPayment::where('staff_member_id', $user->staffMember->id)->sole()->markPaid(now(), 'cash', null);
+    $salary = SalaryPayment::where('staff_member_id', $user->staffMember->id)->sole();
+    $salary->recordPayout(now(), (float) $salary->net_pay, 'cash');
 
     $this->actingAs($user)
         ->get(route('my.index', ['month' => '2026-09']))

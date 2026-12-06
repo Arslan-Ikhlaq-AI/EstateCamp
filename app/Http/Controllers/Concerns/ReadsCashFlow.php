@@ -42,7 +42,7 @@ trait ReadsCashFlow
     /**
      * How money moves, as the ledger names it.
      */
-    public const CASH_METHODS = ['cash', 'bank_transfer', 'cheque', 'card'];
+    public const CASH_METHODS = ['cash', 'bank_transfer', 'cheque', 'card', 'deposit'];
 
     /**
      * The company's ledger as a query to narrow, total or page through,
@@ -162,22 +162,23 @@ trait ReadsCashFlow
                 ]));
 
         if ($withSalaries) {
-            $ledger->unionAll(DB::table('salary_payments')
+            // Each payment towards a salary, so one paid in parts goes out on each day it was paid.
+            $ledger->unionAll(DB::table('salary_payouts')
+                ->join('salary_payments', 'salary_payments.id', '=', 'salary_payouts.salary_payment_id')
                 ->join('staff_members', 'staff_members.id', '=', 'salary_payments.staff_member_id')
-                ->where('salary_payments.company_id', $id)
-                ->where('salary_payments.status', 'paid')
+                ->where('salary_payouts.company_id', $id)
                 ->tap($atProperty('staff_members.property_id'))
                 ->select([
                     DB::raw("'salary'"),
                     DB::raw("'out'"),
-                    'salary_payments.id',
+                    'salary_payouts.id',
                     'salary_payments.staff_member_id',
-                    'salary_payments.paid_on',
+                    'salary_payouts.paid_on',
                     'staff_members.full_name',
                     'staff_members.employee_number',
-                    'salary_payments.reference',
-                    'salary_payments.payment_method',
-                    'salary_payments.net_pay',
+                    'salary_payouts.reference',
+                    'salary_payouts.payment_method',
+                    'salary_payouts.amount',
                 ]));
         }
 

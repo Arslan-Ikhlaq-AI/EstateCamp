@@ -75,7 +75,7 @@ function Section({ title, section, columns, href, manage }) {
  * stands: commissions on top, then deposits, then extra income, then how it
  * was all settled. None of it is part of payments, revenue or the reports.
  */
-export default function Overview({ company, filters, period, facets, properties, commissions, deposits, extraIncome, settlements, settlementMethods }) {
+export default function Overview({ company, filters, period, facets, properties, commissions, deposits, extraIncome, settlements }) {
     const { t, formatDate, formatMoney } = useTranslation();
     const can = useCan();
     const title = t('extraPayments.title');
@@ -97,12 +97,11 @@ export default function Overview({ company, filters, period, facets, properties,
             record={record}
             description={[record.client?.name, record.property?.name].filter(Boolean).join(' · ')}
             currency={currency}
-            methods={settlementMethods}
             paidTo={record.kind === 'deposit' ? record.client?.name : ''}
         />
     );
     const manageIncome = (income) => (
-        <ManageButton record={income} description={[income.title, income.property?.name].filter(Boolean).join(' · ')} currency={currency} methods={settlementMethods} />
+        <ManageButton record={income} description={[income.title, income.property?.name].filter(Boolean).join(' · ')} currency={currency} />
     );
     const incomeColumns = [
         {
@@ -169,7 +168,7 @@ export default function Overview({ company, filters, period, facets, properties,
                 }
             />
 
-            <FlashMessages />
+            <FlashMessages errorKeys={['settlement', 'status']} />
 
             {company === null ? (
                 <NoCompany icon={CoinsIcon} />

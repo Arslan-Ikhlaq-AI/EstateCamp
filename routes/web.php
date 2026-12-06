@@ -40,7 +40,6 @@ use App\Http\Controllers\PropertyBillingController;
 use App\Http\Controllers\PropertyCashHandoverController;
 use App\Http\Controllers\PropertyController;
 use App\Http\Controllers\PropertyPaymentController;
-use App\Http\Controllers\PropertyTypeController;
 use App\Http\Controllers\ReceivablesReportController;
 use App\Http\Controllers\RegionalOfficeController;
 use App\Http\Controllers\RentalPaymentController;
@@ -48,7 +47,6 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\RoomAllocationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\RoomRentalController;
-use App\Http\Controllers\RoomTypeController;
 use App\Http\Controllers\SalaryPaymentController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\ShopController;
@@ -112,6 +110,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('attendance', [StaffAttendanceController::class, 'index'])->name('attendance.index');
     Route::post('attendance', [StaffAttendanceController::class, 'store'])->name('attendance.store');
     Route::get('payroll', [PayrollController::class, 'index'])->name('payroll.index');
+    Route::get('payroll/{salaryPayment}/payouts/{salaryPayout}/proof', [PayrollController::class, 'proof'])->whereNumber(['salaryPayment', 'salaryPayout'])->name('payroll.proof');
     // Salaries across months, as payments, for the payments section.
     Route::get('salaries', [SalaryPaymentController::class, 'index'])->name('salaries.index');
     Route::get('reports/staff', StaffReportController::class)->name('reports.staff');
@@ -159,6 +158,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
             Route::get($uri, 'index')->defaults('kind', $kind)->name("{$uri}.index");
             Route::post("{$uri}/{record}/receive", 'receive')->defaults('kind', $kind)->whereNumber('record')->name("{$uri}.receive");
             Route::post("{$uri}/{record}/status", 'changeStatus')->defaults('kind', $kind)->whereNumber('record')->name("{$uri}.status");
+            Route::get("{$uri}/{record}/proof/{side}", 'proof')->defaults('kind', $kind)->whereNumber('record')->whereIn('side', ['front', 'back'])->name("{$uri}.proof");
         });
     }
 
@@ -166,8 +166,12 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
         Route::controller(SettlementController::class)->group(function () use ($uri, $kind) {
             Route::post("{$uri}/{record}/settlements", 'store')->defaults('kind', $kind)->whereNumber('record')->name("{$uri}.settlements.store");
             Route::delete("{$uri}/{record}/settlements/{settlement}", 'destroy')->defaults('kind', $kind)->whereNumber(['record', 'settlement'])->name("{$uri}.settlements.destroy");
+            Route::get("{$uri}/{record}/settlements/{settlement}/proof/{side}", 'proof')->defaults('kind', $kind)->whereNumber(['record', 'settlement'])->whereIn('side', ['front', 'back'])->name("{$uri}.settlements.proof");
         });
     }
+
+    // A security deposit used for the last rent of its contract or short-term rental.
+    Route::post('deposits/{record}/use-for-rent', [SettlementController::class, 'useForRent'])->defaults('kind', 'deposit')->whereNumber('record')->name('deposits.use-for-rent');
 
     // Extra income for a property besides rent, such as an internet or washing machine provider's share.
     Route::resource('extra-incomes', ExtraIncomeController::class)->only(['index', 'create', 'store', 'edit', 'update'])->parameters(['extra-incomes' => 'extraIncome'])->whereNumber('extraIncome');
@@ -211,6 +215,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::post('rentals/{roomRental}/payments', [RentalPaymentController::class, 'store'])->whereNumber('roomRental')->name('rentals.payments.store');
     Route::get('rental-payments', [RentalPaymentController::class, 'index'])->name('rental-payments.index');
     Route::get('rental-payments/{rentalPayment}', [RentalPaymentController::class, 'show'])->whereNumber('rentalPayment')->name('rental-payments.show');
+    Route::get('rental-payments/{rentalPayment}/proof', [RentalPaymentController::class, 'proof'])->whereNumber('rentalPayment')->name('rental-payments.proof');
     Route::post('rental-payments/{rentalPayment}/void', [RentalPaymentController::class, 'void'])->whereNumber('rentalPayment')->name('rental-payments.void');
 
     // Maintenance bills: paying vendors for finished work, with a voucher for each payment.
@@ -240,34 +245,37 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::resource('maintenance', MaintenanceJobController::class)->except(['destroy'])->parameters(['maintenance' => 'maintenanceJob']);
     Route::post('maintenance/{maintenanceJob}/status', [MaintenanceJobController::class, 'changeStatus'])->name('maintenance.status');
     Route::get('maintenance/{maintenanceJob}/invoice', [MaintenanceJobController::class, 'invoice'])->name('maintenance.invoice');
+    Route::get('maintenance/{maintenanceJob}/proof/{side}', [MaintenanceJobController::class, 'proof'])->whereIn('side', ['front', 'back'])->name('maintenance.proof');
 
     Route::get('configuration/company', [CompanyProfileController::class, 'edit'])->name('configuration.company');
     Route::put('configuration/company', [CompanyProfileController::class, 'update'])->name('configuration.company.update');
-    Route::get('configuration/property-types', [PropertyTypeController::class, 'index'])->name('configuration.property-types');
-    Route::post('configuration/property-types', [PropertyTypeController::class, 'store'])->name('configuration.property-types.store');
-    Route::put('configuration/property-types/{propertyType}', [PropertyTypeController::class, 'updateType'])->name('configuration.property-types.update');
-    Route::delete('configuration/property-types/{propertyType}', [PropertyTypeController::class, 'destroyType'])->name('configuration.property-types.destroy');
-    Route::get('configuration/room-types', [RoomTypeController::class, 'index'])->name('configuration.room-types');
-    Route::post('configuration/room-types', [RoomTypeController::class, 'store'])->name('configuration.room-types.store');
-    Route::put('configuration/room-types/{roomType}', [RoomTypeController::class, 'updateType'])->name('configuration.room-types.update');
-    Route::delete('configuration/room-types/{roomType}', [RoomTypeController::class, 'destroyType'])->name('configuration.room-types.destroy');
     Route::get('configuration/maintenance-statuses', [MaintenanceStatusController::class, 'index'])->name('configuration.maintenance-statuses');
+    Route::get('configuration/maintenance-statuses/create', [MaintenanceStatusController::class, 'create'])->name('configuration.maintenance-statuses.create');
+    Route::get('configuration/maintenance-statuses/{maintenanceStatus}/edit', [MaintenanceStatusController::class, 'edit'])->name('configuration.maintenance-statuses.edit');
     Route::post('configuration/maintenance-statuses', [MaintenanceStatusController::class, 'store'])->name('configuration.maintenance-statuses.store');
     Route::put('configuration/maintenance-statuses/{maintenanceStatus}', [MaintenanceStatusController::class, 'updateType'])->name('configuration.maintenance-statuses.update');
     Route::delete('configuration/maintenance-statuses/{maintenanceStatus}', [MaintenanceStatusController::class, 'destroyType'])->name('configuration.maintenance-statuses.destroy');
     Route::get('configuration/maintenance-categories', [MaintenanceCategoryController::class, 'index'])->name('configuration.maintenance-categories');
+    Route::get('configuration/maintenance-categories/create', [MaintenanceCategoryController::class, 'create'])->name('configuration.maintenance-categories.create');
+    Route::get('configuration/maintenance-categories/{maintenanceCategory}/edit', [MaintenanceCategoryController::class, 'edit'])->name('configuration.maintenance-categories.edit');
     Route::post('configuration/maintenance-categories', [MaintenanceCategoryController::class, 'store'])->name('configuration.maintenance-categories.store');
     Route::put('configuration/maintenance-categories/{maintenanceCategory}', [MaintenanceCategoryController::class, 'updateType'])->name('configuration.maintenance-categories.update');
     Route::delete('configuration/maintenance-categories/{maintenanceCategory}', [MaintenanceCategoryController::class, 'destroyType'])->name('configuration.maintenance-categories.destroy');
     Route::get('configuration/cheque-statuses', [ChequeStatusController::class, 'index'])->name('configuration.cheque-statuses');
+    Route::get('configuration/cheque-statuses/create', [ChequeStatusController::class, 'create'])->name('configuration.cheque-statuses.create');
+    Route::get('configuration/cheque-statuses/{chequeStatus}/edit', [ChequeStatusController::class, 'edit'])->name('configuration.cheque-statuses.edit');
     Route::post('configuration/cheque-statuses', [ChequeStatusController::class, 'store'])->name('configuration.cheque-statuses.store');
     Route::put('configuration/cheque-statuses/{chequeStatus}', [ChequeStatusController::class, 'updateType'])->name('configuration.cheque-statuses.update');
     Route::delete('configuration/cheque-statuses/{chequeStatus}', [ChequeStatusController::class, 'destroyType'])->name('configuration.cheque-statuses.destroy');
     Route::get('configuration/staff-roles', [StaffRoleController::class, 'index'])->name('configuration.staff-roles');
+    Route::get('configuration/staff-roles/create', [StaffRoleController::class, 'create'])->name('configuration.staff-roles.create');
+    Route::get('configuration/staff-roles/{staffRole}/edit', [StaffRoleController::class, 'edit'])->name('configuration.staff-roles.edit');
     Route::post('configuration/staff-roles', [StaffRoleController::class, 'store'])->name('configuration.staff-roles.store');
     Route::put('configuration/staff-roles/{staffRole}', [StaffRoleController::class, 'updateType'])->name('configuration.staff-roles.update');
     Route::delete('configuration/staff-roles/{staffRole}', [StaffRoleController::class, 'destroyType'])->name('configuration.staff-roles.destroy');
     Route::get('configuration/regional-offices', [RegionalOfficeController::class, 'index'])->name('configuration.regional-offices');
+    Route::get('configuration/regional-offices/create', [RegionalOfficeController::class, 'create'])->name('configuration.regional-offices.create');
+    Route::get('configuration/regional-offices/{regionalOffice}/edit', [RegionalOfficeController::class, 'edit'])->name('configuration.regional-offices.edit');
 
     // The company's users: adding them, their roles and what each may do.
     Route::get('configuration/users', [CompanyUserController::class, 'index'])->name('configuration.users');

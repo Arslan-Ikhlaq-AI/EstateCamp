@@ -14,9 +14,10 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 /**
- * A type added or changed on the configuration pages: a property or room
- * type, a maintenance status or category, a cheque status, or a staff role.
- * These lists are shared by every company, so only admins may change them.
+ * A type added or changed on the configuration pages: a maintenance status
+ * or category, a cheque status, or a staff role. Super admins add types for
+ * their company and change only those; the built-in ones only platform
+ * admins change, since every company shares them.
  */
 class LookupTypeRequest extends FormRequest
 {
@@ -24,8 +25,6 @@ class LookupTypeRequest extends FormRequest
      * Each list's table and the route parameter holding the type being changed, by route name.
      */
     private const LISTS = [
-        'configuration.property-types.*' => ['property_types', 'propertyType'],
-        'configuration.room-types.*' => ['room_types', 'roomType'],
         'configuration.maintenance-statuses.*' => ['maintenance_statuses', 'maintenanceStatus'],
         'configuration.maintenance-categories.*' => ['maintenance_categories', 'maintenanceCategory'],
         'configuration.cheque-statuses.*' => ['cheque_statuses', 'chequeStatus'],
@@ -34,7 +33,19 @@ class LookupTypeRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return Gate::allows('manage-configuration');
+        $type = $this->route($this->list()[1]);
+
+        return Gate::allows('manage-configuration') && (! $type instanceof Model || $type->isEditableBy($this->user()));
+    }
+
+    /**
+     * The table and route parameter of the list being changed.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function list(): array
+    {
+        return collect(self::LISTS)->first(fn (array $list, string $routeName) => $this->routeIs($routeName), self::LISTS['configuration.maintenance-statuses.*']);
     }
 
     /**
@@ -56,11 +67,18 @@ class LookupTypeRequest extends FormRequest
      */
     public function rules(): array
     {
-        [$table, $parameter] = collect(self::LISTS)->first(fn (array $list, string $routeName) => $this->routeIs($routeName), self::LISTS['configuration.property-types.*']);
+        [$table, $parameter] = $this->list();
         $type = $this->route($parameter);
+        $companyId = $this->user()->company_id;
 
         $rules = [
-            'name' => ['required', 'string', 'max:100', Rule::unique($table, 'name')->ignore($type instanceof Model ? $type->id : null)],
+            // Unique among the types the company sees: the built-in ones and its own.
+            'name' => [
+                'required', 'string', 'max:100',
+                Rule::unique($table, 'name')
+                    ->where(fn ($query) => $query->whereNull('company_id')->when($companyId, fn ($query) => $query->orWhere('company_id', $companyId)))
+                    ->ignore($type instanceof Model ? $type->id : null),
+            ],
             'description' => ['nullable', 'string', 'max:500'],
             'sort_order' => ['nullable', 'integer', 'between:0,999'],
             'is_active' => ['boolean'],

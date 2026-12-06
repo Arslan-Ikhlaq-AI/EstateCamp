@@ -1,7 +1,8 @@
-import ChequeScheduleFields, { ChequePlanCard, TermPicker } from '@/Components/ChequeScheduleFields';
+import ChequeScheduleFields, { ChequeCountPicker, ChequePlanCard, TermPicker } from '@/Components/ChequeScheduleFields';
 import ExtraPaymentFields, { extraPaymentValues } from '@/Components/ExtraPaymentFields';
-import { ChoiceField, FormSection, MoneyField, TextareaField, TextField } from '@/Components/FormFields';
+import { FormSection, MoneyField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import RenterFields, { renterValues } from '@/Components/RenterFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -15,12 +16,9 @@ import { ContractStatusBadge, PartyTypeBadge } from '@/Components/LeasingBadges'
 import { CircleAlertIcon, FilePlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import DocumentFields from '../Properties/Partials/DocumentFields';
-import ClientPicker, { emptyClient } from './Partials/ClientPicker';
 import RentedSummary from './Partials/RentedSummary';
-import { shareRent, sleepsTotal, standardTotal } from './Partials/rent';
+import { evenShares, paymentRange, shareRent, sleepsTotal, standardTotal } from './Partials/rent';
 import UnitPicker from './Partials/UnitPicker';
-
-const CYCLE_MONTHS = { monthly: 1, quarterly: 3, semi_annual: 6, annual: 12 };
 
 const emptyDocument = () => ({
     id: null,
@@ -35,23 +33,19 @@ const emptyDocument = () => ({
 });
 
 /**
- * Line dates equal to the contract's are left blank so they keep following
- * the contract when its dates change; they are filled back in on save.
+ * The client is a company or a person, one on file or a new one, as on the
+ * short-term rental form. Line dates equal to the contract's are left blank
+ * so they keep following the contract when its dates change; they are
+ * filled back in on save.
  */
-function initialData(contract, clientId, clients) {
-    const client = {
-        client_mode: contract || clientId || clients.length > 0 ? 'existing' : 'new',
-        new_client: emptyClient(),
-    };
-
+function initialData(contract, clientId, clients, idTypes) {
     if (!contract) {
         return {
-            ...client,
-            client_id: clientId,
+            ...renterValues(clients, idTypes, clients.find((client) => client.id === clientId)?.type ?? 'company', clientId),
             ejari_number: '',
             start_date: '',
             end_date: '',
-            billing_cycle: 'monthly',
+            payments_per_year: 12,
             people_count: '',
             payment_terms_days: 7,
             security_deposit: '',
@@ -73,12 +67,11 @@ function initialData(contract, clientId, clients) {
     }));
 
     return {
-        ...client,
-        client_id: contract.client_id,
+        ...renterValues(clients, idTypes, contract.client.client_type, contract.client_id),
         ejari_number: contract.ejari_number ?? '',
         start_date: contract.start_date,
         end_date: contract.end_date,
-        billing_cycle: contract.billing_cycle,
+        payments_per_year: contract.payments_per_year,
         people_count: contract.people_count,
         payment_terms_days: contract.payment_terms_days,
         security_deposit: contract.security_deposit ?? '',
@@ -89,7 +82,7 @@ function initialData(contract, clientId, clients) {
         lines,
         cheques: initialChequeEntries(
             contract.cheques,
-            planContractCheques({ start_date: contract.start_date, end_date: contract.end_date, billing_cycle: contract.billing_cycle, lines }),
+            planContractCheques({ start_date: contract.start_date, end_date: contract.end_date, payments_per_year: contract.payments_per_year, lines }),
         ),
         documents: contract.documents.map((document) => ({
             ...emptyDocument(),
@@ -148,18 +141,28 @@ function ContractOverview({ contract, currency }) {
 }
 
 /**
+ * One amount, or the least and most a payment comes to when they differ.
+ */
+function formatRange([least, most], formatMoney, currency) {
+    return least === most ? formatMoney(least, currency) : `${formatMoney(least, currency)} – ${formatMoney(most, currency)}`;
+}
+
+/**
  * What the contract comes to, from its rent shared between its lines.
  */
 function Summary({ data, lines, currency }) {
     const { t, formatMoney } = useTranslation();
     const monthly = lines.reduce((sum, line) => sum + (Number(line.monthly_rate) || 0), 0);
     const vat = lines.reduce((sum, line) => sum + ((Number(line.monthly_rate) || 0) * (Number(line.vat_rate) || 0)) / 100, 0);
-    const months = CYCLE_MONTHS[data.billing_cycle] ?? 1;
 
     const rows = [
         { label: t('leasing.contracts.form.summary.monthly'), value: formatMoney(monthly, currency) },
         { label: t('leasing.contracts.form.summary.vat'), value: formatMoney(vat, currency) },
-        { label: t('leasing.contracts.form.summary.perInvoice', { cycle: t(`leasing.billingCycles.${data.billing_cycle}`) }), value: formatMoney((monthly + vat) * months, currency), strong: true },
+        {
+            label: t('leasing.contracts.form.summary.perPayment', { count: Number(data.payments_per_year) }),
+            value: formatRange(paymentRange(monthly + vat, data.payments_per_year), formatMoney, currency),
+            strong: true,
+        },
         { label: t('leasing.common.securityDeposit'), value: formatMoney(Number(data.security_deposit) || 0, currency) },
     ];
 
@@ -183,22 +186,29 @@ function Summary({ data, lines, currency }) {
     );
 }
 
-export default function Form({ contract, clientId, currency, clients, clientTypes, idTypes, documentTypes, properties, billingCycles, banks }) {
+export default function Form({ contract, clientId, currency, clients, idTypes, documentTypes, properties, paymentsPerYear, banks }) {
     const { t, formatMoney } = useTranslation();
     const isEditing = contract !== null;
-    const form = useForm(initialData(contract, clientId, clients));
+    const form = useForm(initialData(contract, clientId, clients, idTypes));
     const { data, setData, errors, processing } = form;
     // The rent follows the chosen units' standard rent until it is typed, and the people what the rooms sleep.
     const [rentTyped, setRentTyped] = useState(isEditing);
     const [peopleTyped, setPeopleTyped] = useState(isEditing);
     const isKept = Boolean(contract?.hasLockedCheques);
-    const pricedLines = (values) => shareRent(values.lines, values.monthly_rent, properties);
+    const pricedLines = (values) => shareRent(values.lines, values.monthly_rent);
     const chequeRows = (values) => scheduleRows(planContractCheques({ ...values, lines: pricedLines(values) }), values.cheques, contract?.cheques ?? [], isKept);
     const rows = chequeRows(data);
     const standard = standardTotal(data.lines, properties);
     const sleeps = sleepsTotal(data.lines, properties);
-    const cycleMonths = CYCLE_MONTHS[data.billing_cycle] ?? 1;
+    const perYear = Number(data.payments_per_year) || 12;
     const monthlyRent = Number(data.monthly_rent) || 0;
+    const [leastPayment, mostPayment] = paymentRange(
+        pricedLines(data).reduce((sum, line) => sum + line.monthly_rate * (1 + (Number(line.vat_rate) || 0) / 100), 0),
+        perYear,
+    );
+    // What each chosen unit is let at a month: the rent divided equally between them.
+    const perUnit = evenShares(monthlyRent, data.lines.length)[0] ?? null;
+    const isRoomsOnly = data.lines.every((line) => line.unit_type === 'room');
     const commissionBase = data.start_date && data.end_date > data.start_date ? monthlyRent * monthsBetween(data.start_date, addDays(data.end_date, 1)) : 0;
     const linesError = errors.lines ?? errors.status ?? Object.entries(errors).find(([key]) => key.startsWith('lines.'))?.[1];
     const patchCheque = (key, patch) =>
@@ -226,6 +236,7 @@ export default function Form({ contract, clientId, currency, clients, clientType
     const submit = () => {
         form.transform((values) => ({
             ...values,
+            new_client: { ...values.new_client, client_type: values.client_type },
             lines: values.lines.map((line) => ({
                 id: line.id,
                 unit_type: line.unit_type,
@@ -263,7 +274,7 @@ export default function Form({ contract, clientId, currency, clients, clientType
                             clientName={data.client_mode === 'new' ? data.new_client.name : clients.find((client) => client.id === data.client_id)?.name}
                         />
                         <Summary data={data} lines={pricedLines(data)} currency={currency} />
-                        <ChequePlanCard rows={rows} startDate={data.start_date} endDate={data.end_date} perYear={12 / cycleMonths} currency={currency} />
+                        <ChequePlanCard rows={rows} startDate={data.start_date} endDate={data.end_date} perYear={perYear} currency={currency} />
                     </>
                 }
             >
@@ -278,7 +289,7 @@ export default function Form({ contract, clientId, currency, clients, clientType
 
                 <FormSection title={t('leasing.contracts.form.client.title')} description={t('leasing.contracts.form.client.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                        <ClientPicker clients={clients} clientTypes={clientTypes} idTypes={idTypes} data={data} setData={setData} errors={errors} />
+                        <RenterFields clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />
                         <TextField {...bind('ejari_number')} label={t('leasing.common.ejariNumber')} optional />
                         <TextField {...bind('signed_on')} type="date" label={t('leasing.contracts.form.fields.signedOn')} optional />
                     </FieldGroup>
@@ -289,14 +300,15 @@ export default function Form({ contract, clientId, currency, clients, clientType
                         <TextField {...bind('start_date')} type="date" label={t('leasing.common.startDate')} />
                         <TextField {...bind('end_date')} type="date" label={t('leasing.common.endDate')} />
                         <TermPicker startDate={data.start_date} endDate={data.end_date} onChange={(value) => setData('end_date', value)} />
-                        <ChoiceField
-                            id="billing_cycle"
-                            label={t('leasing.contracts.form.fields.billingCycle')}
-                            value={data.billing_cycle}
-                            onChange={(value) => setData('billing_cycle', value)}
-                            options={billingCycles.map((cycle) => ({ value: cycle, label: t(`leasing.billingCycles.${cycle}`) }))}
-                            description={t('leasing.cheques.perYearHint', { count: 12 / (CYCLE_MONTHS[data.billing_cycle] ?? 1) })}
-                            error={errors.billing_cycle}
+                        <ChequeCountPicker
+                            id="payments_per_year"
+                            label={t('leasing.contracts.form.fields.paymentsPerYear')}
+                            value={data.payments_per_year}
+                            onChange={(value) => setData('payments_per_year', value)}
+                            options={paymentsPerYear}
+                            perCheque={leastPayment === mostPayment ? leastPayment : undefined}
+                            currency={currency}
+                            error={errors.payments_per_year}
                             className="sm:col-span-2"
                         />
                         <TextField
@@ -360,15 +372,23 @@ export default function Form({ contract, clientId, currency, clients, clientType
                             }
                         />
                         <dl className="flex flex-col justify-center gap-2 rounded-xl bg-muted/40 px-4 py-3 text-sm">
+                            {data.lines.length > 1 && perUnit !== null && (
+                                <div className="flex items-center justify-between gap-3">
+                                    <dt className="text-muted-foreground">
+                                        {t(isRoomsOnly ? 'leasing.contracts.form.rent.perRoom' : 'leasing.contracts.form.rent.perUnit')}
+                                    </dt>
+                                    <dd className="font-semibold tabular-nums">{formatMoney(perUnit, currency)}</dd>
+                                </div>
+                            )}
                             <div className="flex items-center justify-between gap-3">
                                 <dt className="text-muted-foreground">{t('leasing.contracts.form.rent.perYear')}</dt>
                                 <dd className="font-semibold tabular-nums">{formatMoney(monthlyRent * 12, currency)}</dd>
                             </div>
                             <div className="flex items-center justify-between gap-3">
                                 <dt className="text-muted-foreground">
-                                    {t('leasing.contracts.form.rent.perCheque')} · {t('leasing.contracts.form.rent.cheques', { count: 12 / cycleMonths })}
+                                    {t('leasing.contracts.form.rent.perCheque')} · {t('leasing.contracts.form.rent.cheques', { count: perYear })}
                                 </dt>
-                                <dd className="font-semibold tabular-nums">{formatMoney(monthlyRent * cycleMonths, currency)}</dd>
+                                <dd className="font-semibold tabular-nums">{formatRange(paymentRange(monthlyRent, perYear), formatMoney, currency)}</dd>
                             </div>
                         </dl>
                         {rentTyped && standard !== null && standard !== monthlyRent && (

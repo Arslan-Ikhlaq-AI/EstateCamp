@@ -250,6 +250,26 @@ class Company extends Model
     }
 
     /**
+     * The cities the company's properties are in, most used first, offered
+     * as one-tap picks wherever a place is entered (property, regional office).
+     *
+     * @return list<array{country_code: string, city: string}>
+     */
+    public function knownPlaces(): array
+    {
+        return $this->properties()
+            ->whereNotNull('city')
+            ->groupBy('country_code', 'city')
+            ->orderByRaw('count(*) desc')
+            ->orderBy('city')
+            ->limit(30)
+            ->toBase()
+            ->get(['country_code', 'city'])
+            ->map(fn (object $place) => ['country_code' => $place->country_code, 'city' => $place->city])
+            ->all();
+    }
+
+    /**
      * @return HasMany<StaffAttendance, $this>
      */
     public function staffAttendances(): HasMany

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\AddedByCompany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'description', 'stage', 'color', 'sort_order', 'is_active'])]
 class ChequeStatus extends Model
 {
+    use AddedByCompany;
+
     public const STAGES = Cheque::STATUSES;
 
     /**

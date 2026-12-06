@@ -25,7 +25,7 @@ class ContractFactory extends Factory
             'contract_number' => fake()->unique()->numerify('CTR-####-####'),
             'start_date' => '2026-01-01',
             'end_date' => '2026-12-31',
-            'billing_cycle' => 'monthly',
+            'payments_per_year' => 12,
             'people_count' => 4,
             'payment_terms_days' => 7,
             'status' => 'draft',

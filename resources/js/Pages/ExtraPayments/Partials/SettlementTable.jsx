@@ -3,6 +3,9 @@ import { METHOD_ICONS } from '@/Components/FinanceBadges';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useTranslation } from '@/hooks/use-translation';
 import { Link } from '@inertiajs/react';
+import { CameraIcon, HandCoinsIcon, ReceiptTextIcon, ShieldAlertIcon } from 'lucide-react';
+
+const TYPE_ICONS = { rent: ReceiptTextIcon, kept: ShieldAlertIcon };
 
 /**
  * How the money was settled: the day, what it came out of, how much, who to
@@ -36,15 +39,32 @@ export default function SettlementTable({ settlements, currency, showKind = fals
             id: 'how',
             header: t('extraPayments.history.columns.how'),
             cell: (row) => {
-                const Icon = METHOD_ICONS[row.method];
+                const Icon = row.type === 'paid' ? (METHOD_ICONS[row.method] ?? HandCoinsIcon) : TYPE_ICONS[row.type];
+                const photos = [row.frontImageUrl, row.backImageUrl].filter(Boolean);
 
                 return (
                     <div className="flex flex-col">
-                        <span className="flex items-center gap-1.5 text-sm">
+                        <span className="flex items-center gap-1.5 text-sm whitespace-nowrap">
                             <Icon className="size-3.5 text-muted-foreground" />
-                            {t(`leasing.methods.${row.method}`)}
+                            {row.type === 'paid'
+                                ? t(`leasing.methods.${row.method}`)
+                                : row.type === 'kept'
+                                  ? t('extraPayments.deposit.types.keptFor', { reason: t(`extraPayments.deposit.keep.reasons.${row.reason ?? 'other'}`) })
+                                  : t('extraPayments.deposit.types.rent')}
                         </span>
-                        {row.reference && <span className="text-xs text-muted-foreground">{row.reference}</span>}
+                        {row.payment ? (
+                            <Link href={row.payment.href} className="text-xs text-muted-foreground underline-offset-4 hover:text-brand-ink hover:underline">
+                                {row.payment.number}
+                            </Link>
+                        ) : (
+                            row.reference && <span className="text-xs text-muted-foreground">{row.reference}</span>
+                        )}
+                        {photos.map((url, index) => (
+                            <a key={url} href={url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-medium text-brand-ink underline-offset-4 hover:underline">
+                                <CameraIcon className="size-3" />
+                                {t(index === 0 ? 'extraPayments.history.proof' : 'extraPayments.history.proofBack')}
+                            </a>
+                        ))}
                     </div>
                 );
             },

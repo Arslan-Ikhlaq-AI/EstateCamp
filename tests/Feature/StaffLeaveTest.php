@@ -113,7 +113,7 @@ test('a manager gives leave without a request, and cancelling it clears its days
         ->and($member->attendances()->where('status', 'leave')->count())->toBe(5);
 
     $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-09']);
-    $this->actingAs($this->admin)->post(route('payroll.pay', salaryFor($member, '2026-09-01')), ['paid_on' => '2026-10-01']);
+    $this->actingAs($this->admin)->post(route('payroll.pay', salaryFor($member, '2026-09-01')), ['paid_on' => '2026-10-01', 'amount' => 3100]);
     $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-10']);
 
     expect((float) salaryFor($member, '2026-10-01')->net_pay)->toBe(3100.0);

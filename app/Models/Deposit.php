@@ -5,15 +5,20 @@ namespace App\Models;
 use App\Models\Concerns\ComesWithAgreement;
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasSettlements;
+use Carbon\CarbonInterface;
 use Database\Factories\DepositFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The security deposit taken with a contract or a short-term rental. It is
  * the tenant's money held by the company, so it stays out of payments,
- * revenue and the reports; handing it back is a settlement.
+ * revenue and the reports. When the agreement ends it is given back
+ * (with proof), kept in part for damage or other charges, or used for the
+ * last rent, each a settlement. Only rent paid from it becomes revenue.
  */
 #[Fillable([
     'amount',
@@ -41,5 +46,66 @@ class Deposit extends Model
             'received_on' => 'date',
             'cheque_date' => 'date',
         ];
+    }
+
+    /**
+     * The most of the deposit that can go to rent now: what is left of it,
+     * capped by the rent its agreement still has to be paid. Zero when
+     * nothing can.
+     */
+    public function rentItCanPay(): float
+    {
+        $agreement = $this->agreement;
+        $limit = $agreement instanceof Contract || $agreement instanceof RoomRental ? $agreement->rentDepositCanPay() : 0.0;
+
+        return round(max(0, $limit === null ? $this->remaining() : min($this->remaining(), $limit)), 2);
+    }
+
+    /**
+     * Use `$amount` of the deposit for the agreement's last rent on `$on`:
+     * a contract's last cheques are cancelled or lowered and a payment by
+     * deposit settles their invoices; a short-term rental gets a rent
+     * receipt by deposit.
+     *
+     * @throws ValidationException When the deposit is not held, is less than the amount, or there is not that much rent to pay.
+     */
+    public function useForRent(CarbonInterface $on, float $amount, ?string $notes = null, ?User $by = null): Settlement
+    {
+        return DB::transaction(function () use ($on, $amount, $notes, $by) {
+            $this->ensureCanSettle($amount);
+
+            $agreement = $this->agreement;
+
+            if (! $agreement instanceof Contract && ! $agreement instanceof RoomRental) {
+                throw ValidationException::withMessages(['amount' => 'This deposit has no contract or rental to pay rent on.']);
+            }
+
+            $links = $agreement->payRentFromDeposit($this, round($amount, 2), $on, $by);
+
+            $settlement = $this->newSettlement([
+                'type' => 'rent',
+                'settled_on' => $on,
+                'amount' => round($amount, 2),
+                'notes' => filled($notes) ? trim($notes) : null,
+            ], $by, $links);
+            $this->recountSettled();
+
+            return $settlement;
+        });
+    }
+
+    /**
+     * Taking back a deposit used for rent undoes the payment it became and
+     * puts the cheques it stood in for back as they were.
+     *
+     * @throws ValidationException When those cheques have moved on since.
+     */
+    protected function reverseSettlement(Settlement $settlement): void
+    {
+        $agreement = $this->agreement;
+
+        if ($settlement->type === 'rent' && ($agreement instanceof Contract || $agreement instanceof RoomRental)) {
+            $agreement->undoRentFromDeposit($settlement);
+        }
     }
 }

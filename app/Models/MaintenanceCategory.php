@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\AddedByCompany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'description', 'sort_order', 'is_active'])]
 class MaintenanceCategory extends Model
 {
+    use AddedByCompany;
+
     /**
      * Get the attributes that should be cast.
      *

@@ -2,13 +2,11 @@ import ActionDialog from '@/Components/ActionDialog';
 import DataTable from '@/Components/DataTable';
 import { BillStatusBadge, METHOD_ICONS } from '@/Components/FinanceBadges';
 import FlashMessages from '@/Components/FlashMessages';
-import { SelectField, TextField } from '@/Components/FormFields';
 import PageHeader from '@/Components/PageHeader';
 import { usePeriodLabel } from '@/Components/PeriodFilter';
 import RecordList, { ListEmpty, NoCompany } from '@/Components/RecordList';
 import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -19,19 +17,17 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { FieldGroup } from '@/components/ui/field';
 import { useCan } from '@/hooks/use-can';
-import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, useForm } from '@inertiajs/react';
 import {
     Building2Icon,
-    CircleAlertIcon,
     CircleCheckIcon,
     ExternalLinkIcon,
     EyeIcon,
     FileTextIcon,
     HandCoinsIcon,
+    ImageIcon,
     MoreHorizontalIcon,
     ReceiptTextIcon,
     StampIcon,
@@ -40,57 +36,9 @@ import {
     WrenchIcon,
 } from 'lucide-react';
 import { useState } from 'react';
+import PayBillDialog from './Partials/PayBillDialog';
 
 const STATUS_ICONS = { unpaid: HandCoinsIcon, paid: CircleCheckIcon };
-
-/**
- * Pay a maintenance bill: the day, how, and a reference. A voucher is issued.
- */
-function PayBillDialog({ bill, currency, paymentMethods, open, onOpenChange }) {
-    const { t, formatMoney } = useTranslation();
-    const form = useForm({ paid_on: todayIso(), payment_method: bill.paymentMethod ?? paymentMethods[0], reference: '' });
-    const { data, setData, errors, processing } = form;
-
-    return (
-        <ActionDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={t('finance.bills.pay.title', { number: bill.number })}
-            description={t('finance.bills.pay.description', { amount: formatMoney(bill.amount, currency), vendor: bill.vendor ?? t('finance.bills.noVendor') })}
-            submitLabel={t('finance.bills.pay.submit')}
-            processing={processing}
-            onSubmit={() => form.post(route('maintenance-bills.pay', bill.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
-        >
-            {errors.bill && (
-                <Alert variant="destructive">
-                    <CircleAlertIcon />
-                    <AlertDescription>{errors.bill}</AlertDescription>
-                </Alert>
-            )}
-            <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                <TextField id="bill-paid-on" type="date" label={t('finance.bills.pay.paidOn')} value={data.paid_on} max={todayIso()} onChange={(value) => setData('paid_on', value)} error={errors.paid_on} />
-                <SelectField
-                    id="bill-method"
-                    label={t('finance.bills.pay.method')}
-                    value={data.payment_method}
-                    onChange={(value) => setData('payment_method', value)}
-                    items={paymentMethods.map((method) => ({ value: method, label: t(`leasing.methods.${method}`) }))}
-                    error={errors.payment_method}
-                />
-                <TextField
-                    id="bill-reference"
-                    label={t('finance.bills.pay.reference')}
-                    placeholder={t('finance.bills.pay.referencePlaceholder')}
-                    value={data.reference}
-                    onChange={(value) => setData('reference', value)}
-                    error={errors.reference}
-                    optional
-                    className="sm:col-span-2"
-                />
-            </FieldGroup>
-        </ActionDialog>
-    );
-}
 
 function UnpayDialog({ bill, open, onOpenChange }) {
     const { t } = useTranslation();
@@ -148,6 +96,18 @@ function BillActions({ bill, onPay, onUnpay }) {
                         <DropdownMenuItem render={<a href={bill.invoiceUrl} target="_blank" rel="noreferrer" />}>
                             <ExternalLinkIcon />
                             {t('finance.bills.actions.invoice')}
+                        </DropdownMenuItem>
+                    )}
+                    {bill.paymentProof?.front && (
+                        <DropdownMenuItem render={<a href={bill.paymentProof.front} target="_blank" rel="noreferrer" />}>
+                            <ImageIcon />
+                            {t('finance.bills.actions.proof')}
+                        </DropdownMenuItem>
+                    )}
+                    {bill.paymentProof?.back && (
+                        <DropdownMenuItem render={<a href={bill.paymentProof.back} target="_blank" rel="noreferrer" />}>
+                            <ImageIcon />
+                            {t('maintenance.proof.photos.back')}
                         </DropdownMenuItem>
                     )}
                     <DropdownMenuItem render={<Link href={route('maintenance.show', bill.id)} />}>

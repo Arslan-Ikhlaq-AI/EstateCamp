@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Validator;
 
 /**
  * Visits added to a contract's schedule, as the contractor gave them: one
@@ -32,6 +33,20 @@ class MaintenanceVisitRequest extends CompanyScopedRequest
             'visits.*.scheduled_time' => ['nullable', 'date_format:H:i'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
+    }
+
+    /**
+     * Only a super admin adds visits to a contract that has ended or was cancelled.
+     *
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if (! $this->route('maintenanceContract')->acceptsVisitsFrom($this->user())) {
+                $validator->errors()->add('visits', 'This contract is no longer running, so only a super admin can add visits to it.');
+            }
+        }];
     }
 
     /**

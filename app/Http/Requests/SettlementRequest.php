@@ -8,12 +8,25 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Money paid out of a commission, a deposit or extra income: the day (not
- * after today, nor before the money arrived), how much, who to and how.
- * HasSettlements::settle() checks there is enough left.
+ * Money taken out of a commission, a deposit or extra income: the day (not
+ * after today, nor before the money arrived) and how much, then either who
+ * it was paid to and how, or, for a deposit, why the company keeps it.
+ *
+ * A deposit given back needs proof: a photo of the receipt the tenant
+ * signed, a screenshot of the transfer, or a photo of the cheque (its back
+ * if wanted). Elsewhere a photo is optional. HasSettlements::settle()
+ * checks there is enough left.
  */
 class SettlementRequest extends ExtraPaymentRecordRequest
 {
+    /**
+     * Prepare the data for validation: paid out unless kept.
+     */
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['type' => $this->input('type') === 'kept' ? 'kept' : 'paid']);
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *
@@ -21,13 +34,20 @@ class SettlementRequest extends ExtraPaymentRecordRequest
      */
     public function rules(): array
     {
+        $isDeposit = $this->route('kind') === 'deposit';
+        $isPaid = $this->input('type') === 'paid';
+
         return [
+            'type' => ['required', Rule::in($isDeposit ? ['paid', 'kept'] : ['paid'])],
             'settled_on' => ['required', 'date', 'before_or_equal:today'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
-            'paid_to' => ['required', 'string', 'max:255'],
-            'method' => ['required', Rule::in(Settlement::METHODS)],
+            'paid_to' => [Rule::requiredIf($isPaid), 'nullable', 'string', 'max:255'],
+            'method' => [Rule::requiredIf($isPaid), 'nullable', Rule::in(Settlement::METHODS)],
+            'reason' => [Rule::requiredIf(! $isPaid), 'nullable', Rule::in(Settlement::KEEP_REASONS)],
             'reference' => ['nullable', 'string', 'max:100'],
-            'notes' => ['nullable', 'string', 'max:2000'],
+            'notes' => [Rule::requiredIf(! $isPaid && $this->input('reason') === 'other'), 'nullable', 'string', 'max:2000'],
+            'front_image' => [Rule::requiredIf($isDeposit && $isPaid), 'nullable', 'image', 'max:8192'],
+            'back_image' => ['nullable', 'image', 'max:8192'],
         ];
     }
 
@@ -48,10 +68,43 @@ class SettlementRequest extends ExtraPaymentRecordRequest
     }
 
     /**
+     * What settle() takes: the fields and the photos, a back only for a
+     * cheque paid out.
+     *
+     * @return array<string, mixed>
+     */
+    public function details(): array
+    {
+        $isCheque = $this->validated('type') === 'paid' && $this->validated('method') === 'cheque';
+
+        return [
+            ...$this->safe()->except(['front_image', 'back_image']),
+            'front_image' => $this->file('front_image'),
+            'back_image' => $isCheque ? $this->file('back_image') : null,
+        ];
+    }
+
+    /**
      * @return array<string, string>
      */
     public function attributes(): array
     {
-        return ['settled_on' => 'settlement date', 'paid_to' => 'paid to', 'method' => 'how it was paid'];
+        return ['settled_on' => 'date', 'paid_to' => 'paid to', 'method' => 'how it was paid', 'front_image' => 'photo', 'back_image' => 'back photo'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'front_image.required' => match ($this->input('method')) {
+                'bank_transfer' => 'Add a screenshot of the transfer.',
+                'cheque' => 'Add a photo of the cheque.',
+                default => 'Add a photo of the receipt the tenant signed.',
+            },
+            'reason.required' => 'Choose why the money is kept.',
+            'notes.required' => 'Say what the money is kept for.',
+        ];
     }
 }

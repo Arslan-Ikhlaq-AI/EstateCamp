@@ -81,7 +81,8 @@ export function ChequePhotoInput({ id, label, required, file, url, removed, onFi
                 id={id}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
+                // Field widens its sr-only children to their own width, which pushed this past the edge of a dialog.
+                className="sr-only w-px!"
                 onChange={(event) => {
                     if (event.target.files[0]) {
                         shrinkImage(event.target.files[0]).then(onFile);
@@ -206,14 +207,16 @@ export function TermPicker({ startDate, endDate, onChange }) {
 /**
  * How many cheques a year the rent is split into, as a row of numbered
  * buttons, with what each cheque comes to once the annual rent is known.
+ * `perCheque` gives that amount instead, for a value that is not a year's
+ * (such as a maintenance contract's, which is for its whole term).
  */
-export function ChequeCountPicker({ id, label, value, onChange, options, annualRent, currency, error, className }) {
+export function ChequeCountPicker({ id, label, value, onChange, options, annualRent, perCheque, currency, error, disabled = false, className }) {
     const { t, formatMoney, formatNumber } = useTranslation();
-    const rent = Number(annualRent);
     const count = Number(value);
+    const each = perCheque ?? (Number(annualRent) > 0 && count > 0 ? Number(annualRent) / count : 0);
 
     return (
-        <Field data-invalid={error ? true : undefined} className={className}>
+        <Field data-invalid={error ? true : undefined} data-disabled={disabled || undefined} className={className}>
             <FieldLabel id={`${id}-label`}>{label}</FieldLabel>
             <ToggleGroup
                 aria-labelledby={`${id}-label`}
@@ -221,6 +224,7 @@ export function ChequeCountPicker({ id, label, value, onChange, options, annualR
                 spacing={1.5}
                 value={value ? [String(value)] : []}
                 onValueChange={([next]) => next !== undefined && onChange(Number(next))}
+                disabled={disabled}
                 className="grid w-full grid-cols-6 sm:grid-cols-12"
             >
                 {options.map((option) => (
@@ -234,9 +238,9 @@ export function ChequeCountPicker({ id, label, value, onChange, options, annualR
                     </ToggleGroupItem>
                 ))}
             </ToggleGroup>
-            {!error && count > 0 && (
+            {!error && !disabled && count > 0 && (
                 <FieldDescription>
-                    {rent > 0 ? t('leasing.headLeases.instalments', { count, amount: formatMoney(rent / count, currency) }) : t('leasing.cheques.plan.perYear', { count })}
+                    {each > 0 ? t('leasing.headLeases.instalments', { count, amount: formatMoney(each, currency) }) : t('leasing.cheques.plan.perYear', { count })}
                 </FieldDescription>
             )}
             <FieldError>{error}</FieldError>

@@ -37,6 +37,17 @@ class Payment extends Model
 
     public const METHODS = ['cash', 'bank_transfer', 'cheque', 'card'];
 
+    /**
+     * The method of rent paid from the client's security deposit. It is not
+     * offered as a way to pay: only using a deposit for rent records it.
+     */
+    public const FROM_DEPOSIT = 'deposit';
+
+    /**
+     * Every method a payment can have, for lists and filters.
+     */
+    public const LISTED_METHODS = [...self::METHODS, self::FROM_DEPOSIT];
+
     public const STATUSES = ['pending', 'cleared', 'bounced'];
 
     /**

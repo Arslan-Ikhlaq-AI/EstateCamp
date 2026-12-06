@@ -5,11 +5,14 @@ use App\Models\MaintenanceJob;
 use App\Models\User;
 use Database\Seeders\PortfolioSeeder;
 use Database\Seeders\PropertySeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 10, 17)->setTime(10, 0));
     $this->seed(PortfolioSeeder::class);
+    Storage::fake(MaintenanceJob::INVOICE_DISK);
 
     $this->admin = User::where('email', 'omar.rahman@horizonfm.test')->sole();
     $this->company = Company::findOrFail($this->admin->company_id);
@@ -30,11 +33,18 @@ function bill(float $amount, string $finishedOn = '2026-10-10', array $attribute
     ]);
 }
 
-test('pays a bill and issues its payment voucher', function () {
+test('pays a bill with its invoice and proof, and issues its payment voucher', function () {
     $job = bill(450);
 
     $this->actingAs($this->admin)
-        ->post(route('maintenance-bills.pay', $job), ['paid_on' => '2026-10-17', 'payment_method' => 'bank_transfer', 'reference' => 'TRF-88213'])
+        ->post(route('maintenance-bills.pay', $job), [
+            'paid_on' => '2026-10-17',
+            'payment_method' => 'bank_transfer',
+            'reference' => 'TRF-88213',
+            'invoice_number' => 'GSW-3310',
+            'invoice' => UploadedFile::fake()->create('invoice.pdf', 80, 'application/pdf'),
+            'payment_front_image' => UploadedFile::fake()->image('transfer.png'),
+        ])
         ->assertSessionHasNoErrors()
         ->assertSessionHas('success', "{$job->job_number} was paid; voucher PV-2026-0001 was issued.");
 
@@ -44,7 +54,38 @@ test('pays a bill and issues its payment voucher', function () {
         ->and($job->paid_on->toDateString())->toBe('2026-10-17')
         ->and($job->payment_method)->toBe('bank_transfer')
         ->and($job->payment_reference)->toBe('TRF-88213')
-        ->and($job->paid_by)->toBe($this->admin->id);
+        ->and($job->paid_by)->toBe($this->admin->id)
+        ->and($job->invoice_number)->toBe('GSW-3310')
+        ->and($job->invoice_name)->toBe('invoice.pdf')
+        ->and($job->payment_back_image_path)->toBeNull();
+    Storage::disk(MaintenanceJob::INVOICE_DISK)->assertExists([$job->invoice_path, $job->payment_front_image_path]);
+});
+
+test('a payment needs the invoice and a photo as proof, both sides of a cheque', function () {
+    $job = bill(450);
+    $cheque = ['paid_on' => '2026-10-17', 'payment_method' => 'cheque', 'reference' => '004512'];
+
+    $this->actingAs($this->admin)
+        ->post(route('maintenance-bills.pay', $job), $cheque)
+        ->assertSessionHasErrors([
+            'invoice' => 'Upload the invoice for the work before paying it.',
+            'payment_front_image' => 'Add a photo of the front of the cheque as proof of the payment.',
+            'payment_back_image' => 'Add a photo of the back of the cheque as proof of the payment.',
+        ]);
+
+    expect($job->fresh()->isPaid())->toBeFalse();
+
+    // An invoice already on file is enough.
+    $job->forceFill(['invoice_path' => 'maintenance/x/invoice.pdf'])->save();
+
+    $this->actingAs($this->admin)
+        ->post(route('maintenance-bills.pay', $job), [...$cheque, 'payment_front_image' => UploadedFile::fake()->image('front.jpg'), 'payment_back_image' => UploadedFile::fake()->image('back.jpg')])
+        ->assertSessionHasNoErrors();
+
+    $job->refresh();
+
+    expect($job->isPaid())->toBeTrue();
+    Storage::disk(MaintenanceJob::INVOICE_DISK)->assertExists([$job->payment_front_image_path, $job->payment_back_image_path]);
 });
 
 test('numbers vouchers in turn, including payments recorded on the job’s cost', function () {
@@ -67,9 +108,11 @@ test('refuses to pay work with no amount, or a bill already paid', function () {
     $this->actingAs($this->admin)->post(route('maintenance-bills.pay', $paid), $payment)->assertSessionHasErrors(['bill' => "{$paid->job_number} is already paid."]);
 });
 
-test('undoes a payment recorded by mistake, cancelling its voucher', function () {
+test('undoes a payment recorded by mistake, cancelling its voucher and deleting its proof', function () {
     $job = bill(450);
     $job->markPaid(today(), 'cash', 'R-1');
+    $job->keepPaymentProof(['payment_front_image' => UploadedFile::fake()->image('receipt.jpg')]);
+    $proof = $job->payment_front_image_path;
 
     $this->actingAs($this->admin)->post(route('maintenance-bills.unpay', $job))->assertSessionHasNoErrors();
 
@@ -77,7 +120,9 @@ test('undoes a payment recorded by mistake, cancelling its voucher', function ()
 
     expect($job->paid_on)->toBeNull()
         ->and($job->voucher_number)->toBeNull()
-        ->and($job->payment_reference)->toBeNull();
+        ->and($job->payment_reference)->toBeNull()
+        ->and($job->payment_front_image_path)->toBeNull();
+    Storage::disk(MaintenanceJob::INVOICE_DISK)->assertMissing($proof);
 });
 
 test('shows the voucher of a paid bill, and none for an unpaid one', function () {

@@ -8,28 +8,40 @@ use App\Http\Requests\SalaryAdjustmentRequest;
 use App\Http\Requests\SalaryPaymentRequest;
 use App\Models\Company;
 use App\Models\SalaryPayment;
+use App\Models\SalaryPayout;
+use App\Models\StaffMember;
 use App\Models\StaffRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Payroll: each month's salaries, worked out from every staff member's
- * salary and the absences marked in attendance, adjusted by hand for
- * bonuses and deductions, then paid.
+ * Payroll: each month's salaries, every staff member's fixed monthly
+ * salary less any unpaid leave, adjusted by hand for bonuses and
+ * deductions, then paid in full or in parts, each payment with
+ * its day, method and an optional proof.
  */
 class PayrollController extends Controller
 {
     use DescribesStaff;
 
     /**
-     * Show a month's payroll (`month` as YYYY-MM; this month by default).
+     * Show a month's payroll (`month` as YYYY-MM): everyone with pay due
+     * that month, what is paid and what is left. A month's salaries are
+     * paid once it is over, so it opens on last month: in December, the
+     * staff who worked in November.
+     * From the payroll's first month on (see SalaryPayment::firstMonth()),
+     * the month is worked out again as it opens, so new staff
+     * and leave show at once; salaries paid in part or in full stay as they
+     * are. An earlier month is only prepared when asked.
      */
     public function index(Request $request): Response
     {
@@ -40,10 +52,17 @@ class PayrollController extends Controller
         }
 
         $currentMonth = CarbonImmutable::today()->startOfMonth();
-        $month = $this->queryDate($request->query('month'), 'Y-m')?->startOfMonth()->min($currentMonth) ?? $currentMonth;
+        $dueMonth = $currentMonth->subMonthNoOverflow();
+        $month = $this->queryDate($request->query('month'), 'Y-m')?->startOfMonth()->min($currentMonth) ?? $dueMonth;
+        $isKept = $month->gte(SalaryPayment::firstMonth($company));
+
+        if ($isKept) {
+            SalaryPayment::prepareMonth($company, $month);
+        }
+
         $salaries = $company->salaryPayments()
             ->whereDate('period', $month)
-            ->with(['staffMember' => fn ($query) => $query->withTrashed()->with(self::staffRelations())])
+            ->with(['staffMember' => fn ($query) => $query->withTrashed()->with(self::staffRelations()), 'payouts.paidBy:id,name'])
             ->get()
             ->sortBy(fn (SalaryPayment $salary) => sprintf(
                 '%d-%05d-%s',
@@ -53,13 +72,13 @@ class PayrollController extends Controller
             ))
             ->values();
         $paid = $salaries->filter(fn (SalaryPayment $salary) => $salary->isPaid());
-        $pending = $salaries->reject(fn (SalaryPayment $salary) => $salary->isPaid());
         $total = fn ($salaries, string $column) => round($salaries->sum(fn (SalaryPayment $salary) => (float) $salary->{$column}), 2);
 
         return Inertia::render('Staff/Payroll', [
             'company' => ['currency' => $company->default_currency],
             'month' => $month->format('Y-m'),
             'currentMonth' => $currentMonth->format('Y-m'),
+            'dueMonth' => $dueMonth->format('Y-m'),
             'salaries' => $salaries->map(fn (SalaryPayment $salary) => [
                 ...self::salaryDetails($salary),
                 'staff' => [...self::personDetails($salary->staffMember), 'paymentMethod' => $salary->staffMember->salary_payment_method],
@@ -70,14 +89,21 @@ class PayrollController extends Controller
                 'deductions' => round($total($salaries, 'absence_deduction') + $total($salaries, 'deductions'), 2),
                 'additions' => $total($salaries, 'additions'),
                 'net' => $total($salaries, 'net_pay'),
-                'paid' => ['count' => $paid->count(), 'amount' => $total($paid, 'net_pay')],
-                'pending' => ['count' => $pending->count(), 'amount' => $total($pending, 'net_pay')],
+                'paid' => ['count' => $paid->count(), 'amount' => $total($salaries, 'amount_paid')],
+                'remaining' => ['count' => $salaries->count() - $paid->count(), 'amount' => round($salaries->sum(fn (SalaryPayment $salary) => $salary->remaining()), 2)],
+                'statuses' => collect(SalaryPayment::STATUSES)->mapWithKeys(fn (string $status) => [$status => $salaries->where('status', $status)->count()]),
             ],
-            // Staff employed in the month without a salary yet, such as someone who joined after it was prepared.
-            'notPrepared' => $company->staffMembers()
-                ->employedBetween($month, $month->endOfMonth())
-                ->whereNotIn('id', $salaries->pluck('staff_member_id'))
-                ->count(),
+            // Staff employed in the month with nothing due: no salary set, or unpaid leave the whole month.
+            'nothingDue' => $isKept
+                ? $company->staffMembers()
+                    ->employedBetween($month, $month->endOfMonth())
+                    ->whereNotIn('id', $salaries->pluck('staff_member_id'))
+                    ->orderBy('full_name')
+                    ->get(['id', 'full_name'])
+                    ->map(fn (StaffMember $member) => ['id' => $member->id, 'name' => $member->full_name])
+                : [],
+            // A month before the payroll's first one is only prepared when asked.
+            'canPrepare' => ! $isKept,
             'paymentMethods' => SalaryPayment::PAYMENT_METHODS,
             // Supervisors see the payroll; staff admins prepare and pay it.
             'canManage' => Gate::allows('payroll.manage'),
@@ -85,8 +111,9 @@ class PayrollController extends Controller
     }
 
     /**
-     * Prepare a month's payroll, or work it out again with the latest
-     * salaries and attendance; salaries already paid stay as they are.
+     * Prepare a month's payroll, such as one from before the payroll's first
+     * month, or work it out again with the latest salaries and leave;
+     * salaries paid in part or in full stay as they are.
      */
     public function store(PayrollMonthRequest $request): RedirectResponse
     {
@@ -98,76 +125,109 @@ class PayrollController extends Controller
     }
 
     /**
-     * Add a bonus or a deduction to a salary not yet paid.
+     * Add a bonus or a deduction to a salary not yet paid in full.
      */
     public function update(SalaryAdjustmentRequest $request, SalaryPayment $salaryPayment): RedirectResponse
     {
         $salaryPayment->fill($request->validated());
         $salaryPayment->refreshNetPay();
+        $salaryPayment->refreshStatus();
         $salaryPayment->save();
 
         return back()->with('success', "The salary of {$salaryPayment->staffMember->full_name} was updated.");
     }
 
     /**
-     * Record one salary as paid. Without a method, it is paid the way the staff member is usually paid.
+     * Record money paid towards one salary: all that is left makes it paid,
+     * less makes it partly paid. Without a method, it is paid the way the
+     * staff member is usually paid.
      */
     public function pay(SalaryPaymentRequest $request, SalaryPayment $salaryPayment): RedirectResponse
     {
-        $salaryPayment->markPaid(
+        $amount = round((float) $request->validated('amount'), 2);
+        $proof = $request->hasFile('proof') ? SalaryPayout::storeProof($request->file('proof'), $salaryPayment->company_id) : null;
+
+        $salaryPayment->recordPayout(
             $request->date('paid_on'),
+            $amount,
             $request->validated('payment_method') ?? $salaryPayment->staffMember?->salary_payment_method,
             $request->validated('reference'),
+            $proof,
             $request->user(),
         );
 
-        return back()->with('success', "The salary of {$salaryPayment->staffMember->full_name} was marked as paid.");
+        $name = $salaryPayment->staffMember->full_name;
+
+        return back()->with('success', $salaryPayment->isPaid()
+            ? "{$name}'s salary is paid in full."
+            : number_format($amount, 2)." paid towards {$name}'s salary. ".number_format($salaryPayment->remaining(), 2).' is still to pay.');
     }
 
     /**
-     * Record every salary still to pay in a month as paid.
+     * Pay what is left of every salary in a month not yet paid in full, the
+     * same day, with the same reference and proof.
      *
      * @throws ValidationException When every salary in the month is already paid.
      */
     public function payAll(SalaryPaymentRequest $request): RedirectResponse
     {
         $month = $request->month();
-        $pending = $this->currentCompany($request)->salaryPayments()
+        $open = $this->currentCompany($request)->salaryPayments()
             ->whereDate('period', $month)
-            ->where('status', 'pending')
+            ->whereIn('status', ['pending', 'partial'])
             ->with('staffMember:id,salary_payment_method')
-            ->get();
+            ->get()
+            ->filter(fn (SalaryPayment $salary) => $salary->remaining() > 0);
 
-        if ($pending->isEmpty()) {
-            throw ValidationException::withMessages(['salary' => "There are no salaries left to pay for {$month->format('F Y')}."]);
+        if ($open->isEmpty()) {
+            throw ValidationException::withMessages(['salary' => "Every salary for {$month->format('F Y')} is already paid."]);
         }
 
-        DB::transaction(fn () => $pending->each(fn (SalaryPayment $salary) => $salary->markPaid(
+        $total = round($open->sum(fn (SalaryPayment $salary) => $salary->remaining()), 2);
+        $proof = $request->hasFile('proof') ? SalaryPayout::storeProof($request->file('proof'), $this->currentCompany($request)->id) : null;
+
+        DB::transaction(fn () => $open->each(fn (SalaryPayment $salary) => $salary->recordPayout(
             $request->date('paid_on'),
+            $salary->remaining(),
             $request->validated('payment_method') ?? $salary->staffMember?->salary_payment_method,
             $request->validated('reference'),
+            $proof,
             $request->user(),
         )));
 
-        return back()->with('success', "{$pending->count()} ".Str::plural('salary', $pending->count())." for {$month->format('F Y')} marked as paid.");
+        return back()->with('success', "{$open->count()} ".Str::plural('salary', $open->count())." for {$month->format('F Y')} paid in full, ".number_format($total, 2).' in total.');
     }
 
     /**
-     * Undo a payment recorded by mistake.
+     * Mark a salary as unpaid again, removing the payments recorded by mistake.
      *
-     * @throws ValidationException When the salary is not paid.
+     * @throws ValidationException When nothing was paid towards the salary.
      */
     public function unpay(Request $request, SalaryPayment $salaryPayment): RedirectResponse
     {
         $this->ensureSameCompany($request, $salaryPayment);
 
-        if (! $salaryPayment->isPaid()) {
-            throw ValidationException::withMessages(['salary' => 'This salary is not paid yet.']);
+        if (! $salaryPayment->hasPayments()) {
+            throw ValidationException::withMessages(['salary' => 'Nothing has been paid towards this salary yet.']);
         }
 
         $salaryPayment->markUnpaid();
 
-        return back()->with('success', "The payment of {$salaryPayment->staffMember->full_name}'s salary was undone.");
+        return back()->with('success', "{$salaryPayment->staffMember->full_name}'s salary is unpaid again.");
+    }
+
+    /**
+     * The proof of one payment of a salary: a screenshot, receipt or invoice.
+     */
+    public function proof(Request $request, SalaryPayment $salaryPayment, SalaryPayout $salaryPayout): StreamedResponse
+    {
+        $this->ensureSameCompany($request, $salaryPayment);
+
+        $path = $salaryPayout->proof_path;
+
+        abort_unless($salaryPayout->salary_payment_id === $salaryPayment->id && $path && Storage::disk(SalaryPayout::PROOF_DISK)->exists($path), 404);
+
+        return Storage::disk(SalaryPayout::PROOF_DISK)->response($path, $salaryPayout->proof_name, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     /**
@@ -191,11 +251,29 @@ class PayrollController extends Controller
             'additions' => (float) $salary->additions,
             'deductions' => (float) $salary->deductions,
             'netPay' => (float) $salary->net_pay,
+            'amountPaid' => (float) $salary->amount_paid,
+            'remaining' => $salary->remaining(),
             'status' => $salary->status,
             'paidOn' => $salary->paid_on?->toDateString(),
             'paymentMethod' => $salary->payment_method,
             'reference' => $salary->reference,
             'note' => $salary->note,
+            // Each payment, oldest first, when they were loaded.
+            'payouts' => $salary->relationLoaded('payouts')
+                ? $salary->payouts
+                    ->sortBy(fn (SalaryPayout $payout) => $payout->paid_on->format('Y-m-d').sprintf('-%010d', $payout->id))
+                    ->values()
+                    ->map(fn (SalaryPayout $payout) => [
+                        'id' => $payout->id,
+                        'paidOn' => $payout->paid_on->toDateString(),
+                        'amount' => (float) $payout->amount,
+                        'paymentMethod' => $payout->payment_method,
+                        'reference' => $payout->reference,
+                        'proofUrl' => $payout->proofUrl(),
+                        'proofName' => $payout->proof_name,
+                        'paidBy' => $payout->paidBy?->name,
+                    ])
+                : null,
         ];
     }
 }

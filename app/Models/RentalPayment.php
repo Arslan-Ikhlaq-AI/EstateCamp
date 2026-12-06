@@ -9,13 +9,17 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 
 /**
  * A receipt for money an individual paid towards their room rental: rent
  * (noting the months it paid for) or another charge. Deposits are extra
  * payments; old deposit receipts stay voided. A receipt is never deleted; one made by mistake, or whose cheque
  * bounced, is voided and stops counting. Cash is collected on site by the
- * camp boss and stays with them until an admin confirms receiving it.
+ * camp boss and stays with them until an admin confirms receiving it. A
+ * receipt can keep a photo proving it was paid: the cash receipt or a
+ * screenshot of the transfer, private like cheque photos.
  */
 #[Fillable(['paid_on', 'amount', 'purpose', 'method', 'reference', 'notes'])]
 class RentalPayment extends Model
@@ -29,6 +33,12 @@ class RentalPayment extends Model
     public const PURPOSES = ['rent', 'other'];
 
     public const METHODS = RoomRental::PAYMENT_METHODS;
+
+    /**
+     * Every method a receipt can have, for lists and filters: rent paid
+     * from the deposit too.
+     */
+    public const LISTED_METHODS = [...self::METHODS, Payment::FROM_DEPOSIT];
 
     public const STATUSES = ['cleared', 'void'];
 
@@ -61,6 +71,24 @@ class RentalPayment extends Model
     public function awaitsHandover(): bool
     {
         return $this->method === 'cash' && ! $this->isVoid() && $this->handed_over_at === null;
+    }
+
+    /**
+     * Keep a photo proving this was paid, on the private disk cheque photos use.
+     */
+    public function keepProof(UploadedFile $photo): void
+    {
+        $this->forceFill([
+            'proof_image_path' => $photo->storeAs("rental-payments/{$this->company_id}/{$this->id}", 'proof-'.Str::random(12).'.'.($photo->extension() ?: 'jpg'), Cheque::IMAGE_DISK),
+        ])->save();
+    }
+
+    /**
+     * Where staff open the proof photo, or null when there is none.
+     */
+    public function proofImageUrl(): ?string
+    {
+        return $this->proof_image_path ? route('rental-payments.proof', ['rentalPayment' => $this->id, 'v' => $this->updated_at?->timestamp]) : null;
     }
 
     /**

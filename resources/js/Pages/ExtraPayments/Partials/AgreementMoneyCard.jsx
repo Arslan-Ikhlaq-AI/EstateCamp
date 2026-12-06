@@ -4,10 +4,10 @@ import ManageButton from './ManageDialog';
 import StandingBadge from './StandingBadge';
 
 /**
- * One commission or deposit: its amount, where it stands, what is left and
- * its Manage button, or None when the agreement has none.
+ * The commission: its amount, where it stands, what is left and its Manage
+ * button, or None when the agreement has none.
  */
-function MoneyRow({ label, record, description, currency, methods, paidTo }) {
+function MoneyRow({ label, record, description, currency, paidTo }) {
     const { t, formatMoney } = useTranslation();
 
     return (
@@ -25,7 +25,7 @@ function MoneyRow({ label, record, description, currency, methods, paidTo }) {
                         )}
                         {record.status === 'pending' && <span className="text-xs text-muted-foreground">{t('extraPayments.notReceived')}</span>}
                     </div>
-                    <ManageButton record={record} description={description} currency={currency} methods={methods} paidTo={paidTo} />
+                    <ManageButton record={record} description={description} currency={currency} paidTo={paidTo} />
                 </div>
             ) : (
                 <span className="text-sm font-medium">{t('extraPayments.show.none')}</span>
@@ -35,16 +35,15 @@ function MoneyRow({ label, record, description, currency, methods, paidTo }) {
 }
 
 /**
- * An agreement's commission and security deposit, kept apart from its rent
- * and managed here or under Extra payments.
+ * An agreement's commission, kept apart from its rent and managed here or
+ * under Extra payments. The security deposit has a card of its own.
  */
-export default function AgreementMoneyCard({ commission, deposit, description, currency, methods, tenant }) {
+export default function AgreementMoneyCard({ commission, description, currency }) {
     const { t } = useTranslation();
 
     return (
-        <SectionCard title={t('extraPayments.show.title')} description={t('extraPayments.show.description')} contentClassName="flex flex-col gap-4">
-            <MoneyRow label={t('extraPayments.show.commission')} record={commission} description={description} currency={currency} methods={methods} />
-            <MoneyRow label={t('extraPayments.show.deposit')} record={deposit} description={description} currency={currency} methods={methods} paidTo={tenant} />
+        <SectionCard title={t('extraPayments.show.commission')} description={t('extraPayments.show.description')} contentClassName="flex flex-col gap-4">
+            <MoneyRow label={t('extraPayments.show.commissionAmount')} record={commission} description={description} currency={currency} />
         </SectionCard>
     );
 }

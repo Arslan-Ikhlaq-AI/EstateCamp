@@ -16,7 +16,6 @@ use App\Models\Invoice;
 use App\Models\Property;
 use App\Models\Room;
 use App\Models\RoomRental;
-use App\Models\Settlement;
 use App\Models\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -135,7 +134,7 @@ class ContractController extends Controller
             'client:id,name,client_type',
             'lines' => fn (HasMany $lines) => $lines->orderBy('id'),
             'lines.property:id,name,code',
-            'lines.room:id,room_number,capacity',
+            'lines.room:id,room_number,capacity,block,floor_number',
             'lines.apartment:id,apartment_number',
             'lines.shop:id,shop_number',
             'renewedFrom:id,contract_number',
@@ -167,7 +166,6 @@ class ContractController extends Controller
                 'renewal' => $contract->renewal ? ['id' => $contract->renewal->id, 'number' => $contract->renewal->contract_number] : null,
                 ...ExtraPaymentController::ofAgreement($contract),
             ],
-            'settlementMethods' => Settlement::METHODS,
             'documents' => $contract->documents->map(fn (ContractDocument $document) => self::documentDetails($document)),
             'lines' => $contract->lines->map(fn (ContractLine $line) => [
                 ...self::lineDetails($line),
@@ -227,7 +225,7 @@ class ContractController extends Controller
                 'id' => $contract->id,
                 'contract_number' => $contract->contract_number,
                 'status' => $contract->status,
-                ...$contract->only(['client_id', 'ejari_number', 'billing_cycle', 'people_count', 'payment_terms_days', 'security_deposit', 'notes']),
+                ...$contract->only(['client_id', 'ejari_number', 'payments_per_year', 'people_count', 'payment_terms_days', 'security_deposit', 'notes']),
                 'start_date' => $contract->start_date->toDateString(),
                 'end_date' => $contract->end_date->toDateString(),
                 'signed_on' => $contract->signed_on?->toDateString(),
@@ -349,7 +347,7 @@ class ContractController extends Controller
             'client' => ['id' => $contract->client_id, 'name' => $contract->client?->name, 'type' => $contract->client?->client_type],
             'startDate' => $contract->start_date->toDateString(),
             'endDate' => $contract->end_date->toDateString(),
-            'billingCycle' => $contract->billing_cycle,
+            'paymentsPerYear' => $contract->payments_per_year,
             'monthlyValue' => $contract->monthlyValue(),
             'units' => [
                 'rooms' => $lines->where('unit_type', 'room')->count(),
@@ -363,7 +361,8 @@ class ContractController extends Controller
     }
 
     /**
-     * A contract line with a readable name for its unit.
+     * A contract line with a readable name for its unit, and where a room is
+     * in its property (load the room's block and floor for that).
      *
      * @return array<string, mixed>
      */
@@ -375,6 +374,8 @@ class ContractController extends Controller
             'property' => $line->property->only(['id', 'name', 'code']),
             'roomNumber' => $line->room?->room_number,
             'roomId' => $line->room_id,
+            'roomBlock' => $line->room?->block,
+            'roomFloor' => $line->room?->floor_number,
             'apartmentNumber' => $line->apartment?->apartment_number,
             'apartmentId' => $line->apartment_id,
             'shopNumber' => $line->shop?->shop_number,
@@ -389,9 +390,11 @@ class ContractController extends Controller
 
     /**
      * Create, update and remove lines to match the submitted units, sharing
-     * the monthly rent between them. A new line rents its unit whole, with
-     * VAT on a shop; a line already on the contract keeps its VAT. Rooms the
-     * lines held before recount whether they are occupied.
+     * the monthly rent equally between them. Each unit a line has not
+     * finished with takes the line's share as its monthly rent. A new line
+     * rents its unit whole, with VAT on a shop; a line already on the
+     * contract keeps its VAT. Rooms the lines held before recount whether
+     * they are occupied.
      *
      * @param  list<array<string, mixed>>  $lines
      */
@@ -413,6 +416,10 @@ class ContractController extends Controller
 
         foreach ($kept as $line) {
             $line->forceFill(['company_id' => $contract->company_id, 'contract_id' => $contract->id])->save();
+
+            if ($line->end_date->gte(today())) {
+                $line->priceUnit();
+            }
         }
 
         $keptIds = array_map(fn (ContractLine $line) => $line->id, $kept);
@@ -515,16 +522,21 @@ class ContractController extends Controller
         $heldShops = $held->whereNotNull('shop_id')->pluck('shop_id')->flip();
 
         return [
-            // Contracts are for companies; a person rents rooms short-term.
-            'clientTypes' => ['company'],
             'idTypes' => Client::ID_TYPES,
             'documentTypes' => ContractDocument::TYPES,
             'currency' => $company->default_currency,
+            // Companies and people, as on the short-term rental form, with the contract's own client even if inactive.
             'clients' => $company->clients()
-                ->where('status', 'active')
-                ->where(fn (Builder $clients) => $clients->where('client_type', 'company')->when($contract, fn (Builder $query) => $query->orWhereKey($contract->client_id)))
+                ->where(fn (Builder $clients) => $clients->where('status', 'active')->when($contract, fn (Builder $query) => $query->orWhereKey($contract->client_id)))
                 ->orderBy('name')
-                ->get(['id', 'name', 'client_type', 'phone']),
+                ->get(['id', 'name', 'phone', 'client_type', 'id_number'])
+                ->map(fn (Client $client) => [
+                    'id' => $client->id,
+                    'name' => $client->name,
+                    'phone' => $client->phone,
+                    'type' => $client->client_type,
+                    'idNumber' => $client->id_number,
+                ]),
             'properties' => $company->properties()
                 ->with([
                     'rooms' => fn (HasMany $rooms) => $rooms->orderBy('room_number'),
@@ -563,7 +575,7 @@ class ContractController extends Controller
                         'held' => $heldShops->has($shop->id),
                     ]),
                 ]),
-            'billingCycles' => array_keys(Contract::BILLING_CYCLES),
+            'paymentsPerYear' => Contract::PAYMENTS_PER_YEAR,
             'banks' => ChequeController::knownBanks($company),
             'unitTypes' => ContractLine::UNIT_TYPES,
         ];

@@ -80,16 +80,21 @@ class MaintenanceBillController extends Controller
     }
 
     /**
-     * Pay a bill and issue its voucher, recording what the work cost when
-     * the amount comes with the payment.
+     * Pay a bill and issue its voucher, keeping the proof of the payment and
+     * the vendor's invoice, and recording what the work cost when the amount
+     * or invoice number comes with the payment.
      */
     public function pay(MaintenanceBillPaymentRequest $request, MaintenanceJob $maintenanceJob): RedirectResponse
     {
-        if ($request->filled('amount')) {
-            $maintenanceJob->amount = $request->validated('amount');
-        }
+        DB::transaction(function () use ($request, $maintenanceJob) {
+            $maintenanceJob->fill(array_filter($request->safe()->only(['amount', 'invoice_number']), fn ($value) => filled($value)));
+            $maintenanceJob->markPaid($request->date('paid_on'), $request->validated('payment_method'), $request->validated('reference'), $request->user());
+            $maintenanceJob->keepPaymentProof($request->paymentProof());
 
-        $maintenanceJob->markPaid($request->date('paid_on'), $request->validated('payment_method'), $request->validated('reference'), $request->user());
+            if ($request->hasFile('invoice')) {
+                $maintenanceJob->storeInvoice($request->file('invoice'));
+            }
+        });
 
         return back()->with('success', "{$maintenanceJob->job_number} was paid; voucher {$maintenanceJob->voucher_number} was issued.");
     }
@@ -147,6 +152,8 @@ class MaintenanceBillController extends Controller
             'vendorPhone' => $job->vendor_phone,
             'invoiceNumber' => $job->invoice_number,
             'invoiceUrl' => $job->invoice_path ? route('maintenance.invoice', [$job, 'v' => $job->updated_at?->timestamp]) : null,
+            'invoiceName' => $job->invoice_name,
+            'paymentProof' => ['front' => $job->paymentProofUrl('front'), 'back' => $job->paymentProofUrl('back')],
             'paidOn' => $job->paid_on?->toDateString(),
             'paymentMethod' => $job->payment_method,
             'paymentReference' => $job->payment_reference,

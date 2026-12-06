@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -61,39 +62,35 @@ trait HasSettlements
     }
 
     /**
-     * Pay out part or all of what is left. The record is locked while the
+     * Take part or all of what is left out of the record: paid out to
+     * someone (`paid`, the default) with any photos proving it, or kept by
+     * the company for a reason (`kept`). The record is locked while the
      * balance is checked, so two settlements at once cannot overspend it.
      *
-     * @param  array{settled_on: mixed, amount: mixed, method: string, paid_to?: ?string, reference?: ?string, notes?: ?string}  $details
+     * @param  array{type?: string, settled_on: mixed, amount: mixed, method?: ?string, paid_to?: ?string, reason?: ?string, reference?: ?string, notes?: ?string, front_image?: ?UploadedFile, back_image?: ?UploadedFile}  $details
      *
      * @throws ValidationException When the money has not arrived or is less than the amount.
      */
     public function settle(array $details, ?User $by = null): Settlement
     {
         return DB::transaction(function () use ($details, $by) {
-            $current = static::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($this->getKey());
-            $held = $current->remaining();
+            $this->ensureCanSettle((float) $details['amount']);
 
-            if ($current->status !== 'received') {
-                throw ValidationException::withMessages(['amount' => 'Only money that has been received can be settled.']);
-            }
-
-            if ((float) $details['amount'] > $held + 0.005) {
-                throw ValidationException::withMessages(['amount' => "Only {$held} is left to settle."]);
-            }
-
+            $type = $details['type'] ?? 'paid';
+            $isPaid = $type === 'paid';
             $optional = fn (string $key) => filled($details[$key] ?? null) ? trim($details[$key]) : null;
 
-            $settlement = new Settlement([
+            $settlement = $this->newSettlement([
+                'type' => $type,
                 'settled_on' => $details['settled_on'],
                 'amount' => $details['amount'],
-                'method' => $details['method'],
-                'paid_to' => $optional('paid_to'),
-                'reference' => $optional('reference'),
+                'method' => $isPaid ? $details['method'] : null,
+                'paid_to' => $isPaid ? $optional('paid_to') : null,
+                'reason' => $type === 'kept' ? ($details['reason'] ?? 'other') : null,
+                'reference' => $isPaid ? $optional('reference') : null,
                 'notes' => $optional('notes'),
-            ]);
-            $settlement->forceFill(['company_id' => $this->company_id, 'created_by' => $by?->id]);
-            $this->settlements()->save($settlement);
+            ], $by);
+            $settlement->keepProof($details);
             $this->recountSettled();
 
             return $settlement;
@@ -101,16 +98,57 @@ trait HasSettlements
     }
 
     /**
+     * Lock the record and check `$amount` can come out of it.
+     *
+     * @throws ValidationException When the money has not arrived or is less than the amount.
+     */
+    protected function ensureCanSettle(float $amount): void
+    {
+        $current = static::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($this->getKey());
+        $held = $current->remaining();
+
+        if ($current->status !== 'received') {
+            throw ValidationException::withMessages(['amount' => 'Only money that has been received can be settled.']);
+        }
+
+        if ($amount > $held + 0.005) {
+            throw ValidationException::withMessages(['amount' => "Only {$held} is left to settle."]);
+        }
+    }
+
+    /**
+     * Save a settlement of this record with `$attributes`.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @param  array<string, mixed>  $links  Columns set outside the fillable ones.
+     */
+    protected function newSettlement(array $attributes, ?User $by, array $links = []): Settlement
+    {
+        $settlement = new Settlement($attributes);
+        $settlement->forceFill(['company_id' => $this->company_id, 'created_by' => $by?->id, ...$links]);
+        $this->settlements()->save($settlement);
+
+        return $settlement;
+    }
+
+    /**
      * Take back a settlement entered by mistake, returning its money to
-     * what is in hand.
+     * what is in hand, with whatever else it did undone first.
      */
     public function undoSettlement(Settlement $settlement): void
     {
         DB::transaction(function () use ($settlement) {
-            $settlement->delete();
+            $this->reverseSettlement($settlement);
+            $settlement->discard();
             $this->recountSettled();
         });
     }
+
+    /**
+     * Undo what `$settlement` did beyond the record itself. Nothing, unless
+     * the model says otherwise.
+     */
+    protected function reverseSettlement(Settlement $settlement): void {}
 
     /**
      * Bring `settled_amount` back in line with the settlements.

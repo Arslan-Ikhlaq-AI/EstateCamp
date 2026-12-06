@@ -50,7 +50,7 @@ class RoomRentalSeeder extends Seeder
                 $this->pay($past, $user, 'rent', $month % 2 === 0 ? 'cash' : 'bank_transfer', $past->start_date->toImmutable()->addMonthsNoOverflow($month)->addDay(), self::RENT);
             }
 
-            $past->end($movedIn, self::RENT, 'bank_transfer', 'Room left clean; deposit returned in full.', $user);
+            $past->end($movedIn, ['amount' => self::RENT, 'method' => 'bank_transfer'], 'Room left clean; deposit returned in full.', $user);
         }
 
         $current = $this->rental($company, $user, $room, self::TENANT, 'Leila Haddad', '+971 56 218 7740', $movedIn, 'Event staff for the winter season. Pays at the office at the start of each month.');

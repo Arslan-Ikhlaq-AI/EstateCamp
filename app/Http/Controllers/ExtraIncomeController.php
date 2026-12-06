@@ -9,7 +9,6 @@ use App\Http\Requests\ExtraIncomeRequest;
 use App\Http\Requests\ExtraIncomeStatusRequest;
 use App\Models\Company;
 use App\Models\ExtraIncome;
-use App\Models\Settlement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,13 +67,12 @@ class ExtraIncomeController extends Controller
             'summary' => $this->moneyFigures($incomes()),
             'settlements' => $this->settlementHistory(['extra_income' => $incomes()], self::SETTLEMENT_ROWS),
             'incomes' => $incomes()
-                ->with(['property:id,name,code', 'settlements' => fn ($query) => $query->with('createdBy:id,name')->orderBy('settled_on')->orderBy('id')])
+                ->with(['property:id,name,code', 'settlements' => fn ($query) => $query->with(self::settlementRelations())->orderBy('settled_on')->orderBy('id')])
                 ->orderByDesc('received_on')
                 ->orderByDesc('id')
                 ->paginate($filters['perPage'])
                 ->withQueryString()
                 ->through(fn (ExtraIncome $income) => self::details($income)),
-            'settlementMethods' => Settlement::METHODS,
         ]);
     }
 

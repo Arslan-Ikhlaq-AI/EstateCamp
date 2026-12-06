@@ -1,5 +1,5 @@
 import { SectionCard } from '@/Components/DetailCards';
-import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
+import { ChoiceField, FormSection, IbanField, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import { LEVEL_ICONS, StaffAvatar, useStaffNames, Workplace } from '@/Components/StaffBadges';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -310,14 +310,7 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                         {data.salary_payment_method === 'bank_transfer' && (
                             <>
                                 <TextField {...bind('bank_name')} label={t('staff.form.fields.bankName')} optional dir="auto" />
-                                <TextField
-                                    {...bind('iban')}
-                                    label={t('staff.form.fields.iban')}
-                                    placeholder="AE07 0331 2345 6789 0123 456"
-                                    optional
-                                    autoComplete="off"
-                                    inputClassName="font-mono uppercase"
-                                />
+                                <IbanField {...bind('iban')} label={t('staff.form.fields.iban')} optional />
                             </>
                         )}
                     </FieldGroup>

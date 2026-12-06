@@ -352,6 +352,16 @@ class Property extends Model
     }
 
     /**
+     * The regional office that looks after the property, if any.
+     *
+     * @return BelongsTo<RegionalOffice, $this>
+     */
+    public function regionalOffice(): BelongsTo
+    {
+        return $this->belongsTo(RegionalOffice::class);
+    }
+
+    /**
      * The landlord a leased property is rented from.
      *
      * @return BelongsTo<Landlord, $this>

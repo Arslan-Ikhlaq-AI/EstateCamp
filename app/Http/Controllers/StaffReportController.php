@@ -55,8 +55,8 @@ class StaffReportController extends Controller
                 'left' => $this->wherePeriod($company->staffMembers()->whereNotNull('left_on'), 'left_on', $period)->count(),
                 'monthlyPayroll' => round($current->sum(fn (StaffMember $member) => $member->grossSalary()), 2),
                 'net' => round((float) $salaries->sum('net_pay'), 2),
-                'paid' => ['count' => $salaries->where('status', 'paid')->count(), 'amount' => round((float) $salaries->where('status', 'paid')->sum('net_pay'), 2)],
-                'pending' => ['count' => $salaries->where('status', 'pending')->count(), 'amount' => round((float) $salaries->where('status', 'pending')->sum('net_pay'), 2)],
+                'paid' => ['count' => $salaries->where('status', 'paid')->count(), 'amount' => round((float) $salaries->sum('amount_paid'), 2)],
+                'pending' => ['count' => $salaries->where('status', '!=', 'paid')->count(), 'amount' => round($salaries->sum(fn (SalaryPayment $salary) => $salary->remaining()), 2)],
                 'attendance' => [...$attendance, 'rate' => self::attendanceRate($attendance)],
             ],
             'workplaces' => $current
@@ -88,8 +88,8 @@ class StaffReportController extends Controller
                     'deductions' => round((float) $month->sum('absence_deduction') + (float) $month->sum('deductions'), 2),
                     'additions' => round((float) $month->sum('additions'), 2),
                     'net' => round((float) $month->sum('net_pay'), 2),
-                    'paid' => round((float) $month->where('status', 'paid')->sum('net_pay'), 2),
-                    'pending' => round((float) $month->where('status', 'pending')->sum('net_pay'), 2),
+                    'paid' => round((float) $month->sum('amount_paid'), 2),
+                    'pending' => round($month->sum(fn (SalaryPayment $salary) => $salary->remaining()), 2),
                 ])
                 ->sortKeys()
                 ->values()

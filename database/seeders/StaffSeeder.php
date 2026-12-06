@@ -296,7 +296,7 @@ class StaffSeeder extends Seeder
             ->where('status', 'pending')
             ->with('staffMember:id,salary_payment_method')
             ->get()
-            ->each(fn (SalaryPayment $salary) => $salary->markPaid($thisMonth, $salary->staffMember->salary_payment_method, 'WPS-'.$lastMonth->format('Ym'), $user));
+            ->each(fn (SalaryPayment $salary) => $salary->recordPayout($thisMonth, (float) $salary->net_pay, $salary->staffMember->salary_payment_method, 'WPS-'.$lastMonth->format('Ym'), by: $user));
 
         SalaryPayment::prepareMonth($company, $thisMonth);
     }

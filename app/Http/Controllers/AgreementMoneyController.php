@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Controllers\Concerns\ReadsExtraPayments;
 use App\Http\Requests\ExtraPaymentReceiveRequest;
 use App\Http\Requests\ExtraPaymentStatusRequest;
+use App\Models\Cheque;
 use App\Models\Commission;
 use App\Models\Company;
 use App\Models\Deposit;
@@ -14,8 +15,10 @@ use App\Models\Settlement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * The commissions and the security deposits taken with contracts and
@@ -34,7 +37,7 @@ class AgreementMoneyController extends Controller
     /**
      * How the money can have arrived, older records included.
      */
-    private const LISTED_METHODS = ['cash', 'cheque', 'bank_transfer', 'card'];
+    private const LISTED_METHODS = ['cash', 'bank_transfer', 'cheque', 'card'];
 
     /**
      * List the money received in the period, with all that is still to arrive.
@@ -74,25 +77,39 @@ class AgreementMoneyController extends Controller
                 ->paginate($filters['perPage'])
                 ->withQueryString()
                 ->through(fn (Commission|Deposit $record) => self::agreementMoneyDetails($record, $kind)),
-            'settlementMethods' => Settlement::METHODS,
         ]);
     }
 
     /**
-     * Record that money left for later has arrived.
+     * Record that money left for later has arrived, with its proof.
      */
     public function receive(ExtraPaymentReceiveRequest $request): RedirectResponse
     {
         $record = $request->record();
 
-        $record->receive($request->date('received_on'), [
-            'method' => $request->validated('method'),
-            'cheque_number' => $request->validated('cheque_number'),
-            'bank_name' => $request->validated('bank_name'),
-            'cheque_date' => $request->validated('cheque_date'),
-        ]);
+        $record->receive($request->date('received_on'), $request->details());
 
         return back()->with('success', "{$record->getAttribute($record::NUMBER_COLUMN)} was received.");
+    }
+
+    /**
+     * A photo proving how the money came: the receipt, transfer screenshot
+     * or cheque's front, or the cheque's back. Camp staff see it when the
+     * record is at their camps or its agreement is one they can open, as an
+     * agreement across camps shows its money at each.
+     */
+    public function proof(Request $request): StreamedResponse
+    {
+        $model = Settlement::KINDS[$request->route('kind')];
+        $record = $model::query()->withoutGlobalScope('camps')->where('company_id', $request->user()->company_id)->findOrFail($request->route('record'));
+
+        abort_unless($model::query()->whereKey($record->id)->exists() || $record->agreement()->exists(), 404);
+
+        $path = $record->{"{$request->route('side')}_image_path"};
+
+        abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
+
+        return Storage::disk(Cheque::IMAGE_DISK)->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     /**

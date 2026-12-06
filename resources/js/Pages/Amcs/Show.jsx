@@ -1,4 +1,4 @@
-import { amcNavTitle, amcRoute, CertificateBadge, ContractStateBadge, COVERAGE_ICONS } from '@/Components/AmcBadges';
+import { amcNavTitle, amcPaymentLabel, amcRoute, CertificateBadge, ContractStateBadge, COVERAGE_ICONS } from '@/Components/AmcBadges';
 import ChequeSchedule from '@/Components/ChequeSchedule';
 import { DetailList, SectionCard } from '@/Components/DetailCards';
 import FlashMessages from '@/Components/FlashMessages';
@@ -6,9 +6,10 @@ import { ToneBadge } from '@/Components/LeasingBadges';
 import PageHeader from '@/Components/PageHeader';
 import PostButton from '@/Components/PostButton';
 import StatCard from '@/Components/StatCard';
-import VisitSchedule, { AddVisitsDialog, AlertPulse } from '@/Components/VisitSchedule';
+import VisitSchedule, { AddVisitsDialog, AlertPulse, VisitProgress } from '@/Components/VisitSchedule';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useCan } from '@/hooks/use-can';
 import { daysFromToday, useLeasingFormat } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
@@ -18,6 +19,7 @@ import {
     CalendarCheckIcon,
     CalendarPlusIcon,
     CalendarRangeIcon,
+    CalendarSearchIcon,
     ExternalLinkIcon,
     FileTextIcon,
     MailIcon,
@@ -56,6 +58,48 @@ function Coverage({ systems }) {
 }
 
 /**
+ * Which visits each group on the contract's schedule holds.
+ */
+const VISIT_GROUPS = {
+    all: () => true,
+    open: (visit) => ['scheduled', 'confirmed'].includes(visit.status),
+    done: (visit) => visit.status === 'done',
+    missed: (visit) => visit.status === 'missed',
+    cancelled: (visit) => visit.status === 'cancelled',
+};
+
+/**
+ * The contract's visits split into groups (all, to do, done, missed,
+ * cancelled), each a button with how many it holds; groups with none are
+ * left out, apart from All and the one chosen.
+ */
+function VisitGroups({ visits, value, onChange }) {
+    const { t, formatNumber } = useTranslation();
+    const counts = Object.fromEntries(Object.entries(VISIT_GROUPS).map(([group, holds]) => [group, visits.filter(holds).length]));
+
+    return (
+        <ToggleGroup
+            aria-label={t('amcs.schedule.title')}
+            variant="outline"
+            size="sm"
+            spacing={1.5}
+            value={[value]}
+            onValueChange={([next]) => next && onChange(next)}
+            className="flex-wrap"
+        >
+            {Object.keys(VISIT_GROUPS)
+                .filter((group) => group === 'all' || group === value || counts[group] > 0)
+                .map((group) => (
+                    <ToggleGroupItem key={group} value={group} className="px-3 aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:text-primary">
+                        {t(`amcs.schedule.groups.${group}`)}
+                        <span className="text-muted-foreground tabular-nums">{formatNumber(counts[group])}</span>
+                    </ToggleGroupItem>
+                ))}
+        </ToggleGroup>
+    );
+}
+
+/**
  * The signed copy on file: a preview for a photo, an icon for a PDF.
  */
 function SignedCopy({ document }) {
@@ -88,6 +132,62 @@ function SignedCopy({ document }) {
 }
 
 /**
+ * The contract's papers: the signed copy, then the service report of each
+ * visit done, latest first.
+ */
+function Documents({ document, visits, editHref }) {
+    const { t, formatDate } = useTranslation();
+    const reports = visits.filter((visit) => visit.report).sort((first, second) => (second.completedOn ?? '').localeCompare(first.completedOn ?? ''));
+
+    return (
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-2">
+                <h3 className="text-[0.8125rem] font-semibold text-muted-foreground">{t('amcs.show.documents.signed')}</h3>
+                <SignedCopy document={document} />
+                {!document && editHref && (
+                    <Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link href={editHref} />}>
+                        <FileTextIcon data-icon="inline-start" />
+                        {t('amcs.document.add')}
+                    </Button>
+                )}
+            </div>
+            <div className="flex flex-col gap-2 border-t pt-4">
+                <h3 className="text-[0.8125rem] font-semibold text-muted-foreground">
+                    {t('amcs.show.documents.reports')} <span className="tabular-nums">({reports.length})</span>
+                </h3>
+                {reports.length === 0 ? (
+                    <p className="text-[0.8125rem] text-pretty text-muted-foreground">{t('amcs.show.documents.noReports')}</p>
+                ) : (
+                    <ul className="flex flex-col gap-1.5">
+                        {reports.map((visit) => (
+                            <li key={visit.id}>
+                                <a
+                                    href={visit.report.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="group/report flex items-center gap-3 rounded-lg px-2.5 py-2 ring-1 ring-foreground/10 transition hover:ring-brand-cyan focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                >
+                                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-cyan/[0.08] text-brand-ink">
+                                        <FileTextIcon className="size-4" />
+                                    </span>
+                                    <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                                        <span className="truncate text-[0.8125rem] font-medium">{t('amcs.show.documents.reportOf', { date: formatDate(visit.completedOn ?? visit.scheduledOn) })}</span>
+                                        <span dir="auto" className="truncate text-xs text-muted-foreground">
+                                            {[visit.reportNumber && t('amcs.schedule.report', { number: visit.reportNumber }), visit.technician].filter(Boolean).join(' · ') || visit.report.name}
+                                        </span>
+                                    </span>
+                                    <ExternalLinkIcon className="size-4 shrink-0 text-muted-foreground group-hover/report:text-brand-ink" />
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+        </div>
+    );
+}
+
+/**
  * A red strip over the page while visits on the schedule are close or
  * overdue, so they are not missed.
  */
@@ -112,20 +212,23 @@ function VisitAlert({ stats }) {
 
 /**
  * One maintenance contract: its value, term, next visit and certificate up
- * top, then the contractor's visit schedule and the cheques paying for it,
- * what it covers, its terms, the contractor and the signed copy.
+ * top, then the contractor's visit schedule (how far it has got, and each
+ * visit done or not, by group) and the cheques paying for it, what it
+ * covers, its terms, the contractor and its documents.
  */
 export default function Show({ service, contract, currency, visits, visitStats, cheques, chequeStats, banks, chequeStatuses }) {
     const { t, formatCurrency, formatMoney, formatDate } = useTranslation();
     const can = useCan();
     const { period } = useLeasingFormat();
     const [isAddingVisits, setIsAddingVisits] = useState(false);
+    const [visitGroup, setVisitGroup] = useState('all');
+    const shownVisits = visits.filter(VISIT_GROUPS[visitGroup]);
     const listTitle = t(`amcs.services.${service}.title`);
     const certificateLabel = t(`amcs.services.${service}.certificate`);
     const frequency = t(`amcs.visitFrequencies.${contract.visitFrequency}`);
     const isVisitOverdue = contract.nextVisitOn !== null && daysFromToday(contract.nextVisitOn) < 0;
     const isRunning = ['active', 'expiring'].includes(contract.state);
-    const payments = contract.paymentTerms === 'upfront' ? t('amcs.show.upfront') : t('amcs.payments', { count: contract.paymentCount, amount: formatMoney(contract.installment, currency) });
+    const payments = contract.paymentCount === 1 ? t('amcs.show.upfront') : t('amcs.payments', { count: contract.paymentCount, amount: formatMoney(contract.installment, currency) });
 
     const termValue = {
         upcoming: () => t('amcs.startsIn', { count: daysFromToday(contract.startDate) }),
@@ -215,15 +318,28 @@ export default function Show({ service, contract, currency, visits, visitStats, 
                         }
                         flush
                         action={
-                            contract.canSchedule &&
-                            can('amc_visits.manage') && (
-                                <Button variant="outline" size="sm" onClick={() => setIsAddingVisits(true)}>
-                                    <CalendarPlusIcon data-icon="inline-start" />
-                                    {t('amcs.schedule.add')}
-                                </Button>
-                            )
+                            <div className="flex flex-wrap items-center gap-2">
+                                {visits.length > 0 && can('amc_visits.view') && (
+                                    <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={route('amc-visits.index', { contract: [contract.number] })} />}>
+                                        <CalendarSearchIcon data-icon="inline-start" />
+                                        {t('amcs.schedule.openInSchedule')}
+                                    </Button>
+                                )}
+                                {contract.canSchedule && can('amc_visits.manage') && (
+                                    <Button variant="outline" size="sm" onClick={() => setIsAddingVisits(true)}>
+                                        <CalendarPlusIcon data-icon="inline-start" />
+                                        {t('amcs.schedule.add')}
+                                    </Button>
+                                )}
+                            </div>
                         }
                     >
+                        {visits.length > 0 && (
+                            <div className="flex flex-col gap-4 border-b px-4 py-4 sm:px-5 lg:px-6">
+                                <VisitProgress progress={contract.visitProgress} />
+                                <VisitGroups visits={visits} value={visitGroup} onChange={setVisitGroup} />
+                            </div>
+                        )}
                         {visits.length === 0 ? (
                             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 sm:px-5 lg:px-6">
                                 <p className="max-w-xl text-sm text-muted-foreground">{contract.canSchedule ? t('amcs.schedule.empty') : t('amcs.schedule.closed')}</p>
@@ -234,8 +350,10 @@ export default function Show({ service, contract, currency, visits, visitStats, 
                                     </Button>
                                 )}
                             </div>
+                        ) : shownVisits.length === 0 ? (
+                            <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5 lg:px-6">{t('amcs.schedule.noneShown')}</p>
                         ) : (
-                            <VisitSchedule visits={visits} />
+                            <VisitSchedule visits={shownVisits} />
                         )}
                     </SectionCard>
 
@@ -294,7 +412,7 @@ export default function Show({ service, contract, currency, visits, visitStats, 
                                 { label: t('amcs.form.fields.startDate'), value: formatDate(contract.startDate) },
                                 { label: t('amcs.form.fields.endDate'), value: formatDate(contract.endDate) },
                                 { label: t('amcs.show.length'), value: t('amcs.months', { count: contract.termMonths }) },
-                                { label: t('amcs.show.payments'), value: `${t(`amcs.paymentTerms.${contract.paymentTerms}`)} · ${payments}` },
+                                { label: t('amcs.show.payments'), value: `${amcPaymentLabel(t, contract.paymentTerms, contract.paymentsPerYear)} · ${payments}` },
                                 { label: t('amcs.show.visits'), value: t('amcs.show.visitsDetail', { frequency, visits: t('amcs.visits', { count: contract.visitCount }) }) },
                                 { label: t('amcs.form.fields.lastVisit'), value: contract.lastVisitOn && formatDate(contract.lastVisitOn) },
                                 {
@@ -367,8 +485,8 @@ export default function Show({ service, contract, currency, visits, visitStats, 
                         </div>
                     </SectionCard>
 
-                    <SectionCard title={t('amcs.show.document')}>
-                        <SignedCopy document={contract.document} />
+                    <SectionCard title={t('amcs.show.documents.title')} description={t('amcs.show.documents.description')}>
+                        <Documents document={contract.document} visits={visits} editHref={can(`amc_${service}.edit`) ? route(amcRoute(service, 'edit'), contract.id) : null} />
                     </SectionCard>
                 </div>
             </div>

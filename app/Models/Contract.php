@@ -13,6 +13,7 @@ use Database\Factories\ContractFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,9 +25,10 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * A client renting from the operator. What is rented, and at what rate,
- * lives in its ContractLines. The client pays by cheques, one per billing
- * period (four a year on a quarterly cycle); clearing a cheque settles that
- * period's invoice. The commission and security deposit are extra payments,
+ * lives in its ContractLines. The client pays `payments_per_year` times in
+ * each contract year (one to twelve, spread as a head lease's are), by a
+ * cheque per payment period; clearing a cheque settles that period's
+ * invoice. The commission and security deposit are extra payments,
  * kept apart from the rent, its invoices and its cheques.
  *
  * Lifecycle: active from the moment it is saved → ended (its end date
@@ -42,7 +44,7 @@ use Illuminate\Validation\ValidationException;
     'ejari_number',
     'start_date',
     'end_date',
-    'billing_cycle',
+    'payments_per_year',
     'people_count',
     'payment_terms_days',
     'security_deposit',
@@ -61,9 +63,9 @@ class Contract extends Model
     public const STATUSES = ['draft', 'active', 'ended', 'terminated'];
 
     /**
-     * Each billing cycle and how many months one invoice covers.
+     * How many payments a year a contract can be paid in.
      */
-    public const BILLING_CYCLES = ['monthly' => 1, 'quarterly' => 3, 'semi_annual' => 6, 'annual' => 12];
+    public const PAYMENTS_PER_YEAR = HeadLease::PAYMENTS_PER_YEAR;
 
     /**
      * Get the attributes that should be cast.
@@ -77,6 +79,7 @@ class Contract extends Model
             'end_date' => 'date',
             'signed_on' => 'date',
             'terminated_on' => 'date',
+            'payments_per_year' => 'integer',
             'payment_terms_days' => 'integer',
             'people_count' => 'integer',
             'security_deposit' => 'decimal:2',
@@ -188,11 +191,19 @@ class Contract extends Model
     }
 
     /**
-     * One cheque per billing period.
+     * The last day of the payment period `$day` falls in (see
+     * chequePeriods()), or the end date once past every period. Each
+     * period has one cheque and one invoice.
      */
-    public function monthsPerCheque(): int
+    private function paymentPeriodEnd(CarbonImmutable $day): CarbonImmutable
     {
-        return self::BILLING_CYCLES[$this->billing_cycle];
+        foreach ($this->chequePeriods() as [, $to]) {
+            if ($to->gte($day)) {
+                return $to;
+            }
+        }
+
+        return $this->end_date->toImmutable();
     }
 
     /**
@@ -307,6 +318,176 @@ class Contract extends Model
     }
 
     /**
+     * The rent cheques still to come, the last first: those the client has
+     * not given yet or that are in hand and not yet at the bank. A deposit
+     * used for the last rent stands in for these.
+     *
+     * @return Collection<int, Cheque>
+     */
+    public function chequesLeftForDeposit(): Collection
+    {
+        return $this->cheques()
+            ->where('direction', 'received')
+            ->where('purpose', 'rent')
+            ->whereIn('status', ['pending', 'received'])
+            ->orderByDesc('cheque_date')
+            ->orderByDesc('sequence')
+            ->orderByDesc('id')
+            ->get();
+    }
+
+    /**
+     * The most of a deposit that can go to rent: what the cheques still to
+     * come add up to. Nothing for a draft.
+     */
+    public function rentDepositCanPay(): float
+    {
+        return $this->status === 'draft' ? 0.0 : round((float) $this->chequesLeftForDeposit()->sum('amount'), 2);
+    }
+
+    /**
+     * Pay `$amount` of the contract's last rent from `$deposit` on `$on`.
+     * Working back from the last cheque, each cheque it covers in full is
+     * cancelled (or handed back, when it is in hand) and the one it covers
+     * in part is lowered. A payment "by deposit" then settles the invoices
+     * of those periods once they are issued, as credit until then.
+     *
+     * @return array{payment_id: int, cheque_changes: list<array<string, mixed>>} What the settlement keeps, to undo it.
+     *
+     * @throws ValidationException When the contract is a draft or its cheques still to come are less than the amount.
+     */
+    public function payRentFromDeposit(Deposit $deposit, float $amount, CarbonInterface $on, ?User $by = null): array
+    {
+        if ($this->status === 'draft') {
+            throw ValidationException::withMessages(['amount' => 'Activate the contract before using its deposit for rent.']);
+        }
+
+        $cheques = $this->chequesLeftForDeposit();
+        $limit = round((float) $cheques->sum('amount'), 2);
+
+        if ($amount > $limit + 0.005) {
+            throw ValidationException::withMessages(['amount' => $limit > 0
+                ? 'The cheques still to come add up to '.number_format($limit, 2).', so no more of the deposit can go to rent.'
+                : 'No cheques are left to pay on this contract, so the deposit cannot go to rent.']);
+        }
+
+        $left = $amount;
+        $changes = [];
+        $periods = [];
+
+        foreach ($cheques as $cheque) {
+            if ($left <= 0) {
+                break;
+            }
+
+            $share = round(min($left, (float) $cheque->amount), 2);
+            $note = 'Paid '.number_format($share, 2)." from deposit {$deposit->deposit_number}.";
+            $changes[] = [
+                'id' => $cheque->id,
+                'status' => $cheque->status,
+                'cheque_status_id' => $cheque->cheque_status_id,
+                'amount' => (float) $cheque->amount,
+                'notes' => $cheque->notes,
+                'handed_over_on' => $cheque->handed_over_on?->toDateString(),
+            ];
+
+            if ($share >= (float) $cheque->amount - 0.005) {
+                $cheque->status === 'received' ? $cheque->markReturned($on, $note) : $cheque->cancel($note);
+            } else {
+                $cheque->forceFill([
+                    'amount' => round((float) $cheque->amount - $share, 2),
+                    'notes' => trim(implode("\n", array_filter([$cheque->notes, $note.' The cheque is now for the rest.']))),
+                ])->save();
+            }
+
+            $periods[] = ($cheque->period_start ?? $cheque->cheque_date)->toDateString();
+            $left = round($left - $share, 2);
+        }
+
+        $this->invoiceThrough($on);
+
+        $payment = new Payment([
+            'received_on' => $on,
+            'amount' => $amount,
+            'method' => Payment::FROM_DEPOSIT,
+            'status' => 'cleared',
+            'reference' => "Deposit {$deposit->deposit_number} · {$this->contract_number}",
+        ]);
+        // Tagged with the contract, so what is not settled now is credit for its next invoices.
+        $payment->forceFill([
+            'company_id' => $this->company_id,
+            'client_id' => $this->client_id,
+            'contract_id' => $this->id,
+            'payment_number' => Payment::nextNumber($this->company_id, $on),
+        ])->save();
+
+        $remaining = $amount;
+        $amounts = [];
+
+        $invoices = $this->invoices()->whereIn('status', ['issued', 'partially_paid'])->orderByDesc('period_start')->get()
+            ->filter(fn (Invoice $invoice) => in_array($invoice->period_start->toDateString(), $periods, true));
+
+        foreach ($invoices as $invoice) {
+            $share = round(min($remaining, $invoice->balance()), 2);
+
+            if ($share > 0) {
+                $amounts[$invoice->id] = $share;
+                $remaining = round($remaining - $share, 2);
+            }
+        }
+
+        $payment->allocate($amounts);
+
+        return ['payment_id' => $payment->id, 'cheque_changes' => $changes];
+    }
+
+    /**
+     * Take back a deposit used for rent: its payment is removed and the
+     * cheques it stood in for are put back as they were.
+     *
+     * @throws ValidationException When one of those cheques has gone to the bank since.
+     */
+    public function undoRentFromDeposit(Settlement $settlement): void
+    {
+        $changes = collect($settlement->cheque_changes ?? []);
+        $cheques = $this->cheques()->whereKey($changes->pluck('id'))->get()->keyBy('id');
+
+        foreach ($cheques as $cheque) {
+            if (! in_array($cheque->status, ['pending', 'received', 'cancelled', 'returned'], true)) {
+                throw ValidationException::withMessages(['settlement' => "Cheque {$cheque->sequence} has gone to the bank since, so the deposit can no longer be taken back from the rent."]);
+            }
+        }
+
+        foreach ($changes as $change) {
+            // The stage first, then its exact status, which the stage would otherwise reset.
+            $cheques->get($change['id'])?->forceFill(['status' => $change['status']])->forceFill([
+                'cheque_status_id' => $change['cheque_status_id'],
+                'amount' => $change['amount'],
+                'notes' => $change['notes'],
+                'handed_over_on' => $change['handed_over_on'],
+            ])->save();
+        }
+
+        $payment = $settlement->payment;
+
+        if ($payment) {
+            $invoiceIds = $payment->allocations()->pluck('invoice_id');
+            $payment->allocations()->delete();
+            $payment->delete();
+            Invoice::query()->whereKey($invoiceIds)->get()->each->recalculatePaid();
+        }
+    }
+
+    /**
+     * Once a deposit has gone to the rent, the cheque schedule keeps the
+     * cheques it lowered or stood in for, so it is not rebuilt.
+     */
+    protected function keepsChequeSchedule(): bool
+    {
+        return $this->deposit()->first()?->settlements()->where('type', 'rent')->exists() ?? false;
+    }
+
+    /**
      * A new draft for the following term with the same client, terms and lines.
      */
     public function startRenewal(): Contract
@@ -335,8 +516,8 @@ class Contract extends Model
 
     /**
      * The next period to invoice, from the day after the last invoiced period
-     * (or the start date) for one billing cycle, capped at the end date. Null
-     * once the whole term is invoiced.
+     * (or the start date) to the end of the payment period that day falls
+     * in. Null once the whole term is invoiced.
      *
      * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
      */
@@ -349,9 +530,7 @@ class Contract extends Model
             return null;
         }
 
-        $end = $start->addMonthsNoOverflow(self::BILLING_CYCLES[$this->billing_cycle])->subDay();
-
-        return [$start, $end->gt($this->end_date) ? $this->end_date->toImmutable() : $end];
+        return [$start, $this->paymentPeriodEnd($start)];
     }
 
     /**
@@ -473,7 +652,7 @@ class Contract extends Model
 
     /**
      * The client's bill: every invoice not voided, on the first day of its
-     * period, then, while the contract runs, each billing period begun by `$through` that is not
+     * period, then, while the contract runs, each payment period begun by `$through` that is not
      * invoiced yet, at what its invoice is planned to come to. Uses loaded
      * `invoices` when present.
      *
@@ -501,11 +680,9 @@ class Contract extends Model
         if ($this->status === 'active') {
             $lastEnd = $invoices->max('period_end');
             $start = $lastEnd ? $lastEnd->toImmutable()->addDay() : $this->start_date->toImmutable();
-            $months = self::BILLING_CYCLES[$this->billing_cycle];
 
             for ($guard = 0; $guard < 600 && $start->lte($this->end_date) && $start->lte($through); $guard++) {
-                $end = $start->addMonthsNoOverflow($months)->subDay();
-                $end = $end->gt($this->end_date) ? $this->end_date->toImmutable() : $end;
+                $end = $this->paymentPeriodEnd($start);
                 $planned = ['id' => null, 'number' => null, 'start' => $start, 'end' => $end, 'chargedOn' => $start, 'isPlanned' => true];
 
                 $charges->push([...$planned, 'key' => "planned-{$start->toDateString()}", 'type' => 'rent', 'amount' => $this->plannedChequeAmount($start, $end)]);
@@ -566,7 +743,7 @@ class Contract extends Model
     }
 
     /**
-     * Issue the invoices of every billing period begun by `$through`, so
+     * Issue the invoices of every payment period begun by `$through`, so
      * the money has an invoice to settle.
      */
     protected function prepareCollection(CarbonInterface $through): void

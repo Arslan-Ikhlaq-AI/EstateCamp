@@ -30,8 +30,8 @@ beforeEach(function () {
 });
 
 /**
- * A three-year contract for one apartment at 5,200 a month, billed (and
- * paid by cheque) quarterly, with a 10,000 deposit kept apart from them.
+ * A three-year contract for one apartment at 5,200 a month, paid by cheque
+ * four times a year, with a 10,000 deposit kept apart from them.
  *
  * @return array<string, mixed>
  */
@@ -41,7 +41,7 @@ function chequeContractInput(Client $client, Apartment $apartment, array $overri
         'client_id' => $client->id,
         'start_date' => '2026-11-01',
         'end_date' => '2029-10-31',
-        'billing_cycle' => 'quarterly',
+        'payments_per_year' => 4,
         'payment_terms_days' => 7,
         'security_deposit' => 10000,
         'monthly_rent' => 5200,
@@ -96,7 +96,7 @@ function activeChequeContract(User $user, Client $client, Apartment $apartment):
     return $contract->refresh();
 }
 
-test('builds a three-year contract\'s cheques from its billing cycle, four a year', function () {
+test('builds a three-year contract\'s cheques from its payments a year, four in each year', function () {
     $this->actingAs($this->superAdmin)
         ->post(route('contracts.store'), [
             ...chequeContractInput($this->alNoor, $this->apartment),
@@ -118,6 +118,31 @@ test('builds a three-year contract\'s cheques from its billing cycle, four a yea
 
     Storage::disk('local')->assertExists($rent()->where('sequence', 1)->value('front_image_path'));
 });
+
+test('spreads a payment count that does not divide twelve as head leases do, invoicing the same periods', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('contracts.store'), chequeContractInput($this->alNoor, $this->apartment, ['payments_per_year' => 5, 'end_date' => '2028-10-31']))
+        ->assertSessionHasNoErrors();
+
+    $contract = storedContract();
+    $rent = $contract->cheques()->where('purpose', 'rent')->orderBy('sequence')->get();
+    $contract->invoiceThrough($contract->end_date);
+
+    expect($rent)->toHaveCount(10)
+        ->and($rent->pluck('cheque_date')->map->toDateString()->all())->toBe([
+            '2026-11-01', '2027-01-01', '2027-03-01', '2027-06-01', '2027-08-01',
+            '2027-11-01', '2028-01-01', '2028-03-01', '2028-06-01', '2028-08-01',
+        ])
+        ->and($rent->take(5)->map(fn (Cheque $cheque) => (float) $cheque->amount)->all())->toBe([10400.0, 10400.0, 15600.0, 10400.0, 15600.0])
+        ->and($contract->invoices()->orderBy('period_start')->get()->map(fn ($invoice) => [$invoice->period_start->toDateString(), $invoice->period_end->toDateString()])->all())
+        ->toBe($rent->map(fn (Cheque $cheque) => [$cheque->period_start->toDateString(), $cheque->period_end->toDateString()])->all());
+});
+
+test('takes one to twelve payments a year', function (mixed $count) {
+    $this->actingAs($this->superAdmin)
+        ->post(route('contracts.store'), chequeContractInput($this->alNoor, $this->apartment, ['payments_per_year' => $count]))
+        ->assertSessionHasErrors('payments_per_year');
+})->with([0, 13, 'quarterly']);
 
 test('saves a contract before its cheques are handed over', function () {
     $this->actingAs($this->superAdmin)
@@ -230,7 +255,7 @@ test('keeps the cheque schedule once a cheque has cleared, even when the terms c
     $first->clear(today());
 
     $this->actingAs($this->superAdmin)
-        ->put(route('contracts.update', $contract), chequeContractInput($this->alNoor, $this->apartment, ['billing_cycle' => 'monthly']))
+        ->put(route('contracts.update', $contract), chequeContractInput($this->alNoor, $this->apartment, ['payments_per_year' => 12]))
         ->assertSessionHasNoErrors()
         ->assertSessionHas('success', fn (string $message) => str_contains($message, 'schedule was kept'));
 

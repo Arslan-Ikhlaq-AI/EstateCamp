@@ -108,7 +108,7 @@ class ContractSeeder extends Seeder
         return [
             [
                 'contract_number' => 'CTR-2026-0001', 'client' => ClientSeeder::GULF_BUILDERS, 'status' => 'active',
-                'start_date' => '2026-01-01', 'end_date' => '2027-12-31', 'signed_on' => '2025-12-20', 'billing_cycle' => 'monthly',
+                'start_date' => '2026-01-01', 'end_date' => '2027-12-31', 'signed_on' => '2025-12-20', 'payments_per_year' => 12,
                 'payment_terms_days' => 7, 'security_deposit' => 10000, 'ejari_number' => 'EJ-2026-118720',
                 'notes' => 'Site crews for the Al Quoz warehouse project. Both dormitories are rented whole.',
                 'lines' => [
@@ -119,7 +119,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0002', 'client' => ClientSeeder::AL_NOOR, 'status' => 'active',
-                'start_date' => '2026-03-01', 'end_date' => '2027-12-31', 'signed_on' => '2026-02-20', 'billing_cycle' => 'monthly',
+                'start_date' => '2026-03-01', 'end_date' => '2027-12-31', 'signed_on' => '2026-02-20', 'payments_per_year' => 12,
                 'payment_terms_days' => 10, 'security_deposit' => 4800, 'ejari_number' => 'EJ-2026-131055',
                 'notes' => 'Two rooms for the facilities supervisors.',
                 'lines' => [
@@ -129,7 +129,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0003', 'client' => ClientSeeder::DESERT_LINE, 'status' => 'active',
-                'start_date' => '2026-02-01', 'end_date' => '2028-01-31', 'signed_on' => '2026-01-25', 'billing_cycle' => 'quarterly',
+                'start_date' => '2026-02-01', 'end_date' => '2028-01-31', 'signed_on' => '2026-01-25', 'payments_per_year' => 4,
                 'payment_terms_days' => 14, 'security_deposit' => 12300, 'ejari_number' => 'EJ-2026-125409',
                 'notes' => 'Office staff housing. Each room is charged whole, however many people stay in it.',
                 'lines' => [
@@ -140,7 +140,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0004', 'client' => ClientSeeder::RAHUL, 'status' => 'active',
-                'start_date' => '2026-06-01', 'end_date' => '2027-11-30', 'signed_on' => '2026-05-28', 'billing_cycle' => 'monthly',
+                'start_date' => '2026-06-01', 'end_date' => '2027-11-30', 'signed_on' => '2026-05-28', 'payments_per_year' => 12,
                 'payment_terms_days' => 5, 'security_deposit' => 1500, 'ejari_number' => null,
                 'notes' => 'Private room near reception.',
                 'lines' => [
@@ -149,7 +149,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0005', 'client' => ClientSeeder::DANIEL, 'status' => 'active',
-                'start_date' => '2026-04-15', 'end_date' => '2027-10-14', 'signed_on' => '2026-04-10', 'billing_cycle' => 'monthly',
+                'start_date' => '2026-04-15', 'end_date' => '2027-10-14', 'signed_on' => '2026-04-10', 'payments_per_year' => 12,
                 'payment_terms_days' => 5, 'security_deposit' => 1700, 'ejari_number' => null,
                 'notes' => 'Corner room with a balcony. Billing runs from the 15th of each month.',
                 'lines' => [
@@ -158,7 +158,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0006', 'client' => ClientSeeder::AISHA, 'status' => 'active',
-                'start_date' => '2026-05-01', 'end_date' => '2027-10-31', 'signed_on' => '2026-04-22', 'billing_cycle' => 'monthly',
+                'start_date' => '2026-05-01', 'end_date' => '2027-10-31', 'signed_on' => '2026-04-22', 'payments_per_year' => 12,
                 'payment_terms_days' => 7, 'security_deposit' => 3800, 'ejari_number' => 'EJ-2026-139982',
                 'notes' => 'Furnished studio.',
                 'lines' => [
@@ -167,7 +167,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0007', 'client' => ClientSeeder::MINI_MART, 'status' => 'active',
-                'start_date' => '2026-01-01', 'end_date' => '2028-12-31', 'signed_on' => '2025-12-15', 'billing_cycle' => 'quarterly',
+                'start_date' => '2026-01-01', 'end_date' => '2028-12-31', 'signed_on' => '2025-12-15', 'payments_per_year' => 4,
                 'payment_terms_days' => 14, 'security_deposit' => 6500, 'ejari_number' => 'EJ-2026-117301',
                 'notes' => 'Commercial lease; 5% VAT on rent.',
                 'lines' => [
@@ -176,7 +176,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0008', 'client' => ClientSeeder::FRESHFOLD, 'status' => 'active',
-                'start_date' => '2026-03-01', 'end_date' => '2028-02-29', 'signed_on' => '2026-02-18', 'billing_cycle' => 'quarterly',
+                'start_date' => '2026-03-01', 'end_date' => '2028-02-29', 'signed_on' => '2026-02-18', 'payments_per_year' => 4,
                 'payment_terms_days' => 14, 'security_deposit' => 4800, 'ejari_number' => 'EJ-2026-130466',
                 'notes' => 'Commercial lease; 5% VAT on rent. September cheque bounced.',
                 'lines' => [
@@ -185,7 +185,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0009', 'client' => ClientSeeder::BREW_CORNER, 'status' => 'active',
-                'start_date' => '2026-07-01', 'end_date' => '2028-06-30', 'signed_on' => '2026-06-20', 'billing_cycle' => 'monthly',
+                'start_date' => '2026-07-01', 'end_date' => '2028-06-30', 'signed_on' => '2026-06-20', 'payments_per_year' => 12,
                 'payment_terms_days' => 7, 'security_deposit' => 5600, 'ejari_number' => 'EJ-2026-150218',
                 'notes' => 'Commercial lease; 5% VAT on rent.',
                 'lines' => [
@@ -194,7 +194,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0010', 'client' => ClientSeeder::DESERT_LINE, 'status' => 'draft',
-                'start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'signed_on' => null, 'billing_cycle' => 'monthly',
+                'start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'signed_on' => null, 'payments_per_year' => 12,
                 'payment_terms_days' => 14, 'security_deposit' => 5400, 'ejari_number' => null,
                 'notes' => 'Draft for the new logistics manager joining in November; awaiting signature.',
                 'lines' => [
@@ -203,7 +203,7 @@ class ContractSeeder extends Seeder
             ],
             [
                 'contract_number' => 'CTR-2026-0011', 'client' => ClientSeeder::SAMEER, 'status' => 'draft',
-                'start_date' => '2026-11-15', 'end_date' => '2027-11-14', 'signed_on' => null, 'billing_cycle' => 'monthly',
+                'start_date' => '2026-11-15', 'end_date' => '2027-11-14', 'signed_on' => null, 'payments_per_year' => 12,
                 'payment_terms_days' => 7, 'security_deposit' => 3200, 'ejari_number' => null,
                 'notes' => 'Barber shop opening mid-November; trade licence in progress.',
                 'lines' => [

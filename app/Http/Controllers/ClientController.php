@@ -116,7 +116,7 @@ class ClientController extends Controller
         $holdings = ContractLine::query()
             ->whereDate('end_date', '>=', today())
             ->whereHas('contract', fn (Builder $contracts) => $contracts->where('client_id', $client->id)->whereIn('status', ['draft', 'active']))
-            ->with(['property:id,name,code', 'room:id,room_number,capacity', 'apartment:id,apartment_number', 'shop:id,shop_number', 'contract:id,contract_number,status,people_count'])
+            ->with(['property:id,name,code', 'room:id,room_number,capacity,block,floor_number', 'apartment:id,apartment_number', 'shop:id,shop_number', 'contract:id,contract_number,status,people_count'])
             ->orderBy('property_id')
             ->orderBy('id')
             ->get();

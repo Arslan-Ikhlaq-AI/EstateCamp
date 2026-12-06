@@ -75,6 +75,12 @@ export const amcRoute = (service, action) => `amcs.${service.replaceAll('_', '-'
 export const amcNavTitle = (service) => `nav.amc${service.replace(/(^|_)(\w)/g, (match, separator, letter) => letter.toUpperCase())}`;
 
 /**
+ * How a contract is paid, in words: "4 cheques a year", or "Per visit".
+ */
+export const amcPaymentLabel = (t, paymentTerms, paymentsPerYear) =>
+    paymentTerms === 'per_visit' ? t('amcs.paymentTerms.per_visit') : t('amcs.paymentTerms.cheques', { count: paymentsPerYear });
+
+/**
  * The sidebar's icon for each kind of maintenance contract.
  */
 export const SERVICE_ICONS = {

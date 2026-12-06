@@ -1,9 +1,11 @@
+import { proofLabels } from '@/Components/ExtraPaymentFields';
 import { ReceiptStatusBadge, useRentalPlace } from '@/Components/FinanceBadges';
 import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
 import PrintableDocument, { DocumentAmount, DocumentFacts } from '@/Components/PrintableDocument';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useLeasingFormat } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link } from '@inertiajs/react';
@@ -12,8 +14,34 @@ import { useState } from 'react';
 import { VoidReceiptDialog } from '../Rentals/Partials/RentalDialogs';
 
 /**
+ * The photo proving a receipt was paid, for staff: it is left off the printed receipt.
+ */
+function ProofOfPayment({ payment }) {
+    const { t } = useTranslation();
+    const label = proofLabels(t, payment.method).front;
+
+    return (
+        <Card className="max-w-4xl print:hidden">
+            <CardHeader>
+                <CardTitle>{t('finance.receipts.show.proof')}</CardTitle>
+                <CardDescription>{t('finance.receipts.show.proofHint')}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <a href={payment.proofImageUrl} target="_blank" rel="noreferrer" className="group/proof flex max-w-sm flex-col gap-1">
+                    <span className="overflow-hidden rounded-lg ring-1 ring-foreground/10 transition-opacity group-hover/proof:opacity-90">
+                        <img src={payment.proofImageUrl} alt={label} className="aspect-[2.2/1] w-full object-cover" />
+                    </span>
+                    <span className="text-xs text-muted-foreground">{label}</span>
+                </a>
+            </CardContent>
+        </Card>
+    );
+}
+
+/**
  * A tenant's receipt, ready to print or hand over: who paid, what for,
- * how, and how far their rent is paid after it.
+ * how, and how far their rent is paid after it. Staff also see the photo
+ * proving it was paid, when one was taken.
  */
 export default function Show({ payment, rental, company, currency }) {
     const { t, formatMoney, formatDate } = useTranslation();
@@ -101,6 +129,8 @@ export default function Show({ payment, rental, company, currency }) {
                     </p>
                 )}
             </PrintableDocument>
+
+            {payment.proofImageUrl && <ProofOfPayment payment={payment} />}
 
             {isVoiding && <VoidReceiptDialog payment={payment} currency={currency} open onOpenChange={(open) => !open && setIsVoiding(false)} />}
         </DashboardLayout>

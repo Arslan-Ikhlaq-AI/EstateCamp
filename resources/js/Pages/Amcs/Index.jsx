@@ -1,4 +1,4 @@
-import { amcNavTitle, amcRoute, CertificateBadge, ContractStateBadge } from '@/Components/AmcBadges';
+import { amcNavTitle, amcPaymentLabel, amcRoute, CertificateBadge, ContractStateBadge } from '@/Components/AmcBadges';
 import DataTable from '@/Components/DataTable';
 import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
@@ -86,6 +86,13 @@ export default function Index({ service, company, filters, facets, summary, cont
         </Button>
     );
 
+    const scheduleButton = can('amc_visits.view') && (
+        <Button variant="outline" nativeButton={false} render={<Link href={route('amc-visits.index', { service: [service] })} />}>
+            <CalendarCheckIcon data-icon="inline-start" />
+            {t('amcs.actions.visitSchedule')}
+        </Button>
+    );
+
     const termNote = (contract) => {
         switch (contract.state) {
             case 'upcoming':
@@ -144,22 +151,41 @@ export default function Index({ service, company, filters, facets, summary, cont
             cell: (contract) => (
                 <div className="flex flex-col items-end">
                     <span className="font-medium tabular-nums">{formatCurrency(contract.value, company.currency)}</span>
-                    <span className="text-xs text-muted-foreground">{t(`amcs.paymentTerms.${contract.paymentTerms}`)}</span>
+                    <span className="text-xs text-muted-foreground">{amcPaymentLabel(t, contract.paymentTerms, contract.paymentsPerYear)}</span>
                 </div>
             ),
         },
         {
             id: 'nextVisit',
             header: t('amcs.columns.nextVisit'),
-            cell: (contract) =>
-                contract.nextVisitOn ? (
-                    <div className="flex flex-col text-sm">
-                        <span className="tabular-nums">{formatDate(contract.nextVisitOn)}</span>
-                        {daysFromToday(contract.nextVisitOn) < 0 && <span className="text-xs font-medium text-warning">{t('amcs.overdue')}</span>}
+            cell: (contract) => {
+                const progress = contract.visitProgress;
+                const isOverdue = contract.nextVisitOn !== null && daysFromToday(contract.nextVisitOn) < 0;
+
+                return (
+                    <div className="flex min-w-32 flex-col gap-1 text-sm">
+                        {contract.nextVisitOn && (
+                            <span className="tabular-nums">
+                                {formatDate(contract.nextVisitOn)}
+                                {isOverdue && <span className="ms-1.5 text-xs font-medium text-warning">{t('amcs.overdue')}</span>}
+                            </span>
+                        )}
+                        {progress.total > 0 ? (
+                            <Link
+                                href={route('amc-visits.index', { contract: [contract.number] })}
+                                className="flex flex-col gap-1 rounded-sm text-xs text-muted-foreground underline-offset-4 hover:text-brand-ink hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            >
+                                <span className="tabular-nums">{t('amcs.visitProgress.some', { done: progress.done, total: progress.total })}</span>
+                                <span aria-hidden="true" className="flex h-1 w-24 overflow-hidden rounded-full bg-muted">
+                                    <span className="h-full bg-success" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+                                </span>
+                            </Link>
+                        ) : (
+                            <span className="text-xs text-muted-foreground">{t('amcs.visitProgress.none')}</span>
+                        )}
                     </div>
-                ) : (
-                    <span className="text-muted-foreground">—</span>
-                ),
+                );
+            },
         },
         {
             id: 'certificate',
@@ -186,7 +212,14 @@ export default function Index({ service, company, filters, facets, summary, cont
                 title={title}
                 count={contracts?.total}
                 description={t(`amcs.services.${service}.description`)}
-                actions={company && addButton}
+                actions={
+                    company && (
+                        <>
+                            {scheduleButton}
+                            {addButton}
+                        </>
+                    )
+                }
             />
 
             <FlashMessages />
@@ -268,6 +301,12 @@ export default function Index({ service, company, filters, facets, summary, cont
                                     label={contract.number}
                                     items={[
                                         { label: t('amcs.actions.view'), href: route(amcRoute(service, 'show'), contract.id), icon: EyeIcon },
+                                        {
+                                            label: t('amcs.actions.visits'),
+                                            href: route('amc-visits.index', { contract: [contract.number] }),
+                                            icon: CalendarCheckIcon,
+                                            permission: 'amc_visits.view',
+                                        },
                                         { label: t('amcs.actions.edit'), href: route(amcRoute(service, 'edit'), contract.id), icon: PencilIcon, permission: `amc_${service}.edit` },
                                         ...(contract.canRenew
                                             ? [{ label: t('amcs.actions.renew'), href: route(amcRoute(service, 'create'), { renew: contract.id }), icon: RefreshCwIcon, permission: `amc_${service}.create` }]

@@ -23,7 +23,7 @@ import ExtraIncomeActions from './Partials/ExtraIncomeActions';
  * payments, so it shows what came in, what was settled, how, and what is
  * left, with a Manage button on each row to settle it.
  */
-export default function Index({ company, filters, period, facets, properties, summary, settlements, incomes, settlementMethods }) {
+export default function Index({ company, filters, period, facets, properties, summary, settlements, incomes }) {
     const { t, formatMoney, formatDate } = useTranslation();
     const can = useCan();
     const title = t('finance.extraIncome.title');
@@ -114,7 +114,7 @@ export default function Index({ company, filters, period, facets, properties, su
                 actions={company && addButton}
             />
 
-            <FlashMessages />
+            <FlashMessages errorKeys={['settlement', 'status']} />
 
             {company === null ? (
                 <NoCompany icon={BadgePercentIcon} />
@@ -147,7 +147,6 @@ export default function Index({ company, filters, period, facets, properties, su
                                         record={income}
                                         description={[income.title, income.property?.name].filter(Boolean).join(' · ')}
                                         currency={company.currency}
-                                        methods={settlementMethods}
                                     />
                                     <ExtraIncomeActions income={income} />
                                 </div>

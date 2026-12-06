@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import AgreementMoneyCard from '../ExtraPayments/Partials/AgreementMoneyCard';
+import DepositCard from '../ExtraPayments/Partials/DepositCard';
 import DocumentsOnFile from '../HeadLeases/Partials/DocumentsOnFile';
 
 function TerminateDialog({ contract, open, onOpenChange }) {
@@ -97,11 +98,12 @@ function ChequeFigure({ label, value, tone = 'muted' }) {
     );
 }
 
-export default function Show({ contract, lines, occupants, invoices, documents, totals, nextPeriod, cheques, chequeStats, banks, chequeStatuses, can, currency, settlementMethods }) {
+export default function Show({ contract, lines, occupants, invoices, documents, totals, nextPeriod, cheques, chequeStats, banks, chequeStatuses, can, currency }) {
     const { t, formatCurrency, formatMoney, formatDate, formatNumber } = useTranslation();
     const { period, lineLabel } = useLeasingFormat();
     const [isTerminating, setIsTerminating] = useState(false);
     const sleeps = lines.reduce((sum, line) => sum + line.capacity, 0);
+    const propertyNames = [...new Set(lines.map((line) => line.property.name))].join(', ');
 
     return (
         <DashboardLayout>
@@ -118,6 +120,7 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
                         </Link>
                         <PartyTypeBadge type={contract.client.type} />
                         <span>· {period(contract.startDate, contract.endDate)}</span>
+                        {propertyNames && <span dir="auto">· {propertyNames}</span>}
                     </span>
                 }
                 actions={
@@ -153,14 +156,14 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
                 }
             />
 
-            <FlashMessages errorKeys={['status', 'lines', 'invoice', 'cheques', 'action']} />
+            <FlashMessages errorKeys={['status', 'lines', 'invoice', 'cheques', 'action', 'settlement']} />
 
             <section aria-label={t('leasing.contracts.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 <StatCard
                     icon={BanknoteIcon}
                     label={t('leasing.contracts.columns.monthly')}
                     value={formatCurrency(contract.monthlyValue, currency)}
-                    detail={t('leasing.contracts.show.cycleDetail', { cycle: t(`leasing.billingCycles.${contract.billingCycle}`) })}
+                    detail={t('leasing.paymentsAYear', { count: contract.paymentsPerYear })}
                 />
                 <StatCard
                     icon={WalletIcon}
@@ -191,6 +194,10 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
 
             <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_24rem]">
                 <div className="flex min-w-0 flex-col gap-6">
+                    <SectionCard title={t('leasing.holdings.title')} description={t('leasing.holdings.contractDescription')}>
+                        <PropertyHoldings lines={lines} currency={currency} />
+                    </SectionCard>
+
                     <SectionCard
                         title={t('leasing.cheques.schedule.title')}
                         description={t('leasing.cheques.schedule.description.received')}
@@ -229,10 +236,6 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
                                 <ChequeSchedule cheques={cheques} currency={currency} statuses={chequeStatuses} banks={banks} />
                             </>
                         )}
-                    </SectionCard>
-
-                    <SectionCard title={t('leasing.holdings.title')} description={t('leasing.holdings.contractDescription')}>
-                        <PropertyHoldings lines={lines} currency={currency} />
                     </SectionCard>
 
                     <SectionCard title={t('leasing.contracts.form.lines.title')} description={t('leasing.contracts.show.linesDescription')} flush>
@@ -317,20 +320,20 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
                 </div>
 
                 <div className="flex flex-col gap-6">
-                    <AgreementMoneyCard
-                        commission={contract.commission}
+                    <DepositCard
                         deposit={contract.deposit}
                         description={[contract.number, contract.client.name].filter(Boolean).join(' · ')}
                         currency={currency}
-                        methods={settlementMethods}
                         tenant={contract.client.name}
                     />
+
+                    <AgreementMoneyCard commission={contract.commission} description={[contract.number, contract.client.name].filter(Boolean).join(' · ')} currency={currency} />
 
                     <SectionCard title={t('leasing.contracts.show.details')}>
                         <DetailList
                             columns={1}
                             rows={[
-                                { label: t('leasing.contracts.form.fields.billingCycle'), value: t(`leasing.billingCycles.${contract.billingCycle}`) },
+                                { label: t('leasing.contracts.form.fields.paymentsPerYear'), value: t('leasing.paymentsAYear', { count: contract.paymentsPerYear }) },
                                 { label: t('leasing.contracts.form.fields.paymentTerms'), value: t('leasing.common.days', { count: contract.paymentTermsDays }) },
                                 { label: t('leasing.common.ejariNumber'), value: contract.ejariNumber },
                                 { label: t('leasing.contracts.form.fields.signedOn'), value: contract.signedOn && formatDate(contract.signedOn) },

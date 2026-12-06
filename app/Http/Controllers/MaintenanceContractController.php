@@ -37,7 +37,7 @@ class MaintenanceContractController extends Controller
      */
     private const RENEWED_FIELDS = [
         'property_id', 'vendor_name', 'vendor_contact_person', 'vendor_phone', 'vendor_email', 'vendor_licence_number',
-        'payment_terms', 'visit_frequency', 'response_time_hours', 'visit_alert_days', 'coverage',
+        'payment_terms', 'payments_per_year', 'visit_frequency', 'response_time_hours', 'visit_alert_days', 'coverage',
     ];
 
     /**
@@ -202,7 +202,7 @@ class MaintenanceContractController extends Controller
                 'createdBy' => $maintenanceContract->createdBy?->name,
                 'createdAt' => $maintenanceContract->created_at?->toDateString(),
                 'renewedFrom' => $maintenanceContract->renewedFrom ? ['id' => $maintenanceContract->renewedFrom->id, 'number' => $maintenanceContract->renewedFrom->contract_number] : null,
-                'canSchedule' => $maintenanceContract->status === 'active' && $maintenanceContract->end_date->gte(today()),
+                'canSchedule' => $maintenanceContract->acceptsVisitsFrom($request->user()),
                 'suggestedVisits' => $maintenanceContract->suggestedVisitDates(),
                 'paysByCheque' => $maintenanceContract->payment_terms !== 'per_visit' && (float) $maintenanceContract->contract_value > 0,
             ],
@@ -213,6 +213,8 @@ class MaintenanceContractController extends Controller
                 'open' => $visits->filter(fn (MaintenanceVisit $visit) => $visit->isOpen())->count(),
                 'overdue' => $visits->filter(fn (MaintenanceVisit $visit) => $visit->alertState() === 'overdue')->count(),
                 'due' => $visits->filter(fn (MaintenanceVisit $visit) => $visit->alertState() === 'due')->count(),
+                'missed' => $visits->where('status', 'missed')->count(),
+                'cancelled' => $visits->where('status', 'cancelled')->count(),
             ],
             'cheques' => $cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque)),
             'chequeStats' => [
@@ -241,7 +243,7 @@ class MaintenanceContractController extends Controller
                 'number' => $maintenanceContract->contract_number,
                 ...$maintenanceContract->only([
                     'property_id', 'renewed_from_id', 'vendor_name', 'vendor_contact_person', 'vendor_phone', 'vendor_email', 'vendor_licence_number',
-                    'reference_number', 'payment_terms', 'status', 'visit_frequency', 'response_time_hours', 'visit_alert_days', 'coverage', 'certificate_number', 'notes',
+                    'reference_number', 'payment_terms', 'payments_per_year', 'status', 'visit_frequency', 'response_time_hours', 'visit_alert_days', 'coverage', 'certificate_number', 'notes',
                 ]),
                 'start_date' => $maintenanceContract->start_date->toDateString(),
                 'end_date' => $maintenanceContract->end_date->toDateString(),
@@ -347,14 +349,16 @@ class MaintenanceContractController extends Controller
             'daysLeft' => (int) today()->diffInDays($contract->end_date, false),
             'value' => (float) $contract->contract_value,
             'paymentTerms' => $contract->payment_terms,
+            'paymentsPerYear' => $contract->payments_per_year,
             'installment' => $contract->installmentAmount(),
             'visitFrequency' => $contract->visit_frequency,
             'visitAlertDays' => $contract->visit_alert_days,
             'nextVisitOn' => $contract->nextVisitOn()?->toDateString(),
             'hasSchedule' => $contract->visits->isNotEmpty(),
+            'visitProgress' => MaintenanceVisitController::progress($contract->visits),
             'state' => $contract->state(),
             'renewal' => $contract->renewal ? ['id' => $contract->renewal->id, 'number' => $contract->renewal->contract_number] : null,
-            'canRenew' => in_array($contract->state(), ['expiring', 'expired'], true) && $contract->renewal === null,
+            'canRenew' => $contract->status !== 'cancelled' && $contract->renewal === null,
             'certificate' => [
                 'number' => $contract->certificate_number,
                 'expiresOn' => $contract->certificate_expires_on?->toDateString(),
@@ -434,10 +438,9 @@ class MaintenanceContractController extends Controller
             'currency' => $company->default_currency,
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
             'coverage' => MaintenanceContract::COVERAGE[$service],
-            'paymentTerms' => MaintenanceContract::PAYMENT_TERMS,
+            'paymentsPerYear' => MaintenanceContract::PAYMENTS_PER_YEAR,
             'visitFrequencies' => MaintenanceContract::VISIT_FREQUENCIES,
             'visitAlertDays' => MaintenanceContract::VISIT_ALERT_DAYS,
-            'paymentMonths' => MaintenanceContract::PAYMENT_MONTHS,
             'statuses' => MaintenanceContract::STATUSES,
             'banks' => ChequeController::knownBanks($company),
         ];

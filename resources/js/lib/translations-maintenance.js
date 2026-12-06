@@ -37,7 +37,7 @@ export const maintenance = {
         paid: 'Paid',
         unpaid: 'Not paid',
         noCost: '—',
-        actions: { view: 'View job', edit: 'Edit job', changeStatus: 'Change status', menu: 'Actions for {number}' },
+        actions: { view: 'View job', edit: 'Edit job', changeStatus: 'Change status', changeStatusOf: 'Change status of {number}, now {status}', menu: 'Actions for {number}' },
         form: {
             addTitle: 'Report a problem',
             addPaidTitle: 'Add maintenance',
@@ -136,7 +136,24 @@ export const maintenance = {
             note: 'Note',
             notePlaceholder: 'What was done, parts replaced, anything to remember…',
             finished: 'The work is finished: add the amount charged and the invoice.',
+            paying: 'The bill is paid: add the day, how it was paid, the invoice and a photo as proof.',
             submit: 'Save status',
+        },
+        proof: {
+            title: 'Proof of payment',
+            hint: {
+                cash: 'Take a photo of the receipt the vendor signed.',
+                bank_transfer: 'Add a screenshot of the transfer.',
+                card: 'Take a photo of the card slip.',
+                cheque: 'Take a photo of both sides of the cheque.',
+            },
+            photos: {
+                cash: 'Receipt signed by the vendor',
+                bank_transfer: 'Screenshot of the transfer',
+                card: 'Card slip',
+                cheque: 'Front of the cheque',
+                back: 'Back of the cheque',
+            },
         },
     },
     ar: {
@@ -169,7 +186,7 @@ export const maintenance = {
         priorities: { low: 'منخفضة', normal: 'عادية', high: 'مرتفعة', urgent: 'عاجلة' },
         paid: 'مدفوع',
         unpaid: 'غير مدفوع',
-        actions: { view: 'عرض العمل', edit: 'تعديل العمل', changeStatus: 'تغيير الحالة', menu: 'إجراءات {number}' },
+        actions: { view: 'عرض العمل', edit: 'تعديل العمل', changeStatus: 'تغيير الحالة', changeStatusOf: 'تغيير حالة {number}، الآن {status}', menu: 'إجراءات {number}' },
         form: {
             addTitle: 'الإبلاغ عن عطل',
             addPaidTitle: 'إضافة صيانة',
@@ -268,7 +285,24 @@ export const maintenance = {
             note: 'ملاحظة',
             notePlaceholder: 'ما الذي أُنجز، القطع المستبدلة، أي شيء يجب تذكره…',
             finished: 'انتهى العمل: أضف المبلغ المدفوع والفاتورة.',
+            paying: 'دُفعت الفاتورة: أضف تاريخ الدفع وطريقته والفاتورة وصورة كإثبات.',
             submit: 'حفظ الحالة',
+        },
+        proof: {
+            title: 'إثبات الدفع',
+            hint: {
+                cash: 'التقط صورة للإيصال الذي وقّعه المورد.',
+                bank_transfer: 'أضف لقطة شاشة للتحويل.',
+                card: 'التقط صورة لإيصال البطاقة.',
+                cheque: 'التقط صورة لوجه الشيك وظهره.',
+            },
+            photos: {
+                cash: 'إيصال موقّع من المورد',
+                bank_transfer: 'لقطة شاشة للتحويل',
+                card: 'إيصال البطاقة',
+                cheque: 'وجه الشيك',
+                back: 'ظهر الشيك',
+            },
         },
         statusNames: {
             submitted: 'تم الإبلاغ',

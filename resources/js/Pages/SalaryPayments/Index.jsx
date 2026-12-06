@@ -5,15 +5,13 @@ import PageHeader from '@/Components/PageHeader';
 import { usePeriodLabel } from '@/Components/PeriodFilter';
 import RecordList, { ListEmpty, NoCompany } from '@/Components/RecordList';
 import RowActions from '@/Components/RowActions';
-import { SalaryStatusBadge, StaffAvatar, useCalendarFormat, useStaffNames, Workplace } from '@/Components/StaffBadges';
+import { SALARY_STATUSES, SalaryStatusBadge, StaffAvatar, useCalendarFormat, useStaffNames, Workplace } from '@/Components/StaffBadges';
 import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link } from '@inertiajs/react';
 import { BanknoteIcon, CalculatorIcon, CircleAlertIcon, CircleCheckIcon, EyeIcon, HourglassIcon, ReceiptTextIcon } from 'lucide-react';
-
-const STATUS_ICONS = { pending: HourglassIcon, paid: CircleCheckIcon };
 
 /**
  * Staff salaries as payments: every salary the payroll worked out, across
@@ -78,7 +76,19 @@ export default function Index({ company, filters, period, facets, summary, salar
                 );
             },
         },
-        { id: 'net', header: t('staff.payroll.columns.net'), align: 'end', cell: (salary) => <span className="font-semibold tabular-nums">{formatMoney(salary.netPay, company.currency)}</span> },
+        {
+            id: 'net',
+            header: t('staff.payroll.columns.net'),
+            align: 'end',
+            cell: (salary) => (
+                <div className="flex flex-col items-end">
+                    <span className="font-semibold tabular-nums">{formatMoney(salary.netPay, company.currency)}</span>
+                    {salary.status === 'partial' && (
+                        <span className="text-xs text-warning tabular-nums">{t('staff.payroll.left', { amount: formatMoney(salary.remaining, company.currency) })}</span>
+                    )}
+                </div>
+            ),
+        },
         {
             id: 'status',
             header: t('staff.payroll.columns.status'),
@@ -133,7 +143,7 @@ export default function Index({ company, filters, period, facets, summary, salar
                             label={t('finance.salaries.stats.pending')}
                             value={formatCurrency(summary.pending.amount, company.currency)}
                             detail={summary.pending.count > 0 ? t('staff.payroll.stats.pendingDetail', { count: summary.pending.count }) : t('staff.payroll.stats.nothingPending')}
-                            href={route('salaries.index', { ...(period.value ? { period: period.value } : {}), status: ['pending'] })}
+                            href={route('salaries.index', { ...(period.value ? { period: period.value } : {}), status: ['pending', 'partial'] })}
                         />
                         <StatCard
                             icon={CircleAlertIcon}
@@ -149,7 +159,7 @@ export default function Index({ company, filters, period, facets, summary, salar
                         filters={filters}
                         period={period}
                         facets={{
-                            status: facets.status.map((option) => ({ ...option, label: t(`staff.payroll.statuses.${option.value}`), icon: STATUS_ICONS[option.value] })),
+                            status: facets.status.map((option) => ({ ...option, label: t(`staff.payroll.statuses.${option.value}`), icon: SALARY_STATUSES[option.value]?.icon })),
                             method: facets.method.map((option) => ({ ...option, label: t(`staff.paymentMethods.${option.value}`), icon: METHOD_ICONS[option.value] })),
                         }}
                         labels={{ status: t('staff.payroll.columns.status'), method: t('staff.payroll.pay.method') }}

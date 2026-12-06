@@ -16,8 +16,10 @@ use Illuminate\Validation\Validator;
  * also takes the status it starts in; after that the status moves through
  * MaintenanceStatusChangeRequest, so its history is kept.
  *
- * A new job added from a property's payments page (`from_payments`) is
- * paid as it is added: its amount, how it was paid and the day are needed.
+ * A new job added from a property's payments page (`from_payments`), or
+ * in the status that records its payment, is paid as it is added: its
+ * amount, how it was paid, the day and the proof are needed. So is any
+ * job given a payment day.
  */
 class MaintenanceJobRequest extends CompanyScopedRequest
 {
@@ -83,6 +85,7 @@ class MaintenanceJobRequest extends CompanyScopedRequest
                 $status = $job?->status ?? MaintenanceStatus::query()->find($this->integer('maintenance_status_id'));
 
                 $this->checkFinishedJobCost($validator, $status, $job);
+                $this->checkPayment($validator, $job, $this->recordsPayment() || (bool) $status?->recordsPayment());
             },
         ];
     }

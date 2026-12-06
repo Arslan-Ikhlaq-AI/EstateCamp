@@ -13,15 +13,16 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The configuration pages for a list of types shared by every company, such
- * as property and room types, maintenance statuses or staff roles. Anyone
- * can see them; only admins change them. A type's slug is set once from its
- * name, since translations and filters refer to it.
+ * The configuration pages for a list of types, such as maintenance statuses
+ * or staff roles. The built-in types are shared by every company; a
+ * company's super admin adds its own, which only that company sees and
+ * only they change (see AddedByCompany). Anyone can see the list. A type's
+ * slug is set once from its name, since translations and filters refer to it.
  */
 abstract class LookupTypeController extends Controller
 {
     /**
-     * Which list this is: `property`, `room`, `maintenanceStatus`, `maintenanceCategory` or `staffRole`.
+     * Which list this is: `maintenanceStatus`, `maintenanceCategory`, `chequeStatus` or `staffRole`.
      */
     abstract protected function kind(): string;
 
@@ -66,7 +67,43 @@ abstract class LookupTypeController extends Controller
                 ...$type->only($this->listedFields()),
                 'usage' => $companyId ? $this->usageInCompany($type, $companyId) : 0,
                 'inUse' => $this->isInUse($type),
+                'builtIn' => $type->company_id === null,
+                'canEdit' => $type->isEditableBy($request->user()),
             ]),
+        ]);
+    }
+
+    /**
+     * The page for adding a type.
+     */
+    public function create(): Response
+    {
+        Gate::authorize('manage-configuration');
+
+        return $this->form(null);
+    }
+
+    /**
+     * The page for changing one of the types the user may change.
+     */
+    public function edit(Request $request, string $id): Response
+    {
+        $type = $this->model()::query()->findOrFail($id);
+
+        abort_unless($type->isEditableBy($request->user()), 403);
+
+        return $this->form($type);
+    }
+
+    /**
+     * The add or edit page for `$type` (null when adding).
+     */
+    private function form(?Model $type): Response
+    {
+        return Inertia::render('Configuration/TypeForm', [
+            'kind' => $this->kind(),
+            'type' => $type?->only($this->listedFields()),
+            'nextOrder' => (int) $this->model()::query()->max('sort_order') + 1,
         ]);
     }
 
@@ -78,13 +115,15 @@ abstract class LookupTypeController extends Controller
         $model = $this->model();
         $slug = $this->uniqueSlug($request->validated('name'));
 
-        $model::query()->create([
+        // A platform admin without a company adds a built-in type; anyone else adds one for their company.
+        (new $model)->forceFill([
             ...$request->validated(),
+            'company_id' => $request->user()->company_id,
             'slug' => $slug,
             'sort_order' => $request->validated('sort_order') ?? ((int) $model::query()->max('sort_order') + 1),
-        ]);
+        ])->save();
 
-        return back()->with('success', "{$request->validated('name')} was added.");
+        return $this->toList($request)->with('success', "{$request->validated('name')} was added.");
     }
 
     /**
@@ -94,7 +133,7 @@ abstract class LookupTypeController extends Controller
     {
         $type->update([...$request->validated(), 'sort_order' => $request->validated('sort_order') ?? $type->sort_order]);
 
-        return back()->with('success', "{$type->name} was updated.");
+        return $this->toList($request)->with('success', "{$type->name} was updated.");
     }
 
     /**
@@ -104,7 +143,7 @@ abstract class LookupTypeController extends Controller
      */
     public function destroy(Model $type): RedirectResponse
     {
-        Gate::authorize('manage-configuration');
+        abort_unless($type->isEditableBy(request()->user()), 403);
 
         if ($this->isInUse($type)) {
             throw ValidationException::withMessages([
@@ -118,6 +157,14 @@ abstract class LookupTypeController extends Controller
     }
 
     /**
+     * Back to the list the request came from (its route name less the action).
+     */
+    private function toList(Request $request): RedirectResponse
+    {
+        return to_route(Str::beforeLast($request->route()->getName(), '.'));
+    }
+
+    /**
      * A slug from the name (Staff housing → staff_housing), numbered if taken.
      */
     private function uniqueSlug(string $name): string
@@ -125,7 +172,7 @@ abstract class LookupTypeController extends Controller
         $base = Str::slug($name, '_') ?: 'type';
         $slug = $base;
 
-        for ($number = 2; $this->model()::query()->where('slug', $slug)->exists(); $number++) {
+        for ($number = 2; $this->model()::query()->withoutGlobalScopes()->where('slug', $slug)->exists(); $number++) {
             $slug = "{$base}_{$number}";
         }
 

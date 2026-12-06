@@ -79,7 +79,7 @@ class InvoiceController extends Controller
 
         $invoice->load([
             'client:id,name,client_type,email,phone,address,tax_registration_number',
-            'contract:id,contract_number,billing_cycle',
+            'contract:id,contract_number,payments_per_year',
             'items' => fn (HasMany $items) => $items->orderBy('id'),
             'allocations.payment:id,payment_number,received_on,method,status',
         ]);

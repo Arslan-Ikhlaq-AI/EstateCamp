@@ -1,5 +1,5 @@
-import { amcNavTitle, amcRoute, COVERAGE_ICONS } from '@/Components/AmcBadges';
-import ChequeScheduleFields from '@/Components/ChequeScheduleFields';
+import { amcNavTitle, amcPaymentLabel, amcRoute, COVERAGE_ICONS } from '@/Components/AmcBadges';
+import ChequeScheduleFields, { ChequeCountPicker } from '@/Components/ChequeScheduleFields';
 import { SectionCard } from '@/Components/DetailCards';
 import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
@@ -14,7 +14,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { chequePayload, emptyChequeEntry, initialChequeEntries, maintenancePaymentCount, planMaintenanceCheques, scheduleRows, termMonths } from '@/lib/cheques';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { BellRingIcon, CalendarDaysIcon, CalendarRangeIcon, CircleCheckIcon, CircleXIcon, InfoIcon, RefreshCwIcon, WalletCardsIcon, WalletIcon } from 'lucide-react';
+import { BellRingIcon, CalendarDaysIcon, CalendarRangeIcon, CircleCheckIcon, CircleXIcon, HandCoinsIcon, InfoIcon, RefreshCwIcon, WalletCardsIcon, WalletIcon } from 'lucide-react';
 
 const STATUS_ICONS = { active: CircleCheckIcon, cancelled: CircleXIcon };
 
@@ -40,14 +40,15 @@ const yearEnd = (start) => {
  */
 const visitCount = (months, visitsPerYear) => Math.max(1, Math.ceil((months * visitsPerYear) / 12));
 
-const initialValues = (contract, prefill, properties, paymentMonths) => {
+const initialValues = (contract, prefill, properties) => {
     const source = contract ?? prefill ?? {};
     const start = source.start_date ?? todayIso();
     const terms = {
         start_date: start,
         end_date: source.end_date ?? yearEnd(start),
         contract_value: source.contract_value ?? '',
-        payment_terms: source.payment_terms ?? 'quarterly',
+        payment_terms: source.payment_terms ?? 'cheques',
+        payments_per_year: source.payments_per_year ?? 4,
     };
 
     return {
@@ -61,7 +62,7 @@ const initialValues = (contract, prefill, properties, paymentMonths) => {
         ...(contract ? { status: contract.status } : {}),
         document: null,
         remove_document: false,
-        cheques: initialChequeEntries(contract?.cheques ?? [], planMaintenanceCheques(terms, paymentMonths)),
+        cheques: initialChequeEntries(contract?.cheques ?? [], planMaintenanceCheques(terms)),
     };
 };
 
@@ -148,12 +149,12 @@ function CoveragePicker({ service, options, value, onChange, error }) {
  * into payments, the length of the term, the visits it holds and the
  * systems ticked.
  */
-function Summary({ data, contract, coverage, visitFrequencies, paymentMonths, cheques, currency }) {
+function Summary({ data, contract, coverage, visitFrequencies, cheques, currency }) {
     const { t, formatMoney } = useTranslation();
     const months = data.start_date && data.end_date && data.end_date > data.start_date ? termMonths(data.start_date, data.end_date) : null;
     const value = Number.parseFloat(data.contract_value) || 0;
     const visits = months ? visitCount(months, visitFrequencies[data.visit_frequency]) : null;
-    const payments = months ? maintenancePaymentCount(data.payment_terms, months, visits, paymentMonths) : null;
+    const payments = months ? maintenancePaymentCount(data, visits) : null;
 
     const rows = [
         { icon: CalendarRangeIcon, label: t('amcs.form.summary.term'), value: months ? t('amcs.months', { count: months }) : '—' },
@@ -173,7 +174,7 @@ function Summary({ data, contract, coverage, visitFrequencies, paymentMonths, ch
                 <div className="flex flex-col gap-1 rounded-xl bg-brand-cyan/[0.06] p-4 ring-1 ring-brand-cyan/15">
                     <span className="text-xs text-muted-foreground">{t('amcs.form.summary.total')}</span>
                     <span className="font-heading text-2xl font-bold tracking-tight tabular-nums">{formatMoney(value, currency)}</span>
-                    <span className="text-xs text-muted-foreground">{t(`amcs.paymentTerms.${data.payment_terms}`)}</span>
+                    <span className="text-xs text-muted-foreground">{amcPaymentLabel(t, data.payment_terms, data.payments_per_year)}</span>
                 </div>
                 <dl className="flex flex-col gap-3 text-sm">
                     {rows.map((row) => (
@@ -222,13 +223,14 @@ function Summary({ data, contract, coverage, visitFrequencies, paymentMonths, ch
  * for its next term, or correct one: the property and contractor, the term
  * and value, the visits and what they cover, the certificate and the signed copy.
  */
-export default function Form({ service, contract, prefill, renewing, properties, coverage, paymentTerms, paymentMonths, visitFrequencies, visitAlertDays, statuses, banks, currency }) {
+export default function Form({ service, contract, prefill, renewing, properties, coverage, paymentsPerYear, visitFrequencies, visitAlertDays, statuses, banks, currency }) {
     const { t } = useTranslation();
     const isEditing = contract !== null;
-    const form = useForm(initialValues(contract, prefill, properties, paymentMonths));
+    const form = useForm(initialValues(contract, prefill, properties));
     const { data, setData, errors, processing } = form;
     const isKept = Boolean(contract?.hasLockedCheques);
-    const chequeRows = (values) => scheduleRows(planMaintenanceCheques(values, paymentMonths), values.cheques, contract?.cheques ?? [], isKept);
+    const isPaidPerVisit = data.payment_terms === 'per_visit';
+    const chequeRows = (values) => scheduleRows(planMaintenanceCheques(values), values.cheques, contract?.cheques ?? [], isKept);
     const rows = chequeRows(data);
     const patchCheque = (key, patch) =>
         setData((current) => ({ ...current, cheques: { ...current.cheques, [key]: { ...(current.cheques[key] ?? emptyChequeEntry()), ...patch } } }));
@@ -276,7 +278,6 @@ export default function Form({ service, contract, prefill, renewing, properties,
                         contract={contract}
                         coverage={coverage}
                         visitFrequencies={visitFrequencies}
-                        paymentMonths={paymentMonths}
                         cheques={rows.length}
                         currency={currency}
                     />
@@ -328,18 +329,30 @@ export default function Form({ service, contract, prefill, renewing, properties,
                             currency={currency}
                             placeholder="0.00"
                         />
-                        <SelectField
-                            {...bind('payment_terms')}
-                            label={t('amcs.form.fields.paymentTerms')}
-                            items={paymentTerms.map((terms) => ({ value: terms, label: t(`amcs.paymentTerms.${terms}`) }))}
-                        />
-                        <TextField
-                            {...bind('reference_number')}
-                            label={t('amcs.form.fields.reference')}
-                            description={t('amcs.form.fields.referenceHint')}
-                            optional
-                            className={isEditing ? undefined : 'sm:col-span-2'}
-                        />
+                        <TextField {...bind('reference_number')} label={t('amcs.form.fields.reference')} description={t('amcs.form.fields.referenceHint')} optional />
+                        <div className="flex flex-col gap-3 sm:col-span-2">
+                            <ChequeCountPicker
+                                id="payments_per_year"
+                                label={t('amcs.form.fields.paymentsPerYear')}
+                                value={data.payments_per_year}
+                                onChange={(value) => setData('payments_per_year', value)}
+                                options={paymentsPerYear}
+                                perCheque={planMaintenanceCheques(data)[0]?.amount}
+                                currency={currency}
+                                disabled={isPaidPerVisit}
+                                error={errors.payments_per_year ?? errors.payment_terms}
+                            />
+                            <label
+                                className={cn(
+                                    'flex w-fit cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-sm ring-1 ring-foreground/10 transition-colors hover:bg-muted/50',
+                                    isPaidPerVisit && 'bg-primary/5 font-medium ring-primary/40',
+                                )}
+                            >
+                                <Checkbox checked={isPaidPerVisit} onCheckedChange={(checked) => setData('payment_terms', checked ? 'per_visit' : 'cheques')} />
+                                <HandCoinsIcon className={cn('size-4 shrink-0', isPaidPerVisit ? 'text-primary' : 'text-muted-foreground')} />
+                                {t('amcs.form.fields.perVisit')}
+                            </label>
+                        </div>
                         {isEditing && (
                             <ChoiceField
                                 id="status"
@@ -390,7 +403,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                 </FormSection>
 
                 <FormSection title={t('amcs.form.cheques.title')} description={t('amcs.form.cheques.description')}>
-                    {data.payment_terms === 'per_visit' ? (
+                    {isPaidPerVisit ? (
                         <p className="rounded-xl bg-muted/50 px-4 py-3 text-[0.8125rem] text-muted-foreground ring-1 ring-foreground/[0.06]">{t('amcs.form.cheques.perVisit')}</p>
                     ) : (
                         <ChequeScheduleFields

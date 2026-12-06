@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Apartment;
+use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Commission;
 use App\Models\Contract;
@@ -15,11 +16,14 @@ use App\Models\Room;
 use App\Models\RoomRental;
 use App\Models\Settlement;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 10, 17)->setTime(10, 0));
+    Storage::fake(Cheque::IMAGE_DISK);
 
     $this->property = Property::factory()->create(['name' => 'Al Quoz Camp']);
     $this->companyId = $this->property->company_id;
@@ -41,7 +45,7 @@ function extraPaymentContract(array $overrides = []): array
         'client_id' => test()->client->id,
         'start_date' => '2026-11-01',
         'end_date' => '2027-10-31',
-        'billing_cycle' => 'monthly',
+        'payments_per_year' => 12,
         'payment_terms_days' => 7,
         'monthly_rent' => 4000,
         'people_count' => 2,
@@ -132,7 +136,7 @@ function invoiceWithDeposit(Contract $contract, float $rent, float $deposit, flo
 describe('taking a commission and a deposit with a contract', function () {
     test('works a percentage out on the rent for the whole term', function () {
         $this->actingAs($this->user)
-            ->post(route('contracts.store'), extraPaymentContract(['commission_type' => 'percentage', 'commission_rate' => 5, 'commission_payment' => 'cash']))
+            ->post(route('contracts.store'), extraPaymentContract(['commission_type' => 'percentage', 'commission_rate' => 5, 'commission_payment' => 'cash', ...proofPhotos('commission')]))
             ->assertSessionHasNoErrors();
 
         $commission = Commission::query()->sole();
@@ -157,6 +161,7 @@ describe('taking a commission and a deposit with a contract', function () {
                 'deposit_cheque_number' => '001234',
                 'deposit_bank_name' => 'Emirates NBD',
                 'deposit_cheque_date' => '2026-11-01',
+                ...proofPhotos('deposit', 'cheque'),
             ]))
             ->assertSessionHasNoErrors();
 
@@ -187,7 +192,7 @@ describe('taking a commission and a deposit with a contract', function () {
 
     test('keeps the deposit out of the contract\'s cheques and its first invoice', function () {
         $this->actingAs($this->user)
-            ->post(route('contracts.store'), extraPaymentContract(['security_deposit' => 4000, 'deposit_payment' => 'cash']))
+            ->post(route('contracts.store'), extraPaymentContract(['security_deposit' => 4000, 'deposit_payment' => 'cash', ...proofPhotos('deposit')]))
             ->assertSessionHasNoErrors();
 
         $contract = Contract::query()->sole();
@@ -219,7 +224,7 @@ describe('taking a commission and a deposit with a contract', function () {
     });
 
     test('will not take a commission below what has been settled', function () {
-        $this->actingAs($this->user)->post(route('contracts.store'), extraPaymentContract(['commission_type' => 'amount', 'commission_amount' => 1000, 'commission_payment' => 'cash']));
+        $this->actingAs($this->user)->post(route('contracts.store'), extraPaymentContract(['commission_type' => 'amount', 'commission_amount' => 1000, 'commission_payment' => 'cash', ...proofPhotos('commission')]));
         $contract = Contract::query()->sole();
         Commission::query()->sole()->settle(settlementInput(['amount' => 600]));
         $lines = [['id' => $contract->lines()->sole()->id, 'unit_type' => 'apartment', 'property_id' => $this->property->id, 'apartment_id' => $this->apartment->id]];
@@ -235,7 +240,7 @@ describe('taking a commission and a deposit with a contract', function () {
 describe('taking a commission and a deposit with a short-term rental', function () {
     test('works a percentage out on the monthly rent, as a rental has no term', function () {
         $this->actingAs($this->user)
-            ->post(route('rentals.store'), extraPaymentRental(['commission_type' => 'percentage', 'commission_rate' => 10, 'commission_payment' => 'cash']))
+            ->post(route('rentals.store'), extraPaymentRental(['commission_type' => 'percentage', 'commission_rate' => 10, 'commission_payment' => 'cash', ...proofPhotos('commission')]))
             ->assertSessionHasNoErrors();
 
         expect((float) Commission::query()->sole()->amount)->toBe(200.0)
@@ -244,7 +249,7 @@ describe('taking a commission and a deposit with a short-term rental', function 
 
     test('records the deposit apart from the rent, with no receipt or cheque', function () {
         $this->actingAs($this->user)
-            ->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'cash', 'first_payment' => 'now', 'payment_method' => 'cash']))
+            ->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'cash', 'first_payment' => 'now', 'payment_method' => 'cash', ...proofPhotos('deposit'), ...proofPhotos('payment')]))
             ->assertSessionHasNoErrors();
 
         $rental = RoomRental::query()->sole();
@@ -256,28 +261,102 @@ describe('taking a commission and a deposit with a short-term rental', function 
     });
 
     test('hands the deposit back as a settlement when the tenant moves out', function () {
-        $this->actingAs($this->user)->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'cash']));
+        $this->actingAs($this->user)->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'cash', ...proofPhotos('deposit')]));
         $rental = RoomRental::query()->sole();
 
         $this->actingAs($this->user)
-            ->post(route('rentals.end', $rental), ['moved_out_on' => '2026-10-16', 'deposit_refunded' => 1500, 'deposit_refund_method' => 'cash'])
+            ->post(route('rentals.end', $rental), ['moved_out_on' => '2026-10-16', 'deposit_refunded' => 1500, 'deposit_refund_method' => 'cash', 'deposit_refund_front' => UploadedFile::fake()->image('signed.jpg')])
             ->assertSessionHasNoErrors();
 
         $deposit = Deposit::query()->sole();
+        $settlement = $deposit->settlements()->sole();
 
         expect((float) $deposit->settled_amount)->toBe(1500.0)
             ->and($deposit->remaining())->toBe(500.0)
-            ->and($deposit->settlements()->sole()->paid_to)->toBe('Al Hajar Contracting');
+            ->and($settlement->paid_to)->toBe('Al Hajar Contracting')
+            ->and($settlement->front_image_path)->not->toBeNull();
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists($settlement->front_image_path);
     });
 
     test('will not hand back more of the deposit than is held', function () {
         $this->actingAs($this->user)->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'later']));
 
         $this->actingAs($this->user)
-            ->post(route('rentals.end', RoomRental::query()->sole()), ['moved_out_on' => '2026-10-16', 'deposit_refunded' => 100, 'deposit_refund_method' => 'cash'])
+            ->post(route('rentals.end', RoomRental::query()->sole()), ['moved_out_on' => '2026-10-16', 'deposit_refunded' => 100, 'deposit_refund_method' => 'cash', 'deposit_refund_front' => UploadedFile::fake()->image('signed.jpg')])
             ->assertSessionHasErrors('deposit_refunded');
 
         expect(RoomRental::query()->sole()->status)->toBe('active');
+    });
+});
+
+describe('proof of payment', function () {
+    test('asks for a receipt photo for cash, a transfer screenshot or both sides of a cheque', function (array $input, array $errors) {
+        $this->actingAs($this->user)
+            ->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_cheque_number' => '7781', 'deposit_bank_name' => 'ADCB', 'deposit_cheque_date' => '2026-10-17', ...$input]))
+            ->assertSessionHasErrors($errors);
+
+        expect(RoomRental::query()->count())->toBe(0);
+    })->with([
+        'cash' => [['deposit_payment' => 'cash'], ['deposit_front_image' => 'Add a photo of the deposit receipt.']],
+        'bank transfer' => [['deposit_payment' => 'bank_transfer'], ['deposit_front_image' => 'Add a screenshot of the deposit transfer.']],
+        'cheque' => [['deposit_payment' => 'cheque'], ['deposit_front_image' => 'Add a photo of the front of the deposit cheque.', 'deposit_back_image' => 'Add a photo of the back of the deposit cheque.']],
+        'cheque back' => [['deposit_payment' => 'cheque', 'deposit_front_image' => UploadedFile::fake()->image('front.jpg')], ['deposit_back_image']],
+    ]);
+
+    test('keeps a deposit paid by bank transfer with its screenshot, shown only within the company', function () {
+        $this->actingAs($this->user)
+            ->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'bank_transfer', ...proofPhotos('deposit')]))
+            ->assertSessionHasNoErrors();
+
+        $deposit = Deposit::query()->sole();
+
+        expect($deposit->only(['status', 'method', 'back_image_path']))->toBe(['status' => 'received', 'method' => 'bank_transfer', 'back_image_path' => null]);
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists($deposit->front_image_path);
+
+        $this->actingAs($this->user)->get($deposit->proofImageUrl('front'))->assertOk();
+        $this->actingAs($this->user)->get(route('deposits.proof', ['record' => $deposit->id, 'side' => 'back']))->assertNotFound();
+        $this->actingAs(User::factory()->create(['company_id' => Property::factory()->create()->company_id]))->get($deposit->proofImageUrl('front'))->assertNotFound();
+    });
+
+    test('swaps the photos when the money is paid another way, and drops them when it is not paid yet', function () {
+        $this->actingAs($this->user)->post(route('rentals.store'), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'cash', ...proofPhotos('deposit')]));
+        $rental = RoomRental::query()->sole();
+        $receipt = Deposit::query()->sole()->front_image_path;
+        $byCheque = extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'cheque', 'deposit_cheque_number' => '7781', 'deposit_bank_name' => 'ADCB', 'deposit_cheque_date' => '2026-10-17']);
+
+        $this->actingAs($this->user)
+            ->put(route('rentals.update', $rental), $byCheque)
+            ->assertSessionHasErrors(['deposit_front_image', 'deposit_back_image']);
+
+        $this->actingAs($this->user)
+            ->put(route('rentals.update', $rental), [...$byCheque, ...proofPhotos('deposit', 'cheque')])
+            ->assertSessionHasNoErrors();
+
+        $deposit = Deposit::query()->sole();
+
+        expect($deposit->method)->toBe('cheque');
+        Storage::disk(Cheque::IMAGE_DISK)->assertMissing($receipt);
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists([$deposit->front_image_path, $deposit->back_image_path]);
+
+        $this->actingAs($this->user)
+            ->put(route('rentals.update', $rental), extraPaymentRental(['security_deposit' => 2000, 'deposit_payment' => 'later']))
+            ->assertSessionHasNoErrors();
+
+        expect(Deposit::query()->sole()->only(['status', 'front_image_path', 'back_image_path']))->toBe(['status' => 'pending', 'front_image_path' => null, 'back_image_path' => null]);
+        Storage::disk(Cheque::IMAGE_DISK)->assertMissing([$deposit->front_image_path, $deposit->back_image_path]);
+    });
+
+    test('saves an agreement whose money was received before photos were asked for, without one', function () {
+        $this->actingAs($this->user)->post(route('rentals.store'), extraPaymentRental());
+        $rental = RoomRental::query()->sole();
+        $rental->forceFill(['security_deposit' => 2000])->save();
+        Deposit::factory()->forAgreement($rental, $this->property->id)->create(['amount' => 2000, 'method' => 'cash']);
+
+        $this->actingAs($this->user)
+            ->put(route('rentals.update', $rental), extraPaymentRental(['people_count' => 3, 'security_deposit' => 2000, 'deposit_payment' => 'cash']))
+            ->assertSessionHasNoErrors();
+
+        expect($rental->refresh()->people_count)->toBe(3);
     });
 });
 
@@ -300,7 +379,8 @@ describe('settling', function () {
     test('works the same on deposits and extra income', function (string $routeName, Closure $record) {
         $settleable = $record();
 
-        $this->actingAs($this->user)->post(route($routeName, $settleable), settlementInput())->assertSessionHasNoErrors();
+        // A deposit given back needs a photo of the receipt the tenant signed.
+        $this->actingAs($this->user)->post(route($routeName, $settleable), settlementInput(['front_image' => UploadedFile::fake()->image('signed.jpg')]))->assertSessionHasNoErrors();
 
         expect((float) $settleable->refresh()->settled_amount)->toBe(400.0)
             ->and($settleable->standing())->toBe('part_settled');
@@ -349,20 +429,46 @@ describe('settling', function () {
         expect(Settlement::query()->count())->toBe(1);
     });
 
-    test('marks money left for later as received, by cash or a cheque with its details', function () {
+    test('marks money left for later as received, by a cheque with its details and both sides photographed', function () {
         $commission = receivedCommission(1000, ['status' => 'pending', 'received_on' => null, 'method' => null]);
 
         $this->actingAs($this->user)
             ->post(route('commissions.receive', $commission), ['received_on' => '2026-10-16', 'method' => 'cheque'])
-            ->assertSessionHasErrors(['cheque_number', 'bank_name', 'cheque_date']);
+            ->assertSessionHasErrors([
+                'cheque_number', 'bank_name', 'cheque_date',
+                'front_image' => 'Add a photo of the front of the cheque.',
+                'back_image' => 'Add a photo of the back of the cheque.',
+            ]);
 
         $this->actingAs($this->user)
-            ->post(route('commissions.receive', $commission), ['received_on' => '2026-10-16', 'method' => 'cheque', 'cheque_number' => '5512', 'bank_name' => 'ADCB', 'cheque_date' => '2026-10-16'])
+            ->post(route('commissions.receive', $commission), [
+                'received_on' => '2026-10-16', 'method' => 'cheque', 'cheque_number' => '5512', 'bank_name' => 'ADCB', 'cheque_date' => '2026-10-16',
+                'front_image' => UploadedFile::fake()->image('front.jpg'), 'back_image' => UploadedFile::fake()->image('back.jpg'),
+            ])
             ->assertSessionHasNoErrors();
 
         expect($commission->refresh()->status)->toBe('received')
             ->and($commission->received_on->toDateString())->toBe('2026-10-16')
             ->and($commission->cheque_number)->toBe('5512');
+
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists([$commission->front_image_path, $commission->back_image_path]);
+    });
+
+    test('marks money as received by bank transfer only with a screenshot of it', function () {
+        $deposit = Deposit::factory()->pending()->create(['client_id' => $this->client->id, 'property_id' => $this->property->id]);
+
+        $this->actingAs($this->user)
+            ->post(route('deposits.receive', $deposit), ['received_on' => '2026-10-16', 'method' => 'bank_transfer'])
+            ->assertSessionHasErrors(['front_image' => 'Add a screenshot of the transfer.'])
+            ->assertSessionDoesntHaveErrors('back_image');
+
+        $this->actingAs($this->user)
+            ->post(route('deposits.receive', $deposit), ['received_on' => '2026-10-16', 'method' => 'bank_transfer', 'front_image' => UploadedFile::fake()->image('transfer.png')])
+            ->assertSessionHasNoErrors();
+
+        expect($deposit->refresh()->only(['status', 'method', 'back_image_path']))->toBe(['status' => 'received', 'method' => 'bank_transfer', 'back_image_path' => null]);
+
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists($deposit->front_image_path);
     });
 
     test('cancels money that will not be paid, unless some has been settled', function () {

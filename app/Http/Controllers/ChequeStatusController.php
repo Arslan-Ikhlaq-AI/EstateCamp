@@ -8,7 +8,6 @@ use App\Models\ChequeStatus;
 use App\Models\ChequeUpdate;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class ChequeStatusController extends LookupTypeController
@@ -58,7 +57,7 @@ class ChequeStatusController extends LookupTypeController
      */
     public function destroyType(ChequeStatus $chequeStatus): RedirectResponse
     {
-        Gate::authorize('manage-configuration');
+        abort_unless($chequeStatus->isEditableBy(request()->user()), 403);
 
         if (! ChequeStatus::query()->where('stage', $chequeStatus->stage)->whereKeyNot($chequeStatus->id)->exists()) {
             throw ValidationException::withMessages([

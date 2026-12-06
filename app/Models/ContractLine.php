@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SharesRentEvenly;
 use Carbon\CarbonInterface;
 use Database\Factories\ContractLineFactory;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -30,7 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ContractLine extends Model
 {
     /** @use HasFactory<ContractLineFactory> */
-    use HasFactory;
+    use HasFactory, SharesRentEvenly;
 
     public const UNIT_TYPES = ['room', 'apartment', 'shop'];
 
@@ -79,45 +80,33 @@ class ContractLine extends Model
     }
 
     /**
-     * The unit's list price for a month: the room's, apartment's or shop's
-     * monthly rent. Null when the unit has none.
-     */
-    public function standardRent(): ?float
-    {
-        $rent = match ($this->unit_type) {
-            'room' => $this->room?->monthly_rent,
-            'apartment' => $this->apartment?->monthly_rent,
-            'shop' => $this->shop?->monthly_rent,
-            default => null,
-        };
-
-        return $rent === null ? null : (float) $rent;
-    }
-
-    /**
-     * Share a contract's monthly rent between its lines: in proportion to
-     * their units' list prices when every unit has one, otherwise equally.
-     * Shares are rounded to the fils and the last line takes what rounding
-     * leaves, so they add up to the rent.
+     * Share a contract's monthly rent equally between its lines: ten rooms
+     * at 5,000 a month are 500 each. Shares are rounded to the fils and the
+     * last line takes what rounding leaves, so they add up to the rent.
      *
      * @param  list<ContractLine>  $lines
      */
     public static function shareRent(array $lines, float $monthlyRent): void
     {
-        $weights = array_map(fn (ContractLine $line) => $line->standardRent(), $lines);
-
-        if (in_array(null, $weights, true) || min($weights ?: [0]) <= 0) {
-            $weights = array_fill(0, count($lines), 1.0);
+        foreach (self::evenShares($monthlyRent, count($lines)) as $index => $share) {
+            $lines[$index]->monthly_rate = $share;
         }
+    }
 
-        $total = array_sum($weights);
-        $left = $monthlyRent;
+    /**
+     * Set the room's, apartment's or shop's monthly rent to this line's
+     * share, so the unit shows what it is let at and its rent counts
+     * wherever units are added up.
+     */
+    public function priceUnit(): void
+    {
+        $unit = match ($this->unit_type) {
+            'room' => $this->room,
+            'apartment' => $this->apartment,
+            'shop' => $this->shop,
+        };
 
-        foreach ($lines as $index => $line) {
-            $share = $index === count($lines) - 1 ? round($left, 2) : round($monthlyRent * $weights[$index] / $total, 2);
-            $left -= $share;
-            $line->monthly_rate = $share;
-        }
+        $unit?->update(['monthly_rent' => $this->monthly_rate]);
     }
 
     /**

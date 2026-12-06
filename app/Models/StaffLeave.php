@@ -186,15 +186,15 @@ class StaffLeave extends Model
     }
 
     /**
-     * Months of the leave whose salary is already paid, so approving or
-     * cancelling it did not change them.
+     * Months of the leave whose salary is already paid, in part or in full,
+     * so approving or cancelling it did not change them.
      *
      * @return Collection<int, CarbonImmutable>
      */
     public function paidMonths(): Collection
     {
         $paid = $this->staffMember->salaryPayments()
-            ->where('status', 'paid')
+            ->whereIn('status', ['partial', 'paid'])
             ->whereDate('period', '>=', CarbonImmutable::parse($this->starts_on)->startOfMonth())
             ->whereDate('period', '<=', CarbonImmutable::parse($this->ends_on)->startOfMonth())
             ->pluck('period')

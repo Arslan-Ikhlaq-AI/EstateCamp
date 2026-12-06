@@ -12,6 +12,7 @@ use App\Models\Contract;
 use App\Models\MaintenanceJob;
 use App\Models\Property;
 use App\Models\Room;
+use App\Models\SalaryPayment;
 use App\Models\StaffMember;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -140,7 +141,8 @@ class SummaryReportController extends Controller
         $salaries = $this->wherePeriod($company->salaryPayments(), 'period', [
             'from' => $period['from'] === null ? null : substr($period['from'], 0, 7).'-01',
             'to' => $period['to'],
-        ])->get(['status', 'net_pay']);
+        ])->get(['status', 'net_pay', 'amount_paid']);
+        $unpaid = $salaries->where('status', '!=', 'paid');
         $attendance = StaffReportController::attendanceCounts($company, $period);
 
         return [
@@ -150,7 +152,7 @@ class SummaryReportController extends Controller
             'left' => $this->wherePeriod($company->staffMembers()->whereNotNull('left_on'), 'left_on', $period)->count(),
             'monthlyPayroll' => round($current->sum(fn (StaffMember $member) => $member->grossSalary()), 2),
             'net' => round((float) $salaries->sum('net_pay'), 2),
-            'pending' => ['count' => $salaries->where('status', 'pending')->count(), 'amount' => round((float) $salaries->where('status', 'pending')->sum('net_pay'), 2)],
+            'pending' => ['count' => $unpaid->count(), 'amount' => round($unpaid->sum(fn (SalaryPayment $salary) => $salary->remaining()), 2)],
             'attendanceRate' => StaffReportController::attendanceRate($attendance),
         ];
     }

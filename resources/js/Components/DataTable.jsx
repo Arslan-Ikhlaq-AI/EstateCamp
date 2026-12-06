@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Table,
@@ -9,6 +10,8 @@ import {
 } from '@/components/ui/table';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
+import { ChevronRightIcon } from 'lucide-react';
+import { Fragment, useState } from 'react';
 
 // Solid equivalents of the header and hover tints, so the pinned actions
 // column matches the row it sits on while the rest of the table scrolls under it.
@@ -26,10 +29,17 @@ const edgePadding = (index, count, hasActions) =>
  * `actions(row)` adds a pinned last column, such as a "more" menu or a button.
  * `selection` adds a first column of checkboxes: `{ selected: keys[], onChange: (keys) => void,
  * label: (row) => string, allLabel: string }`.
+ * `details` adds a first column of chevrons that open a short summary under a row:
+ * `{ render: (row) => node, label: (row) => string }`.
  */
-export default function DataTable({ columns, rows, rowKey = 'id', actions, footer, selection }) {
+export default function DataTable({ columns, rows, rowKey = 'id', actions, footer, selection, details }) {
     const { t } = useTranslation();
+    const [opened, setOpened] = useState([]);
     const selectedCount = selection ? rows.filter((row) => selection.selected.includes(row[rowKey])).length : 0;
+    const hasLeading = Boolean(selection || details);
+    const columnCount = columns.length + (selection ? 1 : 0) + (details ? 1 : 0) + (actions ? 1 : 0);
+
+    const toggleDetails = (key) => setOpened((keys) => (keys.includes(key) ? keys.filter((openKey) => openKey !== key) : [...keys, key]));
 
     const toggle = (key, checked) =>
         selection.onChange(checked ? [...selection.selected, key] : selection.selected.filter((selectedKey) => selectedKey !== key));
@@ -38,8 +48,13 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
         <Table>
             <TableHeader className={HEADER_BACKGROUND}>
                 <TableRow className="hover:bg-transparent">
+                    {details && (
+                        <TableHead className="w-10 ps-3 pe-0 sm:ps-4 lg:ps-5">
+                            <span className="sr-only">{t('leasing.common.details')}</span>
+                        </TableHead>
+                    )}
                     {selection && (
-                        <TableHead className="w-10 ps-4 pe-0 sm:ps-5 lg:ps-6">
+                        <TableHead className={cn('w-10 pe-0', details ? 'ps-2' : 'ps-4 sm:ps-5 lg:ps-6')}>
                             <Checkbox
                                 aria-label={selection.allLabel}
                                 checked={rows.length > 0 && selectedCount === rows.length}
@@ -52,7 +67,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                             key={column.id}
                             className={cn(
                                 edgePadding(index, columns.length, Boolean(actions)),
-                                selection && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
+                                hasLeading && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
                                 column.align === 'end' && 'text-end',
                                 column.className,
                             )}
@@ -68,47 +83,73 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {rows.map((row) => (
-                    <TableRow
-                        key={row[rowKey]}
-                        data-state={selection?.selected.includes(row[rowKey]) ? 'selected' : undefined}
-                        className={cn('group/row', ROW_HOVER_BACKGROUND, ROW_SELECTED_BACKGROUND)}
-                    >
-                        {selection && (
-                            <TableCell className="w-10 ps-4 pe-0 sm:ps-5 lg:ps-6">
-                                <Checkbox
-                                    aria-label={selection.label(row)}
-                                    checked={selection.selected.includes(row[rowKey])}
-                                    onCheckedChange={(checked) => toggle(row[rowKey], checked)}
-                                />
-                            </TableCell>
-                        )}
-                        {columns.map((column, index) => (
-                            <TableCell
-                                key={column.id}
-                                className={cn(
-                                    'py-3',
-                                    edgePadding(index, columns.length, Boolean(actions)),
-                                    selection && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
-                                    column.align === 'end' && 'text-end',
-                                    column.className,
-                                )}
+                {rows.map((row) => {
+                    const isOpen = Boolean(details) && opened.includes(row[rowKey]);
+
+                    return (
+                        <Fragment key={row[rowKey]}>
+                            <TableRow
+                                data-state={selection?.selected.includes(row[rowKey]) ? 'selected' : undefined}
+                                className={cn('group/row', ROW_HOVER_BACKGROUND, ROW_SELECTED_BACKGROUND, isOpen && 'border-b-0')}
                             >
-                                {column.cell(row)}
-                            </TableCell>
-                        ))}
-                        {actions && (
-                            <TableCell
-                                className={cn(
-                                    'sticky end-0 bg-card pe-4 text-end group-hover/row:bg-inherit sm:pe-5 lg:pe-6',
-                                    PINNED_SELECTED_BACKGROUND,
+                                {details && (
+                                    <TableCell className="w-10 ps-3 pe-0 sm:ps-4 lg:ps-5">
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-expanded={isOpen}
+                                            aria-label={details.label(row)}
+                                            onClick={() => toggleDetails(row[rowKey])}
+                                            className="text-muted-foreground"
+                                        >
+                                            <ChevronRightIcon className={cn('transition-transform duration-200 rtl:-scale-x-100', isOpen && 'rotate-90 rtl:-rotate-90')} />
+                                        </Button>
+                                    </TableCell>
                                 )}
-                            >
-                                {actions(row)}
-                            </TableCell>
-                        )}
-                    </TableRow>
-                ))}
+                                {selection && (
+                                    <TableCell className={cn('w-10 pe-0', details ? 'ps-2' : 'ps-4 sm:ps-5 lg:ps-6')}>
+                                        <Checkbox
+                                            aria-label={selection.label(row)}
+                                            checked={selection.selected.includes(row[rowKey])}
+                                            onCheckedChange={(checked) => toggle(row[rowKey], checked)}
+                                        />
+                                    </TableCell>
+                                )}
+                                {columns.map((column, index) => (
+                                    <TableCell
+                                        key={column.id}
+                                        className={cn(
+                                            'py-3',
+                                            edgePadding(index, columns.length, Boolean(actions)),
+                                            hasLeading && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
+                                            column.align === 'end' && 'text-end',
+                                            column.className,
+                                        )}
+                                    >
+                                        {column.cell(row)}
+                                    </TableCell>
+                                ))}
+                                {actions && (
+                                    <TableCell
+                                        className={cn(
+                                            'sticky end-0 bg-card pe-4 text-end group-hover/row:bg-inherit sm:pe-5 lg:pe-6',
+                                            PINNED_SELECTED_BACKGROUND,
+                                        )}
+                                    >
+                                        {actions(row)}
+                                    </TableCell>
+                                )}
+                            </TableRow>
+                            {isOpen && (
+                                <TableRow className="bg-muted/40 hover:bg-muted/40">
+                                    <TableCell colSpan={columnCount} className="ps-14 pe-4 pt-0 pb-3 whitespace-normal sm:ps-[3.75rem] sm:pe-5 lg:ps-16 lg:pe-6">
+                                        <div className="animate-in duration-200 fade-in slide-in-from-top-1">{details.render(row)}</div>
+                                    </TableCell>
+                                </TableRow>
+                            )}
+                        </Fragment>
+                    );
+                })}
                 {footer}
             </TableBody>
         </Table>

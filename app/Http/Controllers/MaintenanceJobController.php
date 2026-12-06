@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\MaintenanceJobRequest;
 use App\Http\Requests\MaintenanceStatusChangeRequest;
+use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\MaintenanceCategory;
 use App\Models\MaintenanceJob;
@@ -67,6 +68,8 @@ class MaintenanceJobController extends Controller
                 ]),
             ],
             'summary' => $this->summary($company),
+            'statuses' => self::offered(MaintenanceStatus::class, ['stage', 'color']),
+            'paymentMethods' => MaintenanceJob::PAYMENT_METHODS,
             'jobs' => $this->filteredQuery($company, $filters, $lookups)
                 ->with(self::listRelations())
                 ->when($openStatusIds !== [], fn (Builder $query) => $query->orderByRaw(
@@ -78,7 +81,7 @@ class MaintenanceJobController extends Controller
                 ->orderByDesc('id')
                 ->paginate($filters['perPage'])
                 ->withQueryString()
-                ->through(fn (MaintenanceJob $job) => self::summaryDetails($job)),
+                ->through(fn (MaintenanceJob $job) => [...self::summaryDetails($job), ...self::costDetails($job)]),
         ]);
     }
 
@@ -122,7 +125,7 @@ class MaintenanceJobController extends Controller
             $job->forceFill([
                 'job_number' => MaintenanceJob::nextNumber($company->id),
                 'created_by' => $request->user()->id,
-                'paid_by' => $request->recordsPayment() ? $request->user()->id : null,
+                'paid_by' => $request->filled('paid_on') ? $request->user()->id : null,
             ]);
             $job->moveTo($status, $status->isCompleted() ? ($request->date('completed_on') ?? today()) : $request->date('reported_on'), by: $request->user());
             $job->recordCost($request->cost());
@@ -157,10 +160,9 @@ class MaintenanceJobController extends Controller
             'currency' => $maintenanceJob->company->default_currency,
             'job' => [
                 ...self::summaryDetails($maintenanceJob),
-                ...$maintenanceJob->only(['description', 'reported_by', 'vendor_phone', 'payment_method', 'invoice_number', 'invoice_name', 'voucher_number', 'notes']),
+                ...self::costDetails($maintenanceJob),
+                ...$maintenanceJob->only(['description', 'reported_by', 'vendor_phone', 'notes']),
                 'startedOn' => $maintenanceJob->started_on?->toDateString(),
-                'paidOn' => $maintenanceJob->paid_on?->toDateString(),
-                'invoiceUrl' => self::invoiceUrl($maintenanceJob),
                 'invoiceIsImage' => $maintenanceJob->invoice_path !== null && ! str_ends_with(strtolower($maintenanceJob->invoice_path), '.pdf'),
                 'createdBy' => $maintenanceJob->createdBy?->name,
             ],
@@ -200,7 +202,9 @@ class MaintenanceJobController extends Controller
                 'paid_on' => $maintenanceJob->paid_on?->toDateString(),
                 'amount' => $maintenanceJob->amount === null ? null : (float) $maintenanceJob->amount,
                 'invoice_url' => self::invoiceUrl($maintenanceJob),
-                'status' => $maintenanceJob->status->only(['id', 'name', 'slug', 'color', 'stage']),
+                'isPaid' => $maintenanceJob->isPaid(),
+                'paymentProof' => self::paymentProof($maintenanceJob),
+                'status' => [...$maintenanceJob->status->only(['id', 'name', 'slug', 'color', 'stage']), 'recordsPayment' => $maintenanceJob->status->recordsPayment()],
             ],
             'defaults' => null,
             ...$this->formOptions($maintenanceJob->company, $maintenanceJob),
@@ -262,6 +266,22 @@ class MaintenanceJobController extends Controller
     }
 
     /**
+     * A photo proving how a job's bill was paid (`front`: the receipt,
+     * transfer screenshot, card slip or cheque's front; `back`: the
+     * cheque's back), for the company's own users only.
+     */
+    public function proof(Request $request, MaintenanceJob $maintenanceJob, string $side): StreamedResponse
+    {
+        $this->ensureSameCompany($request, $maintenanceJob);
+
+        $path = $maintenanceJob->{"payment_{$side}_image_path"};
+
+        abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
+
+        return Storage::disk(Cheque::IMAGE_DISK)->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    /**
      * The relations summaryDetails() reads, for eager loading. Units are
      * loaded even once removed, so old jobs still say where they were.
      *
@@ -308,6 +328,32 @@ class MaintenanceJobController extends Controller
             'isPaid' => $job->isPaid(),
             'hasInvoice' => $job->invoice_path !== null,
         ];
+    }
+
+    /**
+     * What a job's cost and payment are, as the list's and the job page's
+     * status and pay dialogs prefill them.
+     *
+     * @return array<string, mixed>
+     */
+    public static function costDetails(MaintenanceJob $job): array
+    {
+        return [
+            ...$job->only(['payment_method', 'invoice_number', 'invoice_name', 'voucher_number']),
+            'paidOn' => $job->paid_on?->toDateString(),
+            'invoiceUrl' => self::invoiceUrl($job),
+            'paymentProof' => self::paymentProof($job),
+        ];
+    }
+
+    /**
+     * Where the proof photos of the payment are shown.
+     *
+     * @return array{front: ?string, back: ?string}
+     */
+    private static function paymentProof(MaintenanceJob $job): array
+    {
+        return ['front' => $job->paymentProofUrl('front'), 'back' => $job->paymentProofUrl('back')];
     }
 
     /**
@@ -439,7 +485,10 @@ class MaintenanceJobController extends Controller
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
-            ->map(fn ($entry) => $entry->only(['id', 'name', 'slug', 'description', ...$fields]))
+            ->map(fn ($entry) => [
+                ...$entry->only(['id', 'name', 'slug', 'description', ...$fields]),
+                ...($entry instanceof MaintenanceStatus ? ['recordsPayment' => $entry->recordsPayment()] : []),
+            ])
             ->all();
     }
 

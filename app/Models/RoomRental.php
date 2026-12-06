@@ -6,6 +6,7 @@ use App\Models\Concerns\HasBillingStatement;
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasExtraPayments;
 use App\Models\Concerns\LimitedToCamps;
+use App\Models\Concerns\SharesRentEvenly;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\RoomRentalFactory;
@@ -52,7 +53,7 @@ use Illuminate\Validation\ValidationException;
 class RoomRental extends Model
 {
     /** @use HasFactory<RoomRentalFactory> */
-    use HasBillingStatement, HasDocumentNumber, HasExtraPayments, HasFactory, LimitedToCamps;
+    use HasBillingStatement, HasDocumentNumber, HasExtraPayments, HasFactory, LimitedToCamps, SharesRentEvenly;
 
     public const NUMBER_PREFIX = 'RNT';
 
@@ -327,7 +328,8 @@ class RoomRental extends Model
     }
 
     /**
-     * The deposit agreed, paid, still to collect, handed back and still held.
+     * The deposit agreed, paid, still to collect, handed back (not counting
+     * what was used for rent or kept) and still held.
      *
      * @return array{agreed: float, paid: float, toCollect: float, refunded: float, held: float}
      */
@@ -339,7 +341,7 @@ class RoomRental extends Model
             'agreed' => round((float) $this->security_deposit, 2),
             'paid' => $deposit?->status === 'received' ? (float) $deposit->amount : 0.0,
             'toCollect' => $deposit?->status === 'pending' ? (float) $deposit->amount : 0.0,
-            'refunded' => (float) $deposit?->settled_amount,
+            'refunded' => $deposit ? round((float) $deposit->settlements()->where('type', 'paid')->sum('amount'), 2) : 0.0,
             'held' => (float) $deposit?->remaining(),
         ];
     }
@@ -446,10 +448,10 @@ class RoomRental extends Model
     }
 
     /**
-     * Record money paid in cash, by card or transfer as a receipt. Rent
-     * receipts note the months they pay for.
+     * Record money paid in cash, by card or transfer as a receipt, with any
+     * photo proving it was paid. Rent receipts note the months they pay for.
      *
-     * @param  array{paid_on: mixed, amount: mixed, purpose: string, method: string, reference?: ?string, notes?: ?string}  $details
+     * @param  array{paid_on: mixed, amount: mixed, purpose: string, method: string, reference?: ?string, notes?: ?string, proof_image?: ?UploadedFile}  $details
      */
     public function recordPayment(array $details, ?User $by = null, ?Cheque $cheque = null): RentalPayment
     {
@@ -475,6 +477,10 @@ class RoomRental extends Model
                 'status' => 'cleared',
                 'received_by' => $by?->id,
             ])->save();
+
+            if (($details['proof_image'] ?? null) instanceof UploadedFile) {
+                $payment->keepProof($details['proof_image']);
+            }
 
             return $payment;
         });
@@ -530,23 +536,27 @@ class RoomRental extends Model
 
     /**
      * The tenant moves out on `$on`: the rental ends (rent stops the night
-     * before) and any deposit handed back settles the deposit.
+     * before) and any deposit handed back settles the deposit, with the
+     * photos proving it was handed back.
+     *
+     * @param  array{amount?: ?float, method?: ?string, front_image?: ?UploadedFile, back_image?: ?UploadedFile}  $refund
      *
      * @throws ValidationException When the rental has already ended or the refund is more than the deposit held.
      */
-    public function end(CarbonInterface $on, ?float $refund = null, ?string $refundMethod = null, ?string $note = null, ?User $by = null): void
+    public function end(CarbonInterface $on, array $refund = [], ?string $note = null, ?User $by = null): void
     {
         if (! $this->isActive()) {
             throw ValidationException::withMessages(['moved_out_on' => 'This rental has already ended.']);
         }
 
         $held = $this->depositStanding()['held'];
+        $amount = $refund['amount'] ?? null;
 
-        if ($refund !== null && $refund > $held + 0.005) {
+        if ($amount !== null && $amount > $held + 0.005) {
             throw ValidationException::withMessages(['deposit_refunded' => "Only {$held} of the deposit is held, so no more can be handed back."]);
         }
 
-        DB::transaction(function () use ($on, $refund, $refundMethod, $note, $by) {
+        DB::transaction(function () use ($on, $refund, $amount, $note, $by) {
             $this->forceFill([
                 'status' => 'ended',
                 'moved_out_on' => $on,
@@ -554,16 +564,68 @@ class RoomRental extends Model
             ])->save();
             $this->recountRooms();
 
-            if ($refund > 0) {
+            if ($amount > 0) {
                 $this->deposit()->first()->settle([
                     'settled_on' => $on,
-                    'amount' => round($refund, 2),
-                    'method' => $refundMethod ?? 'cash',
+                    'amount' => round($amount, 2),
+                    'method' => $refund['method'] ?? 'cash',
                     'paid_to' => $this->client->name,
                     'notes' => 'Handed back when moving out.',
+                    'front_image' => $refund['front_image'] ?? null,
+                    'back_image' => $refund['back_image'] ?? null,
                 ], $by);
             }
         });
+    }
+
+    /**
+     * The most of a deposit that can go to rent: while the rental runs
+     * there is no cap, as rent paid ahead covers the coming months; once
+     * it has ended, the rent still owed.
+     */
+    public function rentDepositCanPay(): ?float
+    {
+        return $this->collectionLimit();
+    }
+
+    /**
+     * Pay `$amount` of rent from `$deposit` on `$on`, as a rent receipt
+     * "by deposit". Paid while the rental runs, it covers the months to
+     * come, such as the last month before moving out.
+     *
+     * @return array{rental_payment_id: int} What the settlement keeps, to undo it.
+     *
+     * @throws ValidationException When the rental has ended and owes less rent than the amount.
+     */
+    public function payRentFromDeposit(Deposit $deposit, float $amount, CarbonInterface $on, ?User $by = null): array
+    {
+        $limit = $this->rentDepositCanPay();
+
+        if ($limit !== null && $amount > $limit + 0.005) {
+            throw ValidationException::withMessages(['amount' => $limit > 0
+                ? 'Only '.number_format($limit, 2).' of rent is still owed, so no more of the deposit can go to rent.'
+                : 'No rent is owed on this rental, so the deposit cannot go to rent.']);
+        }
+
+        $this->unsetRelation('payments');
+
+        $receipt = $this->recordPayment([
+            'paid_on' => $on,
+            'amount' => $amount,
+            'purpose' => 'rent',
+            'method' => Payment::FROM_DEPOSIT,
+            'reference' => "Deposit {$deposit->deposit_number}",
+        ], $by);
+
+        return ['rental_payment_id' => $receipt->id];
+    }
+
+    /**
+     * Take back a deposit used for rent: its receipt is voided.
+     */
+    public function undoRentFromDeposit(Settlement $settlement): void
+    {
+        $settlement->rentalPayment?->void(today(), 'The deposit was taken back from the rent.');
     }
 
     /**
@@ -573,6 +635,20 @@ class RoomRental extends Model
     public function recountRooms(): void
     {
         $this->rooms()->get()->each->recalculateOccupancy();
+    }
+
+    /**
+     * Divide the monthly rent equally between the rental's rooms and set
+     * each room's monthly rent to its share, so the rooms show what they
+     * are let at.
+     */
+    public function priceRooms(): void
+    {
+        $rooms = $this->rooms()->orderBy('rooms.id')->get();
+
+        foreach (self::evenShares((float) $this->monthly_rent, $rooms->count()) as $index => $share) {
+            $rooms[$index]->update(['monthly_rent' => $share]);
+        }
     }
 
     /**

@@ -48,7 +48,7 @@ class TenantContractController extends Controller
             ->with([
                 'client' => fn (BelongsTo $client) => $client->withTrashed(),
                 'lines' => fn (HasMany $lines) => $here($lines)
-                    ->with(['property:id,name,code', 'room:id,room_number,capacity', 'apartment:id,apartment_number', 'shop:id,shop_number'])
+                    ->with(['property:id,name,code', 'room:id,room_number,capacity,block,floor_number', 'apartment:id,apartment_number', 'shop:id,shop_number'])
                     ->orderBy('id'),
                 'documents' => fn (HasMany $documents) => $documents->orderBy('id'),
                 'renewedFrom:id,contract_number',

@@ -109,7 +109,7 @@ return [
                 'edit' => ['clients.edit', 'clients.update'],
             ],
             'contracts' => [
-                'view' => ['contracts.index', 'contracts.show', 'properties.tenant-contracts'],
+                'view' => ['contracts.index', 'contracts.show', 'properties.tenant-contracts', 'commissions.proof', 'deposits.proof', 'commissions.settlements.proof', 'deposits.settlements.proof'],
                 // Renewing writes the next contract.
                 'create' => ['contracts.create', 'contracts.store', 'contracts.renew'],
                 'edit' => ['contracts.edit', 'contracts.update', 'contracts.activate'],
@@ -119,7 +119,7 @@ return [
                 'view' => ['individuals.index'],
             ],
             'rentals' => [
-                'view' => ['rentals.index', 'rentals.show'],
+                'view' => ['rentals.index', 'rentals.show', 'commissions.proof', 'deposits.proof', 'commissions.settlements.proof', 'deposits.settlements.proof'],
                 'create' => ['rentals.create', 'rentals.store'],
                 'edit' => ['rentals.edit', 'rentals.update'],
                 'end' => ['rentals.end'],
@@ -160,15 +160,16 @@ return [
                 'view' => ['extra-payments.index'],
             ],
             'commissions' => [
-                'view' => ['commissions.index'],
+                'view' => ['commissions.index', 'commissions.proof', 'commissions.settlements.proof'],
                 'settle' => ['commissions.receive', 'commissions.status', 'commissions.settlements.store', 'commissions.settlements.destroy'],
             ],
             'deposits' => [
-                'view' => ['deposits.index'],
-                'settle' => ['deposits.receive', 'deposits.status', 'deposits.settlements.store', 'deposits.settlements.destroy'],
+                'view' => ['deposits.index', 'deposits.proof', 'deposits.settlements.proof'],
+                // Giving back, keeping and using for rent are all settling the deposit.
+                'settle' => ['deposits.receive', 'deposits.status', 'deposits.settlements.store', 'deposits.settlements.destroy', 'deposits.use-for-rent'],
             ],
             'extra_income' => [
-                'view' => ['extra-incomes.index', 'extra-incomes.invoice'],
+                'view' => ['extra-incomes.index', 'extra-incomes.invoice', 'extra-incomes.settlements.proof'],
                 'create' => ['extra-incomes.create', 'extra-incomes.store'],
                 'edit' => ['extra-incomes.edit', 'extra-incomes.update', 'extra-incomes.status'],
                 'settle' => ['extra-incomes.settlements.store', 'extra-incomes.settlements.destroy'],
@@ -191,7 +192,7 @@ return [
                 'status' => ['payments.update'],
             ],
             'rent_collections' => [
-                'view' => ['rental-payments.index', 'rental-payments.show'],
+                'view' => ['rental-payments.index', 'rental-payments.show', 'rental-payments.proof'],
                 'create' => ['rentals.payments.store'],
                 'void' => ['rental-payments.void'],
             ],
@@ -202,7 +203,7 @@ return [
                 'status' => ['cheques.status', 'cheques.bulk-status', 'cheques.settle', 'cheques.replace'],
             ],
             'maintenance_bills' => [
-                'view' => ['maintenance-bills.index', 'maintenance-bills.voucher'],
+                'view' => ['maintenance-bills.index', 'maintenance-bills.voucher', 'maintenance.invoice', 'maintenance.proof'],
                 'pay' => ['maintenance-bills.pay', 'maintenance-bills.unpay'],
             ],
             'salaries' => [
@@ -236,14 +237,14 @@ return [
                 'manage' => ['leave.create', 'leave.store', 'leave.approve', 'leave.reject', 'leave.cancel'],
             ],
             'payroll' => [
-                'view' => ['payroll.index'],
+                'view' => ['payroll.index', 'payroll.proof'],
                 'manage' => ['payroll.store', 'payroll.pay-all', 'payroll.update', 'payroll.pay', 'payroll.unpay'],
             ],
         ],
 
         'maintenance' => [
             'maintenance' => [
-                'view' => ['maintenance.index', 'maintenance.show', 'maintenance.invoice'],
+                'view' => ['maintenance.index', 'maintenance.show', 'maintenance.invoice', 'maintenance.proof'],
                 'create' => ['maintenance.create', 'maintenance.store'],
                 'edit' => ['maintenance.edit', 'maintenance.update', 'maintenance.status'],
             ],
@@ -256,16 +257,14 @@ return [
                 'view' => ['configuration.company'],
                 'edit' => ['configuration.company.update'],
             ],
-            // The type lists are shared by every company, so only platform admins change them (see LookupTypeRequest).
-            'property_types' => ['view' => ['configuration.property-types', 'configuration.property-types.store', 'configuration.property-types.update', 'configuration.property-types.destroy']],
-            'room_types' => ['view' => ['configuration.room-types', 'configuration.room-types.store', 'configuration.room-types.update', 'configuration.room-types.destroy']],
-            'maintenance_statuses' => ['view' => ['configuration.maintenance-statuses', 'configuration.maintenance-statuses.store', 'configuration.maintenance-statuses.update', 'configuration.maintenance-statuses.destroy']],
-            'maintenance_categories' => ['view' => ['configuration.maintenance-categories', 'configuration.maintenance-categories.store', 'configuration.maintenance-categories.update', 'configuration.maintenance-categories.destroy']],
-            'cheque_statuses' => ['view' => ['configuration.cheque-statuses', 'configuration.cheque-statuses.store', 'configuration.cheque-statuses.update', 'configuration.cheque-statuses.destroy']],
-            'staff_roles' => ['view' => ['configuration.staff-roles', 'configuration.staff-roles.store', 'configuration.staff-roles.update', 'configuration.staff-roles.destroy']],
+            // The built-in types are shared by every company; super admins add their company's own (see LookupTypeRequest).
+            'maintenance_statuses' => ['view' => ['configuration.maintenance-statuses', 'configuration.maintenance-statuses.create', 'configuration.maintenance-statuses.edit', 'configuration.maintenance-statuses.store', 'configuration.maintenance-statuses.update', 'configuration.maintenance-statuses.destroy']],
+            'maintenance_categories' => ['view' => ['configuration.maintenance-categories', 'configuration.maintenance-categories.create', 'configuration.maintenance-categories.edit', 'configuration.maintenance-categories.store', 'configuration.maintenance-categories.update', 'configuration.maintenance-categories.destroy']],
+            'cheque_statuses' => ['view' => ['configuration.cheque-statuses', 'configuration.cheque-statuses.create', 'configuration.cheque-statuses.edit', 'configuration.cheque-statuses.store', 'configuration.cheque-statuses.update', 'configuration.cheque-statuses.destroy']],
+            'staff_roles' => ['view' => ['configuration.staff-roles', 'configuration.staff-roles.create', 'configuration.staff-roles.edit', 'configuration.staff-roles.store', 'configuration.staff-roles.update', 'configuration.staff-roles.destroy']],
             'regional_offices' => [
                 'view' => ['configuration.regional-offices'],
-                'manage' => ['configuration.regional-offices.store', 'configuration.regional-offices.update', 'configuration.regional-offices.destroy'],
+                'manage' => ['configuration.regional-offices.create', 'configuration.regional-offices.edit', 'configuration.regional-offices.store', 'configuration.regional-offices.update', 'configuration.regional-offices.destroy'],
             ],
             'users' => [
                 'manage' => ['configuration.users', 'configuration.users.create', 'configuration.users.store', 'configuration.users.edit', 'configuration.users.update', 'configuration.users.active', 'configuration.users.staff'],
@@ -311,7 +310,7 @@ return [
     */
     'company_wide' => [
         'payments_overview', 'report_income', 'report_summary',
-        'company_profile', 'property_types', 'room_types', 'maintenance_statuses', 'maintenance_categories', 'cheque_statuses', 'staff_roles',
+        'company_profile', 'maintenance_statuses', 'maintenance_categories', 'cheque_statuses', 'staff_roles',
         'regional_offices', 'users',
     ],
 

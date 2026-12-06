@@ -29,9 +29,9 @@ use Illuminate\Support\Str;
  * authority certificate the contract keeps valid (for fire safety, the
  * Civil Defence certificate).
  *
- * The contract value is paid to the contractor by a schedule of cheques,
- * one per payment under its terms (three a year when paid every four
- * months, four when paid quarterly). The contractor's own visit schedule
+ * The contract value is paid to the contractor by one to twelve cheques a
+ * year, as a head lease's rent is, each an equal share of the value; or per
+ * visit, with no cheques. The contractor's own visit schedule
  * is kept as MaintenanceVisit rows, flagged on the dashboard from
  * `visit_alert_days` before each visit until it is done.
  *
@@ -50,6 +50,7 @@ use Illuminate\Support\Str;
     'end_date',
     'contract_value',
     'payment_terms',
+    'payments_per_year',
     'status',
     'visit_frequency',
     'last_visit_on',
@@ -104,17 +105,17 @@ class MaintenanceContract extends Model
      * How a new contract of each kind starts out on the form: how often such
      * contractors usually come, and how they are usually paid.
      *
-     * @var array<string, array{visit_frequency: string, payment_terms: string}>
+     * @var array<string, array{visit_frequency: string, payment_terms: string, payments_per_year: int}>
      */
     public const DEFAULTS = [
-        'fire_safety' => ['visit_frequency' => 'quarterly', 'payment_terms' => 'quarterly'],
-        'lifts' => ['visit_frequency' => 'monthly', 'payment_terms' => 'quarterly'],
-        'garbage' => ['visit_frequency' => 'daily', 'payment_terms' => 'monthly'],
-        'grease_traps' => ['visit_frequency' => 'monthly', 'payment_terms' => 'monthly'],
-        'drainage' => ['visit_frequency' => 'monthly', 'payment_terms' => 'per_visit'],
-        'pest_control' => ['visit_frequency' => 'monthly', 'payment_terms' => 'quarterly'],
-        'air_conditioning' => ['visit_frequency' => 'quarterly', 'payment_terms' => 'quarterly'],
-        'water_tanks' => ['visit_frequency' => 'half_yearly', 'payment_terms' => 'per_visit'],
+        'fire_safety' => ['visit_frequency' => 'quarterly', 'payment_terms' => 'cheques', 'payments_per_year' => 4],
+        'lifts' => ['visit_frequency' => 'monthly', 'payment_terms' => 'cheques', 'payments_per_year' => 4],
+        'garbage' => ['visit_frequency' => 'daily', 'payment_terms' => 'cheques', 'payments_per_year' => 12],
+        'grease_traps' => ['visit_frequency' => 'monthly', 'payment_terms' => 'cheques', 'payments_per_year' => 12],
+        'drainage' => ['visit_frequency' => 'monthly', 'payment_terms' => 'per_visit', 'payments_per_year' => 4],
+        'pest_control' => ['visit_frequency' => 'monthly', 'payment_terms' => 'cheques', 'payments_per_year' => 4],
+        'air_conditioning' => ['visit_frequency' => 'quarterly', 'payment_terms' => 'cheques', 'payments_per_year' => 4],
+        'water_tanks' => ['visit_frequency' => 'half_yearly', 'payment_terms' => 'per_visit', 'payments_per_year' => 4],
     ];
 
     /**
@@ -133,14 +134,16 @@ class MaintenanceContract extends Model
      */
     public const EXPIRING_DAYS = 60;
 
-    public const PAYMENT_TERMS = ['upfront', 'half_yearly', 'four_monthly', 'quarterly', 'monthly', 'per_visit'];
+    /**
+     * Paid by a schedule of cheques (`payments_per_year` of them a year), or
+     * visit by visit as each is done.
+     */
+    public const PAYMENT_TERMS = ['cheques', 'per_visit'];
 
     /**
-     * How many months one payment covers under each of the terms paid by a
-     * schedule of cheques; one paid upfront covers the whole term, and one
-     * paid per visit is settled visit by visit instead.
+     * How many cheques a year the value can be split into, as on a head lease.
      */
-    public const PAYMENT_MONTHS = ['half_yearly' => 6, 'four_monthly' => 4, 'quarterly' => 3, 'monthly' => 1];
+    public const PAYMENTS_PER_YEAR = HeadLease::PAYMENTS_PER_YEAR;
 
     /**
      * How many days before a visit the dashboard can start warning about it.
@@ -172,6 +175,7 @@ class MaintenanceContract extends Model
             'last_visit_on' => 'date',
             'certificate_expires_on' => 'date',
             'contract_value' => 'decimal:2',
+            'payments_per_year' => 'integer',
             'response_time_hours' => 'integer',
             'visit_alert_days' => 'integer',
             'coverage' => 'array',
@@ -201,6 +205,16 @@ class MaintenanceContract extends Model
     public function isRunning(): bool
     {
         return in_array($this->state(), ['active', 'expiring'], true);
+    }
+
+    /**
+     * Whether `$user` may add visits to the schedule: anyone while the
+     * contract has not ended or been cancelled, and a super admin always,
+     * such as to record the visits of a contract that has ended.
+     */
+    public function acceptsVisitsFrom(User $user): bool
+    {
+        return $user->hasFullAccess() || ($this->status === 'active' && $this->end_date->gte(today()));
     }
 
     /**
@@ -245,17 +259,12 @@ class MaintenanceContract extends Model
     }
 
     /**
-     * How many payments the contract value is split into over the term.
+     * How many payments the contract value is split into over the term: one
+     * per visit, or one per cheque.
      */
     public function paymentCount(): int
     {
-        $months = $this->termMonths();
-
-        return (int) match ($this->payment_terms) {
-            'per_visit' => $this->visitCount(),
-            'upfront' => 1,
-            default => max(1, ceil($months / self::PAYMENT_MONTHS[$this->payment_terms])),
-        };
+        return $this->payment_terms === 'per_visit' ? $this->visitCount() : max(1, count($this->chequePeriods()));
     }
 
     /**
@@ -365,11 +374,14 @@ class MaintenanceContract extends Model
     }
 
     /**
-     * How many months one payment covers: the whole term when paid upfront.
+     * Each year of the term holds `payments_per_year` cheques, as evenly
+     * spread as whole months allow (see Cheque::yearlyPeriods()).
+     *
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
      */
-    public function monthsPerCheque(): int
+    protected function chequePeriods(): array
     {
-        return self::PAYMENT_MONTHS[$this->payment_terms] ?? $this->termMonths();
+        return Cheque::yearlyPeriods($this->start_date, $this->end_date, $this->payments_per_year ?: 1);
     }
 
     /**
@@ -382,10 +394,10 @@ class MaintenanceContract extends Model
     }
 
     /**
-     * One cheque per payment the terms call for (see paymentCount()), each
-     * dated on the first day it pays for, a fixed number of months from the
-     * start. Together they come to the contract value. A contract paid per
-     * visit has none: each visit is paid as it is done.
+     * One cheque per payment (see chequePeriods()), each dated on the first
+     * day it pays for. Together they come to the contract value, the last
+     * one taking what rounding leaves over. A contract paid per visit has
+     * none: each visit is paid as it is done.
      *
      * @return list<array{purpose: string, sequence: int, period_start: ?string, period_end: ?string, cheque_date: string, amount: float}>
      */
@@ -395,28 +407,18 @@ class MaintenanceContract extends Model
             return [];
         }
 
-        $count = $this->paymentCount();
-        $months = $this->monthsPerCheque();
-        $start = $this->start_date->toImmutable()->startOfDay();
-        $end = $this->end_date->toImmutable()->startOfDay();
+        $periods = $this->chequePeriods();
+        $count = count($periods);
         $each = $this->installmentAmount();
-        $plan = [];
 
-        for ($index = 0; $index < $count; $index++) {
-            $from = $start->addMonthsNoOverflow($months * $index);
-            $to = $index === $count - 1 ? $end : $start->addMonthsNoOverflow($months * ($index + 1))->subDay();
-
-            $plan[] = [
-                'purpose' => 'rent',
-                'sequence' => $index + 1,
-                'period_start' => $from->toDateString(),
-                'period_end' => ($to->gt($end) ? $end : $to)->toDateString(),
-                'cheque_date' => $from->toDateString(),
-                'amount' => $index === $count - 1 ? round((float) $this->contract_value - $each * ($count - 1), 2) : $each,
-            ];
-        }
-
-        return $plan;
+        return array_map(fn (int $index, array $period) => [
+            'purpose' => 'rent',
+            'sequence' => $index + 1,
+            'period_start' => $period[0]->toDateString(),
+            'period_end' => $period[1]->toDateString(),
+            'cheque_date' => $period[0]->toDateString(),
+            'amount' => $index === $count - 1 ? round((float) $this->contract_value - $each * ($count - 1), 2) : $each,
+        ], array_keys($periods), $periods);
     }
 
     /**

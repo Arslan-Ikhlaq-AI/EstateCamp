@@ -147,7 +147,7 @@ function MonthsCard({ leave, months, staff, currency }) {
                         cell: (month) => (
                             <span className="flex flex-col gap-1">
                                 {month.salary ? <SalaryStatusBadge status={month.salary.status} /> : <span className="text-sm text-muted-foreground">{t('staff.leave.show.notPrepared')}</span>}
-                                {isOpen && month.salary?.status === 'paid' && (leave.status === 'pending' || isUnpaid) && (
+                                {isOpen && month.salary && month.salary.status !== 'pending' && (leave.status === 'pending' || isUnpaid) && (
                                     <span className="text-xs text-warning">{t('staff.leave.show.alreadyPaid')}</span>
                                 )}
                             </span>

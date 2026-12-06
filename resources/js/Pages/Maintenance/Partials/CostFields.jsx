@@ -6,6 +6,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { FileTextIcon, RefreshCwIcon, UploadIcon, XIcon } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import PaymentProofFields, { noProofPhotos } from './PaymentProofFields';
 
 /**
  * The form values CostFields edits, from a stored job (or blank).
@@ -17,6 +18,7 @@ export const costValues = (job = null) => ({
     invoice_number: job?.invoice_number ?? '',
     invoice: null,
     remove_invoice: false,
+    ...noProofPhotos(),
 });
 
 const isPdf = (name) => /\.pdf$/i.test(name ?? '');
@@ -26,8 +28,9 @@ const isPdf = (name) => /\.pdf$/i.test(name ?? '');
  * preview (or the file name for a PDF) with buttons to replace or remove it.
  * `url` and `name` describe the invoice already on file; `addText` and
  * `viewText` reword it for another kind of file, such as a signed contract.
+ * Unset `removable` when the file on file can only be replaced.
  */
-export function InvoiceInput({ id, label, file, url, name, removed, onFile, onRemove, error, required = false, addText, viewText, className }) {
+export function InvoiceInput({ id, label, file, url, name, removed, onFile, onRemove, error, required = false, removable = true, addText, viewText, className }) {
     const { t } = useTranslation();
     const current = file ? { url: null, name: file.name } : removed || !url ? null : { url, name };
     const preview = useMemo(() => (file && !isPdf(file.name) ? URL.createObjectURL(file) : null), [file]);
@@ -50,7 +53,7 @@ export function InvoiceInput({ id, label, file, url, name, removed, onFile, onRe
                             <FileTextIcon className="size-6" />
                         </span>
                     )}
-                    <div className="flex min-w-0 flex-1 flex-col">
+                    <div className="flex min-w-0 flex-1 flex-col contain-inline-size">
                         {current.url ? (
                             <a href={current.url} target="_blank" rel="noreferrer" className="truncate text-sm font-medium underline-offset-4 hover:text-brand-ink hover:underline">
                                 {current.name || (viewText ?? t('maintenance.invoice.view'))}
@@ -65,9 +68,11 @@ export function InvoiceInput({ id, label, file, url, name, removed, onFile, onRe
                             <RefreshCwIcon data-icon="inline-start" />
                             {t('maintenance.invoice.replace')}
                         </Button>
-                        <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={t('maintenance.invoice.remove')}>
-                            <XIcon />
-                        </Button>
+                        {(file || removable) && (
+                            <Button type="button" variant="ghost" size="icon-sm" onClick={onRemove} aria-label={t('maintenance.invoice.remove')}>
+                                <XIcon />
+                            </Button>
+                        )}
                     </div>
                 </div>
             ) : (
@@ -105,12 +110,18 @@ export function InvoiceInput({ id, label, file, url, name, removed, onFile, onRe
  * What the work cost: the amount charged, how and when it was paid, the
  * invoice number and the invoice. `required` marks the amount and invoice
  * as needed (a finished job); `isPaidNow` marks the amount, how and when it
- * was paid as needed (a job paid as it is added); `invoice` is the one on
- * file, if any.
+ * was paid as needed (a job paid as it is added, or moving to the status
+ * that records its payment); `invoice` is the one on file, if any.
+ *
+ * Once a payment day is given, the payment needs how it was paid, the
+ * invoice and a photo as proof. `saved` is the payment on file
+ * (`{ isPaid, method, proof }`): paid the same way, it keeps its proof.
  */
-export default function CostFields({ idPrefix, data, setData, errors, currency, paymentMethods, invoice = null, required = false, isPaidNow = false }) {
+export default function CostFields({ idPrefix, data, setData, errors, currency, paymentMethods, invoice = null, required = false, isPaidNow = false, saved = null }) {
     const { t } = useTranslation();
     const bind = (field) => ({ id: `${idPrefix}-${field}`, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
+    const isPaying = isPaidNow || Boolean(data.paid_on);
+    const isNewPayment = !saved?.isPaid || saved.method !== data.payment_method;
 
     return (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -118,10 +129,12 @@ export default function CostFields({ idPrefix, data, setData, errors, currency, 
             <TextField {...bind('invoice_number')} label={t('maintenance.form.fields.invoiceNumber')} optional />
             <SelectField
                 {...bind('payment_method')}
+                // A photo belongs to the way it was paid: a receipt is not a transfer or a cheque.
+                onChange={(value) => setData((current) => ({ ...current, payment_method: value, ...noProofPhotos() }))}
                 label={t('maintenance.form.fields.paymentMethod')}
                 placeholder={t('maintenance.form.fields.choosePaymentMethod')}
                 items={paymentMethods.map((method) => ({ value: method, label: t(`leasing.methods.${method}`) }))}
-                optional={!isPaidNow}
+                optional={!isPaying}
             />
             <TextField
                 {...bind('paid_on')}
@@ -134,7 +147,7 @@ export default function CostFields({ idPrefix, data, setData, errors, currency, 
             <InvoiceInput
                 id={`${idPrefix}-invoice`}
                 label={t('maintenance.form.fields.invoice')}
-                required={required}
+                required={required || (isPaying && isNewPayment)}
                 file={data.invoice}
                 url={invoice?.url}
                 name={invoice?.name}
@@ -144,6 +157,18 @@ export default function CostFields({ idPrefix, data, setData, errors, currency, 
                 error={errors.invoice}
                 className="sm:col-span-2"
             />
+            {isPaying && (
+                <PaymentProofFields
+                    idPrefix={idPrefix}
+                    method={data.payment_method}
+                    data={data}
+                    setData={setData}
+                    errors={errors}
+                    saved={saved?.proof}
+                    isNewPayment={isNewPayment}
+                    className="motion-safe:animate-enter sm:col-span-2"
+                />
+            )}
         </div>
     );
 }

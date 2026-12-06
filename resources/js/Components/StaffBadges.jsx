@@ -15,6 +15,7 @@ import {
     CircleSlashIcon,
     CircleXIcon,
     ClockFadingIcon,
+    ContrastIcon,
     HourglassIcon,
     MapPinnedIcon,
     MoonIcon,
@@ -66,26 +67,16 @@ export function useStaffNames() {
 }
 
 /**
- * The absences behind a month's salary, such as "2 absent · 1 half day ·
- * 5 days unpaid leave", from its attendance counts.
+ * What came off a month's salary, such as "5 days unpaid leave", from its
+ * attendance counts. Only unpaid leave does: absences are paid.
  */
 export function useAbsences() {
     const { t } = useTranslation();
 
     return (attendance) => {
-        const absent = attendance.absent ?? 0;
-        const half = attendance.half_day ?? 0;
         const unpaid = attendance.unpaid_leave ?? 0;
 
-        return absent + half + unpaid === 0
-            ? t('staff.payroll.noAbsences')
-            : [
-                  absent > 0 && t('staff.payroll.absentDays', { count: absent }),
-                  half > 0 && t('staff.payroll.halfDays', { count: half }),
-                  unpaid > 0 && t('staff.payroll.unpaidLeaveDays', { count: unpaid }),
-              ]
-                  .filter(Boolean)
-                  .join(' · ');
+        return unpaid === 0 ? t('staff.payroll.noUnpaidLeave') : t('staff.payroll.unpaidLeaveDays', { count: unpaid });
     };
 }
 
@@ -138,18 +129,25 @@ export function StaffStatusBadge({ status }) {
 }
 
 /**
- * A month's salary: still to pay, or paid.
+ * How each salary status looks: unpaid (nothing paid yet), partly paid
+ * (half a circle, like money still owed) and paid.
+ */
+export const SALARY_STATUSES = {
+    pending: { tone: 'warning', icon: HourglassIcon },
+    partial: { tone: 'primary', icon: ContrastIcon },
+    paid: { tone: 'success', icon: CircleCheckIcon },
+};
+
+/**
+ * A month's salary: unpaid, partly paid or paid.
  */
 export function SalaryStatusBadge({ status }) {
     const { t } = useTranslation();
+    const { tone, icon } = SALARY_STATUSES[status] ?? SALARY_STATUSES.pending;
 
-    return status === 'paid' ? (
-        <ToneBadge tone="success" icon={CircleCheckIcon}>
-            {t('staff.payroll.statuses.paid')}
-        </ToneBadge>
-    ) : (
-        <ToneBadge tone="warning" icon={HourglassIcon}>
-            {t('staff.payroll.statuses.pending')}
+    return (
+        <ToneBadge tone={tone} icon={icon}>
+            {t(`staff.payroll.statuses.${status}`)}
         </ToneBadge>
     );
 }

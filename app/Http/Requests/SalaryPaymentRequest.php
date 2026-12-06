@@ -9,9 +9,11 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Salaries paid: one staff member's, or every salary still to pay in a
- * month (which then names the month as YYYY-MM), on a day, by a method,
- * with a reference such as the transfer or cheque number.
+ * Salary paid: an amount towards one staff member's salary (what is left
+ * of it, or part of it), or what is left of every salary in a month (which
+ * then names the month as YYYY-MM), on a day, by a method, with a reference
+ * such as the transfer or cheque number and, if there is one, a proof: a
+ * screenshot, receipt or invoice.
  */
 class SalaryPaymentRequest extends CompanyScopedRequest
 {
@@ -25,10 +27,13 @@ class SalaryPaymentRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            ...($this->route('salaryPayment') ? [] : ['month' => ['required', 'date_format:Y-m']]),
+            ...($this->route('salaryPayment')
+                ? ['amount' => ['required', 'numeric', 'gt:0', 'max:100000000']]
+                : ['month' => ['required', 'date_format:Y-m']]),
             'paid_on' => ['required', 'date', 'before_or_equal:today'],
             'payment_method' => ['nullable', Rule::in(SalaryPayment::PAYMENT_METHODS)],
             'reference' => ['nullable', 'string', 'max:100'],
+            'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
         ];
     }
 
@@ -39,8 +44,12 @@ class SalaryPaymentRequest extends CompanyScopedRequest
     {
         return [
             function (Validator $validator) {
-                if ($this->route('salaryPayment')?->isPaid()) {
-                    $validator->errors()->add('salary', 'This salary is already paid.');
+                $salary = $this->route('salaryPayment');
+
+                if ($salary?->isPaid()) {
+                    $validator->errors()->add('salary', 'This salary is already paid in full.');
+                } elseif ($salary && ! $validator->errors()->has('amount') && round((float) $this->input('amount'), 2) > $salary->remaining()) {
+                    $validator->errors()->add('amount', 'Only '.number_format($salary->remaining(), 2).' of this salary is still to pay.');
                 }
             },
         ];
@@ -59,6 +68,6 @@ class SalaryPaymentRequest extends CompanyScopedRequest
      */
     public function attributes(): array
     {
-        return ['paid_on' => 'payment date', 'payment_method' => 'payment method'];
+        return ['paid_on' => 'payment date', 'payment_method' => 'payment method', 'amount' => 'amount paid'];
     }
 }

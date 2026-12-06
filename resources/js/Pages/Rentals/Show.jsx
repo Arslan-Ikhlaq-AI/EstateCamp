@@ -6,6 +6,7 @@ import { METHOD_ICONS, ReceiptStatusBadge, RentalStatusBadge, RentStandingBadge,
 import FlashMessages from '@/Components/FlashMessages';
 import { ToneBadge } from '@/Components/LeasingBadges';
 import PageHeader from '@/Components/PageHeader';
+import PropertyHoldings from '@/Components/PropertyHoldings';
 import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ import { Head, Link } from '@inertiajs/react';
 import { BanIcon, CalendarCheckIcon, CalendarClockIcon, CircleAlertIcon, DoorOpenIcon, MoreHorizontalIcon, PencilIcon, PrinterIcon, ReceiptIcon, ShieldCheckIcon } from 'lucide-react';
 import { useState } from 'react';
 import AgreementMoneyCard from '../ExtraPayments/Partials/AgreementMoneyCard';
+import DepositCard from '../ExtraPayments/Partials/DepositCard';
 import { EndRentalDialog, RecordPaymentDialog, VoidReceiptDialog } from './Partials/RentalDialogs';
 
 const STATEMENT_TONES = { paid: 'success', credit: 'primary', partial: 'warning', unpaid: 'danger', upcoming: 'muted' };
@@ -75,7 +77,7 @@ function ReceiptActions({ payment, onVoid }) {
  * the term and what was paid towards it, its receipts and cheques, and
  * recording a payment or moving the renter out.
  */
-export default function Show({ rental, occupants, occupantsCan, statement, payments, cheques, pendingCheques, banks, chequeStatuses, methods, refundMethods, currency, settlementMethods }) {
+export default function Show({ rental, occupants, occupantsCan, statement, payments, cheques, pendingCheques, banks, chequeStatuses, methods, refundMethods, currency }) {
     const { t, formatMoney, formatDate, formatCurrency, formatNumber } = useTranslation();
     const can = useCan();
     const { period } = useLeasingFormat();
@@ -84,6 +86,19 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
     const close = (open) => !open && setDialog(null);
     const { standing, depositStanding: deposit } = rental;
     const isActive = rental.status === 'active';
+    // The rooms as the property card lists contract lines; the rent is for them together.
+    const roomLines = rental.property
+        ? rental.rooms.map((room) => ({
+              id: room.id,
+              unitType: 'room',
+              property: rental.property,
+              roomId: room.id,
+              roomNumber: room.number,
+              roomBlock: room.block,
+              roomFloor: room.floor,
+              capacity: room.capacity ?? 0,
+          }))
+        : [];
 
     const receiptColumns = [
         {
@@ -194,7 +209,7 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
                 }
             />
 
-            <FlashMessages errorKeys={['moved_out_on', 'deposit_refunded', 'reason', 'monthly_rent']} />
+            <FlashMessages errorKeys={['moved_out_on', 'deposit_refunded', 'reason', 'monthly_rent', 'settlement']} />
 
             <section aria-label={t('finance.rentals.show.figures')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 <StatCard
@@ -239,6 +254,10 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
 
             <div className="grid items-start gap-6 xl:grid-cols-3">
                 <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
+                    <SectionCard title={t('finance.rentals.show.rooms')} description={t('finance.rentals.show.roomsDescription')}>
+                        <PropertyHoldings lines={roomLines} currency={currency} showRates={false} />
+                    </SectionCard>
+
                     <SectionCard
                         title={t('finance.rentals.statement.title')}
                         description={t('finance.rentals.statement.description')}
@@ -311,14 +330,14 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
                         />
                     </SectionCard>
 
-                    <AgreementMoneyCard
-                        commission={rental.commission}
+                    <DepositCard
                         deposit={rental.deposit}
                         description={[rental.number, rental.client.name].filter(Boolean).join(' · ')}
                         currency={currency}
-                        methods={settlementMethods}
                         tenant={rental.client.name}
                     />
+
+                    <AgreementMoneyCard commission={rental.commission} description={[rental.number, rental.client.name].filter(Boolean).join(' · ')} currency={currency} />
 
                     <SectionCard title={t('finance.rentals.show.terms')}>
                         <DetailList

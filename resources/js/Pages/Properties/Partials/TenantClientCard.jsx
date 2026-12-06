@@ -225,7 +225,7 @@ function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuse
                         <span className="text-xs text-muted-foreground">
                             {[
                                 period(contract.startDate, contract.endDate),
-                                t(`leasing.billingCycles.${contract.billingCycle}`),
+                                t('leasing.paymentsAYear', { count: contract.paymentsPerYear }),
                                 holdingSummary(contract.holds),
                                 contract.people > 0 && t('leasing.holdings.people', { count: contract.people }),
                             ]
@@ -253,7 +253,7 @@ function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuse
                     <PanelSection title={t('propertyTenantContracts.contract.terms')}>
                         <DetailList
                             rows={[
-                                { label: t('leasing.contracts.form.fields.billingCycle'), value: t(`leasing.billingCycles.${contract.billingCycle}`) },
+                                { label: t('leasing.contracts.form.fields.paymentsPerYear'), value: t('leasing.paymentsAYear', { count: contract.paymentsPerYear }) },
                                 { label: t('leasing.contracts.form.fields.paymentTerms'), value: t('leasing.common.days', { count: contract.paymentTermsDays }) },
                                 { label: t('leasing.common.securityDeposit'), value: contract.securityDeposit === null ? null : money(contract.securityDeposit) },
                                 { label: t('leasing.common.ejariNumber'), value: contract.ejariNumber },

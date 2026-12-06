@@ -16,6 +16,7 @@ use App\Models\RoomRental;
 use App\Models\SalaryPayment;
 use App\Models\StaffMember;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -43,10 +44,14 @@ beforeEach(function () {
         return $payment;
     };
 
-    $this->salary = function (StaffMember $member, float $netPay, array $state): SalaryPayment {
+    $this->salary = function (StaffMember $member, float $netPay, ?string $paidOn = null): SalaryPayment {
         SalaryPayment::prepareMonth($this->company, now()->subMonth());
         $salary = SalaryPayment::where('staff_member_id', $member->id)->sole();
-        $salary->forceFill(['net_pay' => $netPay, ...$state])->save();
+        $salary->forceFill(['net_pay' => $netPay])->save();
+
+        if ($paidOn !== null) {
+            $salary->recordPayout(CarbonImmutable::parse($paidOn), $netPay, 'bank_transfer');
+        }
 
         return $salary;
     };
@@ -136,7 +141,7 @@ test('keeps every kind of money at its own property', function () {
         }
 
         $member = StaffMember::factory()->atProperty($property)->create(['joined_on' => '2025-01-01']);
-        ($this->salary)($member, $amount, ['status' => 'paid', 'paid_on' => '2026-10-02', 'payment_method' => 'bank_transfer']);
+        ($this->salary)($member, $amount, '2026-10-02');
     };
 
     $money($this->camp, 100);
@@ -144,7 +149,7 @@ test('keeps every kind of money at its own property', function () {
 
     // Paid to someone at head office, so in no property's ledger.
     $headOffice = StaffMember::factory()->create(['company_id' => $this->company->id, 'joined_on' => '2025-01-01']);
-    ($this->salary)($headOffice, 900, ['status' => 'paid', 'paid_on' => '2026-10-02', 'payment_method' => 'bank_transfer']);
+    ($this->salary)($headOffice, 900, '2026-10-02');
 
     $eachKind = function (Assert $page, int $amount): Assert {
         foreach (['rental_payment', 'landlord_rent', 'maintenance', 'maintenance_contract', 'other_payment', 'salary'] as $kind) {
@@ -232,7 +237,7 @@ test('shows only what is waiting at that property, a shared contract by its part
     MaintenanceJob::factory()->completed(300)->create(['property_id' => $this->camp->id]);
 
     $member = StaffMember::factory()->atProperty($this->camp)->create(['joined_on' => '2025-01-01']);
-    ($this->salary)($member, 800, []);
+    ($this->salary)($member, 800);
 
     $this->actingAs($this->user)
         ->get(route('payments.overview', ['property' => $this->camp->id]))

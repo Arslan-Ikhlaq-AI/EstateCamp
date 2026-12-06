@@ -33,7 +33,8 @@ export default function CommandMenu({ className }) {
 
     useEffect(() => {
         const toggle = (event) => {
-            if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey) {
+            // Autofill sends key events without a key.
+            if (event.key?.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey) {
                 event.preventDefault();
                 setIsOpen((open) => !open);
             }

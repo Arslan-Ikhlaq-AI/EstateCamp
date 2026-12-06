@@ -10,6 +10,7 @@ import { Head, Link } from '@inertiajs/react';
 import { ArrowRightLeftIcon, CircleCheckIcon, ExternalLinkIcon, FileTextIcon, HandCoinsIcon, HourglassIcon, PencilIcon } from 'lucide-react';
 import { useState } from 'react';
 import { MaintenanceStatusBadge, PriorityBadge, STAGE_ICONS, useLookupNames, useUnitLabel } from '@/Components/MaintenanceBadges';
+import PayBillDialog, { billFromJob } from '@/Pages/MaintenanceBills/Partials/PayBillDialog';
 import StatusChangeDialog from './Partials/StatusChangeDialog';
 
 // Timeline dot colours, matching the status badge colours.
@@ -64,10 +65,46 @@ function History({ history }) {
 }
 
 /**
- * The amount charged, whether and how it was paid, and the invoice.
+ * The photos proving how the bill was paid, each opening in full.
  */
-function CostCard({ job, currency }) {
+function PaymentProof({ job }) {
+    const { t } = useTranslation();
+    const photos = [
+        { side: 'front', url: job.paymentProof.front, label: t(`maintenance.proof.photos.${job.payment_method}`) },
+        { side: 'back', url: job.paymentProof.back, label: t('maintenance.proof.photos.back') },
+    ].filter((photo) => photo.url);
+
+    if (photos.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-col gap-2">
+            <span className="text-xs text-muted-foreground">{t('maintenance.proof.title')}</span>
+            <div className="grid grid-cols-2 gap-2">
+                {photos.map((photo) => (
+                    <a
+                        key={photo.side}
+                        href={photo.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group/proof flex flex-col overflow-hidden rounded-xl ring-1 ring-foreground/10 transition hover:ring-brand-cyan focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    >
+                        <img src={photo.url} alt={photo.label} className="aspect-[4/3] w-full bg-muted object-cover" loading="lazy" />
+                        <span className="truncate border-t px-2.5 py-1.5 text-xs font-medium group-hover/proof:text-brand-ink">{photo.label}</span>
+                    </a>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The amount charged, whether and how it was paid with its proof, and the invoice.
+ */
+function CostCard({ job, currency, onPay }) {
     const { t, formatMoney, formatDate } = useTranslation();
+    const can = useCan();
     const hasCost = job.amount !== null || job.invoiceUrl;
 
     return (
@@ -100,12 +137,13 @@ function CostCard({ job, currency }) {
                                 : []),
                         ]}
                     />
-                    {job.amount > 0 && !job.isPaid && (
-                        <Button variant="outline" size="sm" className="self-start" nativeButton={false} render={<Link href={route('maintenance-bills.index', { status: ['unpaid'], search: job.number })} />}>
+                    {job.amount > 0 && !job.isPaid && can('maintenance_bills.pay') && (
+                        <Button variant="outline" size="sm" className="self-start" onClick={onPay}>
                             <HandCoinsIcon data-icon="inline-start" />
                             {t('finance.bills.actions.pay')}
                         </Button>
                     )}
+                    <PaymentProof job={job} />
                     {job.invoiceUrl ? (
                         <a
                             href={job.invoiceUrl}
@@ -142,6 +180,7 @@ export default function Show({ job, history, statuses, paymentMethods, currency 
     const { categoryName } = useLookupNames();
     const unitLabel = useUnitLabel();
     const [isChangingStatus, setChangingStatus] = useState(false);
+    const [isPaying, setPaying] = useState(false);
 
     return (
         <DashboardLayout>
@@ -226,7 +265,7 @@ export default function Show({ job, history, statuses, paymentMethods, currency 
                 </div>
 
                 <div className="flex flex-col gap-6">
-                    <CostCard job={job} currency={currency} />
+                    <CostCard job={job} currency={currency} onPay={() => setPaying(true)} />
                 </div>
             </div>
 
@@ -239,6 +278,9 @@ export default function Show({ job, history, statuses, paymentMethods, currency 
                     open
                     onOpenChange={(open) => !open && setChangingStatus(false)}
                 />
+            )}
+            {isPaying && (
+                <PayBillDialog bill={billFromJob(job)} currency={currency} paymentMethods={paymentMethods} open onOpenChange={(open) => !open && setPaying(false)} />
             )}
         </DashboardLayout>
     );

@@ -366,28 +366,8 @@ class PropertyController extends Controller
             'paymentsPerYear' => HeadLease::PAYMENTS_PER_YEAR,
             'countries' => array_column(CompanyOnboardingController::countries(), 'code'),
             'defaultLocation' => ['country_code' => $company->country_code ?: 'AE', 'city' => $company->city ?? ''],
-            'places' => $this->knownPlaces($company),
+            'places' => $company->knownPlaces(),
         ];
-    }
-
-    /**
-     * The cities the company's properties are in, most used first, offered
-     * as one-tap picks on the property form.
-     *
-     * @return list<array{country_code: string, city: string}>
-     */
-    private function knownPlaces(Company $company): array
-    {
-        return $company->properties()
-            ->whereNotNull('city')
-            ->groupBy('country_code', 'city')
-            ->orderByRaw('count(*) desc')
-            ->orderBy('city')
-            ->limit(30)
-            ->toBase()
-            ->get(['country_code', 'city'])
-            ->map(fn (object $place) => ['country_code' => $place->country_code, 'city' => $place->city])
-            ->all();
     }
 
     /**

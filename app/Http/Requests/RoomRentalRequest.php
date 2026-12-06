@@ -19,7 +19,9 @@ use Illuminate\Validation\Validator;
  * already on file, or a new one: a company by its name and phone with any
  * other details, a person by their name, phone and ID), the property and its
  * rooms, and whether the first month is paid now, in cash, by transfer or
- * by cheque. The commission and deposit are paid on their own. A rental has
+ * by cheque, with a photo proving it: the receipt, a screenshot of the
+ * transfer, or both sides of the cheque. The commission and deposit are
+ * paid on their own. A rental has
  * no term: it runs until it is ended. Once running, only the start date,
  * rent, commission and deposit change.
  */
@@ -50,7 +52,8 @@ class RoomRentalRequest extends CompanyScopedRequest
 
         $isNewClient = $this->input('client_mode') === 'new';
         $isNewPerson = $isNewClient && $this->input('client_type') === 'individual';
-        $isPaidByCheque = $this->input('first_payment') === 'now' && $this->input('payment_method') === 'cheque';
+        $isPaidNow = $this->input('first_payment') === 'now' && in_array($this->input('payment_method'), RoomRental::FIRST_PAYMENT_METHODS, true);
+        $isPaidByCheque = $isPaidNow && $this->input('payment_method') === 'cheque';
 
         return [
             'client_mode' => ['required', Rule::in(['existing', 'new'])],
@@ -82,6 +85,8 @@ class RoomRentalRequest extends CompanyScopedRequest
             'cheque_number' => [Rule::requiredIf($isPaidByCheque), 'nullable', 'string', 'max:30'],
             'bank_name' => [Rule::requiredIf($isPaidByCheque), 'nullable', 'string', 'max:255'],
             'cheque_date' => [Rule::requiredIf($isPaidByCheque), 'nullable', 'date'],
+            'payment_front_image' => [Rule::requiredIf($isPaidNow), 'nullable', 'image', 'max:8192'],
+            'payment_back_image' => [Rule::requiredIf($isPaidByCheque), 'nullable', 'image', 'max:8192'],
         ];
     }
 
@@ -203,6 +208,8 @@ class RoomRentalRequest extends CompanyScopedRequest
             'cheque_number' => 'cheque number',
             'bank_name' => 'bank',
             'cheque_date' => 'cheque date',
+            'payment_front_image' => 'photo of the payment',
+            'payment_back_image' => 'back of the cheque',
             ...$this->extraPaymentAttributes(),
         ];
     }
@@ -214,6 +221,13 @@ class RoomRentalRequest extends CompanyScopedRequest
     {
         return [
             'new_client.id_number.unique' => 'A client with this ID number is already on file. Choose them as an existing person.',
+            'payment_front_image.required' => match ($this->input('payment_method')) {
+                'bank_transfer' => 'Add a screenshot of the rent transfer.',
+                'cheque' => 'Add a photo of the front of the rent cheque.',
+                default => 'Add a photo of the rent receipt.',
+            },
+            'payment_back_image.required' => 'Add a photo of the back of the rent cheque.',
+            ...$this->extraPaymentMessages(),
         ];
     }
 }

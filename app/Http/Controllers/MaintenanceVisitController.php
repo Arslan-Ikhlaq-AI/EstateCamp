@@ -11,6 +11,7 @@ use App\Models\Company;
 use App\Models\MaintenanceContract;
 use App\Models\MaintenanceVisit;
 use App\Models\Property;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +44,10 @@ class MaintenanceVisitController extends Controller
     /**
      * List every visit on the contractors' schedules: those still to happen
      * first, soonest on top, then the rest, latest first. `service` narrows
-     * them to some kinds of contract, such as pest control.
+     * them to some kinds of contract, such as pest control, and `contract`
+     * to some contracts by number. With one contract chosen, the page also
+     * shows that contract and how far its schedule has got, and Add visits
+     * starts with it.
      */
     public function index(Request $request): Response
     {
@@ -60,6 +64,7 @@ class MaintenanceVisitController extends Controller
                 'status' => MaintenanceVisit::STATUSES,
                 'due' => self::DUE_FILTERS,
                 'service' => MaintenanceContract::SERVICES,
+                'contract' => null,
                 'properties' => $properties->pluck('code')->all(),
             ]),
             'period' => $period['value'],
@@ -67,6 +72,12 @@ class MaintenanceVisitController extends Controller
         $query = fn (?string $except = null) => $this->filteredQuery($company, $filters, $period, $except);
         $propertyCounts = $this->countByContract($query('properties'), 'property_id');
         $serviceCounts = $this->countByContract($query('service'), 'service');
+        $contractCounts = $this->countByContract($query('contract'), 'contract_number');
+        $contracts = $company->maintenanceContracts()
+            ->with(['property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code'])])
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get(['id', 'company_id', 'contract_number', 'service', 'property_id']);
 
         return Inertia::render('Amcs/Visits', [
             'company' => ['currency' => $company->default_currency],
@@ -76,6 +87,13 @@ class MaintenanceVisitController extends Controller
                 'status' => $this->facetOptions(MaintenanceVisit::STATUSES, $this->countBy($query('status'), 'status')),
                 'due' => array_map(fn (string $due) => ['value' => $due, 'count' => $this->dueVisits($query('due'), $due)->count()], self::DUE_FILTERS),
                 'service' => array_map(fn (string $service) => ['value' => $service, 'count' => $serviceCounts->get($service, 0)], MaintenanceContract::SERVICES),
+                'contract' => $contracts->map(fn (MaintenanceContract $contract) => [
+                    'value' => $contract->contract_number,
+                    'label' => $contract->contract_number,
+                    'property' => $contract->property?->name,
+                    'service' => $contract->service,
+                    'count' => $contractCounts->get($contract->contract_number, 0),
+                ]),
                 'properties' => $properties->map(fn (Property $property) => [
                     'value' => $property->code,
                     'label' => $property->name,
@@ -83,7 +101,10 @@ class MaintenanceVisitController extends Controller
                 ]),
             ],
             'summary' => $this->summary($company),
+            'focus' => count($filters['contract']) === 1 ? $this->focusedContract($company, $filters['contract'][0], $request->user()) : null,
             'statuses' => MaintenanceVisit::STATUSES,
+            // Asked for only when someone opens Add visits, to keep the list quick.
+            'schedulable' => Inertia::optional(fn () => $this->schedulableContracts($company, $request->user())),
             'visits' => $query()
                 ->with(self::detailRelations())
                 ->orderByRaw("case when maintenance_visits.status in ('scheduled', 'confirmed') then 0 else 1 end")
@@ -281,6 +302,102 @@ class MaintenanceVisitController extends Controller
     }
 
     /**
+     * How far a contract's schedule has got: visits done, still to come
+     * (and of those, overdue), missed and cancelled, out of every visit not
+     * cancelled.
+     *
+     * @param  Collection<int, MaintenanceVisit>  $visits
+     * @return array{total: int, done: int, open: int, overdue: int, missed: int, cancelled: int}
+     */
+    public static function progress(Collection $visits): array
+    {
+        $open = $visits->filter(fn (MaintenanceVisit $visit) => $visit->isOpen());
+
+        return [
+            'total' => $visits->where('status', '!=', 'cancelled')->count(),
+            'done' => $visits->where('status', 'done')->count(),
+            'open' => $open->count(),
+            'overdue' => $open->filter(fn (MaintenanceVisit $visit) => $visit->scheduled_on->lt(today()))->count(),
+            'missed' => $visits->where('status', 'missed')->count(),
+            'cancelled' => $visits->where('status', 'cancelled')->count(),
+        ];
+    }
+
+    /**
+     * The one contract the list is narrowed to, for the strip above it: what
+     * it is, its term, how far its schedule has got, and whether `$user`
+     * can add visits to it.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function focusedContract(Company $company, string $number, User $user): ?array
+    {
+        $contract = $company->maintenanceContracts()
+            ->where('contract_number', $number)
+            ->with(['property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code']), 'visits:id,maintenance_contract_id,scheduled_on,status'])
+            ->first();
+
+        if (! $contract) {
+            return null;
+        }
+
+        return [
+            'id' => $contract->id,
+            'number' => $contract->contract_number,
+            'service' => $contract->service,
+            'vendor' => $contract->vendor_name,
+            'property' => $contract->property?->name,
+            'state' => $contract->state(),
+            'startDate' => $contract->start_date->toDateString(),
+            'endDate' => $contract->end_date->toDateString(),
+            'visitFrequency' => $contract->visit_frequency,
+            'progress' => self::progress($contract->visits),
+            'canSchedule' => $user->can('amc_visits.manage') && $contract->acceptsVisitsFrom($user),
+            'url' => route(MaintenanceContractController::routeName($contract->service, 'show'), $contract->id),
+        ];
+    }
+
+    /**
+     * The contracts `$user` may add visits to, for the list's Add visits:
+     * those running first, newest first, each with what the form needs to
+     * offer the dates still to come. None without leave to manage visits.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function schedulableContracts(Company $company, User $user): array
+    {
+        if (! $user->can('amc_visits.manage')) {
+            return [];
+        }
+
+        return $company->maintenanceContracts()
+            ->with([
+                'property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code']),
+                'visits:id,maintenance_contract_id,scheduled_on,status',
+            ])
+            ->orderByRaw("case when status = 'active' and end_date >= ? then 0 else 1 end", [today()->toDateString()])
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (MaintenanceContract $contract) => $contract->acceptsVisitsFrom($user))
+            ->map(fn (MaintenanceContract $contract) => [
+                'id' => $contract->id,
+                'number' => $contract->contract_number,
+                'service' => $contract->service,
+                'vendor' => $contract->vendor_name,
+                'property' => $contract->property?->name,
+                'state' => $contract->state(),
+                'startDate' => $contract->start_date->toDateString(),
+                'endDate' => $contract->end_date->toDateString(),
+                'visitFrequency' => $contract->visit_frequency,
+                'suggestedVisits' => $contract->suggestedVisitDates(),
+                'scheduled' => $contract->visits->where('status', '!=', 'cancelled')->map(fn (MaintenanceVisit $visit) => $visit->scheduled_on->toDateString())->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Headline figures across every schedule: what is overdue, what needs
      * attention now, what is coming up this week and what was done this month.
      *
@@ -325,6 +442,8 @@ class MaintenanceVisitController extends Controller
             ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query->whereIn('maintenance_visits.status', $filters['status']))
             ->when($except !== 'service' && $filters['service'] !== [], fn (Builder $query) => $query
                 ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('service', $filters['service'])))
+            ->when($except !== 'contract' && $filters['contract'] !== [], fn (Builder $query) => $query
+                ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('contract_number', $filters['contract'])))
             ->when($except !== 'properties' && $filters['properties'] !== [], fn (Builder $query) => $query
                 ->whereHas('contract.property', fn (Builder $properties) => $properties->whereIn('code', $filters['properties'])))
             ->when($except !== 'due' && $filters['due'] !== [], fn (Builder $query) => $query->where(function (Builder $query) use ($filters) {

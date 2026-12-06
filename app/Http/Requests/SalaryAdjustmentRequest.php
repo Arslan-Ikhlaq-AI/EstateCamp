@@ -7,7 +7,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * A bonus, overtime or other addition, and a deduction such as an advance
- * or a fine, added by hand to a salary not yet paid.
+ * or a fine, added by hand to a salary not yet paid in full. A salary paid
+ * in part cannot drop below what was already paid.
  */
 class SalaryAdjustmentRequest extends CompanyScopedRequest
 {
@@ -48,15 +49,21 @@ class SalaryAdjustmentRequest extends CompanyScopedRequest
                 $salary = $this->route('salaryPayment');
 
                 if ($salary->isPaid()) {
-                    $validator->errors()->add('salary', 'This salary is already paid. Undo the payment to change it.');
+                    $validator->errors()->add('salary', 'This salary is already paid. Mark it as unpaid to change it.');
 
                     return;
                 }
 
                 $pay = (float) $salary->earned_salary - (float) $salary->absence_deduction + (float) $this->input('additions');
 
-                if (! $validator->errors()->has('deductions') && (float) $this->input('deductions') > round($pay, 2)) {
+                if ($validator->errors()->has('deductions')) {
+                    return;
+                }
+
+                if ((float) $this->input('deductions') > round($pay, 2)) {
                     $validator->errors()->add('deductions', 'The deductions are more than the pay for the month.');
+                } elseif (round($pay - (float) $this->input('deductions'), 2) < (float) $salary->amount_paid) {
+                    $validator->errors()->add('deductions', number_format((float) $salary->amount_paid, 2).' is already paid, so the net pay cannot be less than that.');
                 }
             },
         ];

@@ -128,10 +128,15 @@ export default function Me({ staff, today, attendance, salaries, currency }) {
                 {latest ? (
                     <StatCard
                         icon={BanknoteIcon}
-                        tone={latest.status === 'paid' ? 'success' : 'gold'}
+                        tone={{ paid: 'success', partial: 'primary' }[latest.status] ?? 'gold'}
                         label={t('staff.me.stats.salary', { month: formatMonth(latest.period) })}
                         value={formatCurrency(latest.netPay, currency)}
-                        detail={latest.status === 'paid' ? t('staff.me.stats.salaryPaid', { date: formatDate(latest.paidOn) }) : t('staff.me.stats.salaryPending')}
+                        detail={
+                            {
+                                paid: () => t('staff.me.stats.salaryPaid', { date: formatDate(latest.paidOn) }),
+                                partial: () => t('staff.me.stats.salaryPartial', { paid: formatCurrency(latest.amountPaid, currency), left: formatCurrency(latest.remaining, currency) }),
+                            }[latest.status]?.() ?? t('staff.me.stats.salaryPending')
+                        }
                     />
                 ) : (
                     <StatCard

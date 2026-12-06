@@ -54,9 +54,10 @@ export default function Form({ job, defaults, properties, categories, statuses, 
     const property = properties.find((option) => option.id === data.property_id);
     const status = isEditing ? job.status : statuses.find((option) => option.id === data.maintenance_status_id);
     const isFinished = status?.stage === 'completed';
-    const isPaidNow = !isEditing && Boolean(data.from_payments);
-    const paymentsProperty = isPaidNow ? properties.find((option) => option.id === defaults.property_id) : null;
-    const title = isEditing ? t('maintenance.form.editTitle', { number: job.number }) : t(isPaidNow ? 'maintenance.form.addPaidTitle' : 'maintenance.form.addTitle');
+    const isFromPayments = !isEditing && Boolean(data.from_payments);
+    const isPaidNow = isFromPayments || Boolean(status?.recordsPayment);
+    const paymentsProperty = isFromPayments ? properties.find((option) => option.id === defaults.property_id) : null;
+    const title = isEditing ? t('maintenance.form.editTitle', { number: job.number }) : t(isFromPayments ? 'maintenance.form.addPaidTitle' : 'maintenance.form.addTitle');
     const breadcrumbs = paymentsProperty
         ? [
               { label: t('properties.title'), href: route('properties.index') },
@@ -104,9 +105,9 @@ export default function Form({ job, defaults, properties, categories, statuses, 
             <FormShell
                 breadcrumbs={breadcrumbs}
                 title={title}
-                description={t(isPaidNow ? 'maintenance.form.paidDescription' : 'maintenance.form.description')}
+                description={t(isFromPayments ? 'maintenance.form.paidDescription' : 'maintenance.form.description')}
                 cancelHref={cancelHref}
-                submitLabel={isEditing ? t('leasing.common.saveChanges') : t(isPaidNow ? 'maintenance.form.savePaid' : 'maintenance.form.save')}
+                submitLabel={isEditing ? t('leasing.common.saveChanges') : t(isFromPayments ? 'maintenance.form.savePaid' : 'maintenance.form.save')}
                 processing={processing}
                 onSubmit={submit}
             >
@@ -252,6 +253,7 @@ export default function Form({ job, defaults, properties, categories, statuses, 
                             invoice={job?.invoice_url ? { url: job.invoice_url, name: job.invoice_name } : null}
                             required={isFinished}
                             isPaidNow={isPaidNow}
+                            saved={job && { isPaid: job.isPaid, method: job.payment_method, proof: job.paymentProof }}
                         />
                     </div>
                 </FormSection>

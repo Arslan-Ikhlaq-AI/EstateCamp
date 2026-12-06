@@ -49,7 +49,6 @@ import {
     SlidersHorizontalIcon,
     StampIcon,
     StoreIcon,
-    TagsIcon,
     TreePalmIcon,
     Trash2Icon,
     UserCogIcon,
@@ -190,8 +189,6 @@ export const navigation = [
                 icon: SlidersHorizontalIcon,
                 children: [
                     { title: 'nav.companyProfile', icon: BriefcaseBusinessIcon, routeName: 'configuration.company', permission: 'company_profile.view' },
-                    { title: 'nav.propertyTypes', icon: TagsIcon, routeName: 'configuration.property-types', permission: 'property_types.view' },
-                    { title: 'nav.roomTypes', icon: BedDoubleIcon, routeName: 'configuration.room-types', permission: 'room_types.view' },
                     { title: 'nav.maintenanceStatuses', icon: ListChecksIcon, routeName: 'configuration.maintenance-statuses', permission: 'maintenance_statuses.view' },
                     { title: 'nav.maintenanceCategories', icon: ShapesIcon, routeName: 'configuration.maintenance-categories', permission: 'maintenance_categories.view' },
                     { title: 'nav.chequeStatuses', icon: ClipboardCheckIcon, routeName: 'configuration.cheque-statuses', permission: 'cheque_statuses.view' },

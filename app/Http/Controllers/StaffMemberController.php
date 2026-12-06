@@ -52,6 +52,7 @@ class StaffMemberController extends Controller
             'documents' => ['expired', 'expiring'],
         ]);
         $query = fn (?string $except = null) => $this->filteredQuery($company, $filters, $roles, $except);
+        $today = $company->localNow()->startOfDay();
         $roleCounts = $this->countBy($query('roles'), 'staff_role_id');
         $workplaceCounts = $this->workplaceCounts($query('workplace'));
 
@@ -76,11 +77,15 @@ class StaffMemberController extends Controller
             ],
             'summary' => $this->summary($company),
             'canManage' => Gate::allows('staff.edit'),
+            'ownStaffId' => $request->user()->staffMember?->id,
             'staff' => $this->inStaffOrder($query()->orderByRaw("case status when 'active' then 0 when 'on_leave' then 1 else 2 end"))
-                ->with(self::staffRelations())
+                ->with([
+                    ...self::staffRelations(),
+                    'leaves' => fn (HasMany $leaves) => $leaves->where('status', 'approved')->overlapping($today, $today),
+                ])
                 ->paginate($filters['perPage'])
                 ->withQueryString()
-                ->through(fn (StaffMember $member) => self::summaryDetails($member)),
+                ->through(fn (StaffMember $member) => [...self::summaryDetails($member), 'leaveToday' => self::leaveToday($member)]),
         ]);
     }
 
@@ -283,6 +288,24 @@ class StaffMemberController extends Controller
             'documentAlert' => $member->documentAlert(),
             'hasSignIn' => $member->user_id !== null,
         ];
+    }
+
+    /**
+     * The approved leave a staff member is on today, from the `leaves` loaded
+     * with only those covering today, or null while they are working.
+     *
+     * @return array{id: int, type: string, isPaid: bool, endsOn: string}|null
+     */
+    private static function leaveToday(StaffMember $member): ?array
+    {
+        $leave = $member->leaves->first();
+
+        return $leave ? [
+            'id' => $leave->id,
+            'type' => $leave->type,
+            'isPaid' => (bool) $leave->is_paid,
+            'endsOn' => $leave->ends_on->toDateString(),
+        ] : null;
     }
 
     /**

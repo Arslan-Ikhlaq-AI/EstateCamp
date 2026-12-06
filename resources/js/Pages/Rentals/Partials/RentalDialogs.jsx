@@ -1,7 +1,7 @@
 import ActionDialog from '@/Components/ActionDialog';
 import { ChequePhotoInput } from '@/Components/ChequeScheduleFields';
 import { METHOD_ICONS } from '@/Components/FinanceBadges';
-import { ChoiceField, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
+import { ChoiceField, MoneyField, TextareaField, TextField } from '@/Components/FormFields';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { FieldGroup } from '@/components/ui/field';
 import { todayIso } from '@/hooks/use-leasing-format';
@@ -137,15 +137,27 @@ export function RecordPaymentDialog({ rental, currency, banks, methods, open, on
 
 /**
  * The tenant moves out: the day they leave, and any deposit handed back,
- * saved as a settlement of the deposit. Rent still owed stays owed after
- * they leave.
+ * saved as a settlement of the deposit with a photo proving it: the
+ * receipt the tenant signed, the transfer screenshot or the cheque. Rent
+ * still owed stays owed after they leave; the deposit can pay it from the
+ * Security deposit card.
  */
 export function EndRentalDialog({ rental, currency, refundMethods, open, onOpenChange }) {
     const { t, formatMoney } = useTranslation();
     const held = rental.depositStanding.held;
-    const form = useForm({ moved_out_on: todayIso(), deposit_refunded: held || '', deposit_refund_method: 'cash', note: '' });
+    const form = useForm({ moved_out_on: todayIso(), deposit_refunded: held || '', deposit_refund_method: 'cash', deposit_refund_front: null, deposit_refund_back: null, note: '' });
     const { data, setData, errors, processing } = form;
     const bind = (field) => ({ id: `end-rental-${field}`, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
+    const isRefunding = data.deposit_refunded !== '' && Number(data.deposit_refunded) > 0;
+    const photo = (side, required) => ({
+        id: `end-rental-refund-${side}`,
+        label: t(side === 'front' ? `extraPayments.deposit.giveBack.photos.${data.deposit_refund_method}` : 'extraPayments.payment.photos.back'),
+        required,
+        file: data[`deposit_refund_${side}`],
+        onFile: (file) => setData(`deposit_refund_${side}`, file),
+        onRemove: () => setData(`deposit_refund_${side}`, null),
+        error: errors[`deposit_refund_${side}`],
+    });
 
     return (
         <ActionDialog
@@ -155,10 +167,20 @@ export function EndRentalDialog({ rental, currency, refundMethods, open, onOpenC
             description={t('finance.rentals.end.description')}
             submitLabel={t('finance.rentals.end.submit')}
             processing={processing}
-            className="sm:max-w-lg"
+            className="max-h-[92dvh] overflow-y-auto sm:max-w-lg"
             onSubmit={() => {
-                form.transform((values) => ({ ...values, deposit_refunded: values.deposit_refunded === '' ? null : values.deposit_refunded, deposit_refund_method: values.deposit_refunded === '' ? null : values.deposit_refund_method }));
-                form.post(route('rentals.end', rental.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) });
+                form.transform((values) => {
+                    const isRefunded = values.deposit_refunded !== '' && Number(values.deposit_refunded) > 0;
+
+                    return {
+                        ...values,
+                        deposit_refunded: isRefunded ? values.deposit_refunded : null,
+                        deposit_refund_method: isRefunded ? values.deposit_refund_method : null,
+                        deposit_refund_front: isRefunded ? values.deposit_refund_front : null,
+                        deposit_refund_back: isRefunded && values.deposit_refund_method === 'cheque' ? values.deposit_refund_back : null,
+                    };
+                });
+                form.post(route('rentals.end', rental.id), { preserveScroll: true, forceFormData: true, onSuccess: () => onOpenChange(false) });
             }}
         >
             {rental.standing.arrears > 0 && (
@@ -177,13 +199,23 @@ export function EndRentalDialog({ rental, currency, refundMethods, open, onOpenC
                             currency={currency}
                             description={t('finance.rentals.end.refundHint', { amount: formatMoney(held, currency) })}
                             optional
+                            className="sm:col-span-2"
                         />
-                        <SelectField
-                            {...bind('deposit_refund_method')}
-                            label={t('finance.rentals.end.refundMethod')}
-                            items={refundMethods.map((method) => ({ value: method, label: t(`leasing.methods.${method}`) }))}
-                            disabled={data.deposit_refunded === '' || Number(data.deposit_refunded) === 0}
-                        />
+                        {isRefunding && (
+                            <>
+                                <ChoiceField
+                                    {...bind('deposit_refund_method')}
+                                    onChange={(method) => setData((current) => ({ ...current, deposit_refund_method: method, deposit_refund_front: null, deposit_refund_back: null }))}
+                                    label={t('finance.rentals.end.refundMethod')}
+                                    description={t(`extraPayments.deposit.giveBack.proofHint.${data.deposit_refund_method}`)}
+                                    className="sm:col-span-2"
+                                    options={refundMethods.map((method) => ({ value: method, label: t(`leasing.methods.${method}`), icon: METHOD_ICONS[method] }))}
+                                />
+                                <ChequePhotoInput {...photo('front', true)} />
+                                {data.deposit_refund_method === 'cheque' && <ChequePhotoInput {...photo('back', false)} />}
+                            </>
+                        )}
+                        <p className="text-xs text-muted-foreground sm:col-span-2">{t('finance.rentals.end.depositLater')}</p>
                     </>
                 )}
                 <TextareaField {...bind('note')} label={t('finance.rentals.end.note')} optional rows={2} className="sm:col-span-2" />

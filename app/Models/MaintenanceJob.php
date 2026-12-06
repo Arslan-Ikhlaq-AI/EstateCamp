@@ -29,8 +29,12 @@ use Illuminate\Support\Str;
  * expenses. Paying the bill issues a payment voucher (PV-2026-0001) as the
  * company's record of the money going out.
  *
- * The invoice is kept on the private disk and served only to the company's
- * own users.
+ * A paid bill keeps proof of the payment: a photo of the receipt the
+ * vendor signed, the transfer screenshot, the card slip, or both sides of
+ * the cheque.
+ *
+ * The invoice and the proof are kept on the private disk and served only
+ * to the company's own users.
  */
 #[Fillable([
     'location',
@@ -142,7 +146,9 @@ class MaintenanceJob extends Model
      * invoice number and the invoice itself (replacing or removing the one
      * on file). Only the keys given are changed.
      *
-     * @param  array{amount?: mixed, payment_method?: ?string, paid_on?: ?string, invoice_number?: ?string, invoice?: ?UploadedFile, remove_invoice?: bool}  $cost
+     * The proof photos of the payment are kept as keepPaymentProof() says.
+     *
+     * @param  array{amount?: mixed, payment_method?: ?string, paid_on?: ?string, invoice_number?: ?string, invoice?: ?UploadedFile, remove_invoice?: bool, payment_front_image?: ?UploadedFile, payment_back_image?: ?UploadedFile, remove_payment_front_image?: bool, remove_payment_back_image?: bool}  $cost
      */
     public function recordCost(array $cost): void
     {
@@ -150,6 +156,7 @@ class MaintenanceJob extends Model
         $this->syncVoucher();
         $this->syncHandover();
         $this->save();
+        $this->keepPaymentProof($cost);
 
         if (! empty($cost['remove_invoice'])) {
             $this->removeInvoice();
@@ -182,6 +189,53 @@ class MaintenanceJob extends Model
             Storage::disk(self::INVOICE_DISK)->delete($this->invoice_path);
             $this->forceFill(['invoice_path' => null, 'invoice_name' => null])->save();
         }
+    }
+
+    /**
+     * Keep the photos that prove how the bill was paid, after it is saved:
+     * the receipt, transfer screenshot, card slip or cheque's front, and a
+     * cheque's back. A photo stays until it is replaced or removed, or the
+     * bill is paid another way. An unpaid bill keeps none.
+     *
+     * @param  array{payment_front_image?: ?UploadedFile, payment_back_image?: ?UploadedFile, remove_payment_front_image?: bool, remove_payment_back_image?: bool}  $photos
+     */
+    public function keepPaymentProof(array $photos): void
+    {
+        $places = ['front' => $this->isPaid(), 'back' => $this->isPaid() && $this->payment_method === 'cheque'];
+
+        foreach ($places as $side => $hasPlace) {
+            $column = "payment_{$side}_image_path";
+            $file = $photos["payment_{$side}_image"] ?? null;
+            $isStale = ! $hasPlace || $this->wasChanged('payment_method') || $file instanceof UploadedFile || ! empty($photos["remove_payment_{$side}_image"]);
+
+            if ($this->{$column} && $isStale) {
+                Storage::disk(Cheque::IMAGE_DISK)->delete($this->{$column});
+                $this->{$column} = null;
+            }
+
+            if ($hasPlace && $file instanceof UploadedFile) {
+                $this->{$column} = $file->storeAs(
+                    "maintenance/{$this->company_id}/{$this->id}",
+                    "payment-{$side}-".Str::random(12).'.'.($file->extension() ?: 'jpg'),
+                    Cheque::IMAGE_DISK,
+                );
+            }
+        }
+
+        if ($this->isDirty()) {
+            $this->save();
+        }
+    }
+
+    /**
+     * Where the proof photo of `$side` (front or back) is shown, or null
+     * when there is none.
+     */
+    public function paymentProofUrl(string $side): ?string
+    {
+        return $this->{"payment_{$side}_image_path"}
+            ? route('maintenance.proof', [$this, $side, 'v' => $this->updated_at?->timestamp])
+            : null;
     }
 
     public function isPaid(): bool
@@ -222,7 +276,8 @@ class MaintenanceJob extends Model
     }
 
     /**
-     * Undo a payment recorded by mistake; its voucher is cancelled with it.
+     * Undo a payment recorded by mistake; its voucher is cancelled with it
+     * and its proof photos are deleted.
      */
     public function markUnpaid(): void
     {
@@ -230,6 +285,7 @@ class MaintenanceJob extends Model
         $this->syncVoucher();
         $this->syncHandover();
         $this->save();
+        $this->keepPaymentProof([]);
     }
 
     /**

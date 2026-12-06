@@ -11,7 +11,9 @@ use Illuminate\Validation\Validator;
 /**
  * A maintenance job moving to another status, on a given day, with a note.
  * Moving it to a finished status asks for the amount charged and the
- * invoice, unless the job already has them.
+ * invoice, unless the job already has them. Moving it to the status that
+ * records its payment (or giving a payment day) asks for the day, how it
+ * was paid and the proof.
  */
 class MaintenanceStatusChangeRequest extends CompanyScopedRequest
 {
@@ -47,11 +49,16 @@ class MaintenanceStatusChangeRequest extends CompanyScopedRequest
     public function after(): array
     {
         return [
-            fn (Validator $validator) => $this->checkFinishedJobCost(
-                $validator,
-                MaintenanceStatus::query()->find($this->integer('maintenance_status_id')),
-                $this->route('maintenanceJob'),
-            ),
+            function (Validator $validator) {
+                $status = MaintenanceStatus::query()->find($this->integer('maintenance_status_id'));
+                $job = $this->route('maintenanceJob');
+
+                $this->checkFinishedJobCost($validator, $status, $job);
+
+                if ($status?->isCompleted()) {
+                    $this->checkPayment($validator, $job, $status->recordsPayment());
+                }
+            },
         ];
     }
 

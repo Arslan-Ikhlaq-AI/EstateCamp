@@ -12,9 +12,9 @@ use Illuminate\Support\Facades\DB;
  * An agreement paid by a schedule of cheques: one for the security deposit
  * (when there is one) and one rent cheque per payment period over the term.
  *
- * The using model has `company_id`, `start_date`, `end_date` and
- * `security_deposit`, and says which way its cheques go, which periods the
- * rent cheques cover and what each one is for.
+ * The using model has `company_id`, `start_date`, `end_date`,
+ * `payments_per_year` and `security_deposit`, and says which way its
+ * cheques go and what each one is for.
  */
 trait HasCheques
 {
@@ -29,15 +29,15 @@ trait HasCheques
     abstract public function plannedChequeAmount(CarbonImmutable $from, CarbonImmutable $to): float;
 
     /**
-     * The periods the rent cheques cover, in order. By default one every
-     * monthsPerCheque() months (which the using model then defines), each
-     * starting the day after the last ends.
+     * The periods the rent cheques cover, in order: `payments_per_year` in
+     * each year of the term, as evenly spread as whole months allow (see
+     * Cheque::yearlyPeriods()).
      *
      * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
      */
     protected function chequePeriods(): array
     {
-        return Cheque::periods($this->start_date, $this->end_date, $this->monthsPerCheque());
+        return Cheque::yearlyPeriods($this->start_date, $this->end_date, $this->payments_per_year);
     }
 
     /**
@@ -134,7 +134,7 @@ trait HasCheques
     {
         return DB::transaction(function () use ($entries, $by) {
             $existing = $this->cheques()->whereNull('replaces_id')->get()->keyBy(fn (Cheque $cheque) => $cheque->scheduleKey());
-            $rebuild = $existing->every(fn (Cheque $cheque) => $cheque->isEditable());
+            $rebuild = ! $this->keepsChequeSchedule() && $existing->every(fn (Cheque $cheque) => $cheque->isEditable());
 
             if ($rebuild) {
                 $plan = collect($this->plannedCheques())->keyBy(fn (array $row) => Cheque::key($row['purpose'], $row['sequence']));
@@ -152,6 +152,15 @@ trait HasCheques
 
             return $rebuild;
         });
+    }
+
+    /**
+     * Whether the schedule stays as it is even while no cheque has reached
+     * the bank. It is rebuilt from the terms unless the model says so.
+     */
+    protected function keepsChequeSchedule(): bool
+    {
+        return false;
     }
 
     /**

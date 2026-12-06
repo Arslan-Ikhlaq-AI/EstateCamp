@@ -66,6 +66,21 @@ function letDemoRooms(): void
 }
 
 /**
+ * The photos proving how a commission, deposit or first month's rent was
+ * paid, as the contract and rental forms send them: the receipt or transfer
+ * screenshot, and the back of a cheque too. Fake the private disk first.
+ *
+ * @return array<string, UploadedFile>
+ */
+function proofPhotos(string $prefix, string $method = 'cash'): array
+{
+    return [
+        "{$prefix}_front_image" => UploadedFile::fake()->image("{$prefix}-front.jpg"),
+        ...($method === 'cheque' ? ["{$prefix}_back_image" => UploadedFile::fake()->image("{$prefix}-back.jpg")] : []),
+    ];
+}
+
+/**
  * Record the number, bank and a front photo of every cheque an agreement
  * needs this year, as staff do when the cheques are handed over. Fake the
  * private disk first.

@@ -1,23 +1,7 @@
 import { ToneBadge } from '@/Components/LeasingBadges';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import {
-    BanknoteIcon,
-    BanIcon,
-    CircleAlertIcon,
-    CircleCheckIcon,
-    ClockIcon,
-    CreditCardIcon,
-    FileSignatureIcon,
-    FileStackIcon,
-    HandCoinsIcon,
-    KeyRoundIcon,
-    LandmarkIcon,
-    ReceiptIcon,
-    ScrollTextIcon,
-    UsersRoundIcon,
-    WrenchIcon,
-} from 'lucide-react';
+import { BanIcon, BanknoteIcon, CircleAlertIcon, CircleCheckIcon, ClockIcon, CreditCardIcon, FileSignatureIcon, FileStackIcon, HandCoinsIcon, KeyRoundIcon, LandmarkIcon, ReceiptIcon, ScrollTextIcon, ShieldCheckIcon, UsersRoundIcon, WrenchIcon } from 'lucide-react';
 
 /**
  * Each kind of money movement in the payments overview: its icon, its
@@ -34,7 +18,7 @@ export const CASH_CATEGORIES = {
     other_payment: { icon: ReceiptIcon, color: 'var(--cash-other)', routeName: null },
 };
 
-export const METHOD_ICONS = { cash: BanknoteIcon, bank_transfer: LandmarkIcon, cheque: ScrollTextIcon, card: CreditCardIcon };
+export const METHOD_ICONS = { cash: BanknoteIcon, bank_transfer: LandmarkIcon, cheque: ScrollTextIcon, card: CreditCardIcon, deposit: ShieldCheckIcon };
 
 /**
  * Where a transaction in the ledger opens: the payment, receipt, voucher,

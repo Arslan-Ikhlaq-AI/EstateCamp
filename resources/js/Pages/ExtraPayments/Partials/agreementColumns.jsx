@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { agreementHref } from './ManageDialog';
 import StandingBadge from './StandingBadge';
@@ -48,6 +49,16 @@ export function agreementColumns({ t, formatDate, formatMoney, currency }) {
                     <Link href={agreementHref(row.agreement)} className="flex flex-col underline-offset-4 hover:text-brand-ink hover:underline">
                         <span className="font-medium whitespace-nowrap tabular-nums">{row.agreement.number}</span>
                         <span className="text-xs whitespace-nowrap text-muted-foreground">{t(`extraPayments.agreements.${row.agreement.type}`)}</span>
+                        {row.kind === 'deposit' && row.agreement.endsOn && (
+                            <span
+                                className={cn(
+                                    'text-xs whitespace-nowrap text-muted-foreground',
+                                    row.agreement.isOver && row.remaining > 0 && row.status === 'received' && 'font-medium text-warning',
+                                )}
+                            >
+                                {t(row.agreement.isOver ? 'extraPayments.deposit.ended' : 'extraPayments.deposit.ends', { date: formatDate(row.agreement.endsOn) })}
+                            </span>
+                        )}
                     </Link>
                 ) : (
                     '—'

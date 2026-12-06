@@ -9,16 +9,44 @@ import { Button } from '@/components/ui/button';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowUpIcon, BanknoteIcon, Building2Icon, CircleCheckIcon, EyeIcon, FileTextIcon, HourglassIcon, PencilIcon, PlusIcon, SirenIcon, WrenchIcon } from 'lucide-react';
+import {
+    ArrowDownIcon,
+    ArrowRightLeftIcon,
+    ArrowUpIcon,
+    BanknoteIcon,
+    Building2Icon,
+    ChevronDownIcon,
+    CircleCheckIcon,
+    EyeIcon,
+    FileTextIcon,
+    HandCoinsIcon,
+    HourglassIcon,
+    PencilIcon,
+    PlusIcon,
+    SirenIcon,
+    StampIcon,
+    WrenchIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 import { MaintenanceStatusBadge, PriorityBadge, STAGE_ICONS, useLookupNames, useUnitLabel } from '@/Components/MaintenanceBadges';
+import PayBillDialog, { billFromJob } from '@/Pages/MaintenanceBills/Partials/PayBillDialog';
+import StatusChangeDialog from './Partials/StatusChangeDialog';
 
 const PRIORITY_ICONS = { low: ArrowDownIcon, high: ArrowUpIcon, urgent: SirenIcon };
 
-export default function Index({ company, filters, facets, summary, jobs }) {
+/**
+ * Whether a job's bill can be paid: not paid yet, not cancelled, and
+ * either costed or finished.
+ */
+const isPayable = (job) => !job.isPaid && job.status.stage !== 'cancelled' && (job.amount > 0 || job.status.stage === 'completed');
+
+export default function Index({ company, filters, facets, summary, statuses, paymentMethods, jobs }) {
     const { t, formatNumber, formatMoney, formatCurrency, formatDate, tOr } = useTranslation();
     const can = useCan();
-    const { categoryName } = useLookupNames();
+    const { categoryName, statusName } = useLookupNames();
     const unitLabel = useUnitLabel();
+    const [dialog, setDialog] = useState(null);
+    const closeDialog = (open) => !open && setDialog(null);
     const title = t('maintenance.title');
 
     const addButton = can('maintenance.create') && (
@@ -59,7 +87,24 @@ export default function Index({ company, filters, facets, summary, jobs }) {
         },
         { id: 'priority', header: t('maintenance.columns.priority'), cell: (job) => <PriorityBadge priority={job.priority} /> },
         { id: 'reported', header: t('maintenance.columns.reported'), cell: (job) => <span className="text-sm tabular-nums">{formatDate(job.reportedOn)}</span> },
-        { id: 'status', header: t('maintenance.columns.status'), cell: (job) => <MaintenanceStatusBadge status={job.status} /> },
+        {
+            id: 'status',
+            header: t('maintenance.columns.status'),
+            cell: (job) =>
+                can('maintenance.edit') ? (
+                    <button
+                        type="button"
+                        onClick={() => setDialog({ type: 'status', job })}
+                        aria-label={t('maintenance.actions.changeStatusOf', { number: job.number, status: statusName(job.status) })}
+                        className="group/status -m-1 inline-flex items-center gap-1 rounded-lg p-1 transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    >
+                        <MaintenanceStatusBadge status={job.status} />
+                        <ChevronDownIcon aria-hidden="true" className="size-3.5 text-muted-foreground group-hover/status:text-foreground" />
+                    </button>
+                ) : (
+                    <MaintenanceStatusBadge status={job.status} />
+                ),
+        },
         {
             id: 'cost',
             header: t('maintenance.columns.cost'),
@@ -155,12 +200,37 @@ export default function Index({ company, filters, facets, summary, jobs }) {
                                     items={[
                                         { label: t('maintenance.actions.view'), href: route('maintenance.show', job.id), icon: EyeIcon, permission: 'maintenance.view' },
                                         { label: t('maintenance.actions.edit'), href: route('maintenance.edit', job.id), icon: PencilIcon, permission: 'maintenance.edit' },
-                                    ]}
+                                        {
+                                            label: t('maintenance.actions.changeStatus'),
+                                            onClick: () => setDialog({ type: 'status', job }),
+                                            icon: ArrowRightLeftIcon,
+                                            permission: 'maintenance.edit',
+                                        },
+                                        isPayable(job) && {
+                                            label: t('finance.bills.actions.pay'),
+                                            onClick: () => setDialog({ type: 'pay', job }),
+                                            icon: HandCoinsIcon,
+                                            permission: 'maintenance_bills.pay',
+                                        },
+                                        job.voucher_number && {
+                                            label: t('finance.bills.actions.voucher'),
+                                            href: route('maintenance-bills.voucher', job.id),
+                                            icon: StampIcon,
+                                            permission: 'maintenance_bills.view',
+                                        },
+                                    ].filter(Boolean)}
                                 />
                             )}
                         />
                     </RecordList>
                 </>
+            )}
+
+            {dialog?.type === 'status' && (
+                <StatusChangeDialog key={dialog.job.id} job={dialog.job} statuses={statuses} paymentMethods={paymentMethods} currency={company.currency} open onOpenChange={closeDialog} />
+            )}
+            {dialog?.type === 'pay' && (
+                <PayBillDialog key={dialog.job.id} bill={billFromJob(dialog.job)} currency={company.currency} paymentMethods={paymentMethods} open onOpenChange={closeDialog} />
             )}
         </DashboardLayout>
     );

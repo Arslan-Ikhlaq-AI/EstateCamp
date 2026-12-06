@@ -2,11 +2,9 @@ import { addMonths, todayIso } from '@/hooks/use-leasing-format';
 
 /**
  * Cheque schedules worked out in the browser the same way the server does
- * (Cheque::periods(), Cheque::currentYear() and each agreement's
+ * (Cheque::yearlyPeriods(), Cheque::currentYear() and each agreement's
  * plannedCheques()), so the forms show the real schedule as the terms change.
  */
-
-export const CYCLE_MONTHS = { monthly: 1, quarterly: 3, semi_annual: 6, annual: 12 };
 
 export const chequeKey = (purpose, sequence) => `${purpose}:${sequence}`;
 
@@ -43,30 +41,6 @@ export function monthsBetween(from, to) {
     const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${anchor}T00:00:00Z`)) / 86400000;
 
     return whole + days / daysInMonth;
-}
-
-/**
- * One period every `months` months from `start`, the last cut short at
- * `end`. Chained periods start the day after the previous one ends (as
- * invoices do); anchored ones start `months` apart from `start`.
- */
-export function chequePeriods(start, end, months, chained = true) {
-    if (!start || !end || end < start || !months) {
-        return [];
-    }
-
-    const periods = [];
-    let from = start;
-
-    for (let index = 1; index <= 600 && from <= end; index++) {
-        const next = chained ? addMonths(from, months) : addMonths(start, months * index);
-        const to = addDays(next, -1);
-
-        periods.push({ start: from, end: to > end ? end : to });
-        from = next;
-    }
-
-    return periods;
 }
 
 /**
@@ -110,19 +84,20 @@ export function agreementYear(start, date) {
 }
 
 /**
- * A client contract's cheques: one per billing period, each for what the
+ * A client contract's cheques: `payments_per_year` in each contract year,
+ * spread as a head lease's are (see leasePeriods()), each for what the
  * period's invoice should come to. Its deposit is kept apart, under Extra
  * payments.
  */
 export function planContractCheques(data) {
-    const { start_date, end_date, billing_cycle, lines } = data;
-    const months = CYCLE_MONTHS[billing_cycle];
+    const { start_date, end_date, payments_per_year, lines } = data;
+    const perYear = Number(payments_per_year);
 
-    if (!start_date || !end_date || end_date <= start_date || !months) {
+    if (!start_date || !end_date || end_date <= start_date || !perYear) {
         return [];
     }
 
-    return chequePeriods(start_date, end_date, months, true)
+    return leasePeriods(start_date, end_date, perYear)
         .map((period, index) => {
             let total = 0;
 
@@ -154,9 +129,10 @@ export function planContractCheques(data) {
 }
 
 /**
- * A head lease's instalment periods, as HeadLease::chequePeriods(): each
- * lease year holds `perYear` of them, whole months from the start date and
- * as evenly spread as whole months allow.
+ * An agreement's payment periods, as Cheque::yearlyPeriods(): each year of
+ * the term holds `perYear` of them, whole months from the start date and as
+ * evenly spread as whole months allow. Head leases, client contracts and
+ * maintenance contracts all use it.
  */
 export function leasePeriods(start, end, perYear) {
     const monthsIn = (index) => 12 * Math.floor(index / perYear) + Math.floor((12 * (index % perYear)) / perYear);
@@ -205,51 +181,46 @@ export function planLeaseCheques(data) {
 
 /**
  * How many payments a maintenance contract's value splits into, as
- * MaintenanceContract::paymentCount(): one upfront, one per visit, or one
- * every `paymentMonths[terms]` months over the term.
+ * MaintenanceContract::paymentCount(): one per visit, or one per cheque at
+ * `payments_per_year` cheques a year over the term.
  */
-export function maintenancePaymentCount(terms, months, visits, paymentMonths) {
-    if (terms === 'per_visit') {
+export function maintenancePaymentCount(data, visits) {
+    const { start_date, end_date, payment_terms, payments_per_year } = data;
+
+    if (payment_terms === 'per_visit') {
         return visits;
     }
 
-    return terms === 'upfront' ? 1 : Math.max(1, Math.ceil(months / paymentMonths[terms]));
+    return !start_date || !end_date || end_date <= start_date ? 0 : Math.max(1, leasePeriods(start_date, end_date, Number(payments_per_year) || 1).length);
 }
 
 /**
  * A maintenance contract's cheques to the contractor, as its
- * plannedCheques(): one per payment, an equal share of the value each (the
- * last taking what rounding leaves over), dated a fixed number of months
- * apart from the start. A contract paid per visit has none.
+ * plannedCheques(): `payments_per_year` a year, spread as a head lease's
+ * are, each an equal share of the value (the last taking what rounding
+ * leaves over). A contract paid per visit has none.
  */
-export function planMaintenanceCheques(data, paymentMonths) {
-    const { start_date, end_date, contract_value, payment_terms } = data;
+export function planMaintenanceCheques(data) {
+    const { start_date, end_date, contract_value, payment_terms, payments_per_year } = data;
     const value = Number(contract_value);
 
     if (!start_date || !end_date || end_date <= start_date || !(value > 0) || payment_terms === 'per_visit') {
         return [];
     }
 
-    const term = termMonths(start_date, end_date);
-    const months = paymentMonths[payment_terms] ?? term;
-    const count = maintenancePaymentCount(payment_terms, term, 0, paymentMonths);
+    const periods = leasePeriods(start_date, end_date, Number(payments_per_year) || 1);
+    const count = periods.length;
     const each = round2(value / count);
 
-    return Array.from({ length: count }, (_, index) => {
-        const from = addMonths(start_date, months * index);
-        const next = addDays(addMonths(start_date, months * (index + 1)), -1);
-        const isLast = index === count - 1;
-
-        return {
-            key: chequeKey('rent', index + 1),
-            purpose: 'rent',
-            sequence: index + 1,
-            periodStart: from,
-            periodEnd: isLast || next > end_date ? end_date : next,
-            chequeDate: from,
-            amount: isLast ? round2(value - each * (count - 1)) : each,
-        };
-    });
+    return periods.map((period, index) => ({
+        key: chequeKey('rent', index + 1),
+        purpose: 'rent',
+        sequence: index + 1,
+        periodStart: period.start,
+        periodEnd: period.end,
+        chequeDate: period.start,
+        amount: index === count - 1 ? round2(value - each * (count - 1)) : each,
+    }));
 }
 
 export const emptyChequeEntry = () => ({

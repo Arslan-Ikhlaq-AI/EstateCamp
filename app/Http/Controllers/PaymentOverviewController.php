@@ -205,9 +205,9 @@ class PaymentOverviewController extends Controller
             'maintenanceBills' => $totals($here($company->maintenanceJobs())->inStage('completed')->whereNull('paid_on')->where('amount', '>', 0)),
             'salaries' => $withSalaries
                 ? $totals($company->salaryPayments()
-                    ->where('status', 'pending')
+                    ->whereIn('status', ['pending', 'partial'])
                     ->whereDate('period', '<=', $today->copy()->startOfMonth())
-                    ->when($atProperty, fn ($query) => $query->whereHas('staffMember', $here)), 'net_pay')
+                    ->when($atProperty, fn ($query) => $query->whereHas('staffMember', $here)), DB::raw('net_pay - amount_paid'))
                 : null,
         ];
     }

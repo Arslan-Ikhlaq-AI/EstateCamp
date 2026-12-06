@@ -24,10 +24,12 @@ class StaffAttendance extends Model
     public const STATUSES = ['present', 'half_day', 'absent', 'leave', 'unpaid_leave', 'day_off'];
 
     /**
-     * The share of a day's pay each status takes off the salary; paid leave
-     * and days off are paid.
+     * The share of a day's pay each status takes off the salary. The monthly
+     * salary is fixed: only approved unpaid leave takes anything off (see
+     * SalaryPayment::calculate()). Absences, half days, days off, paid leave
+     * and days not marked are all paid.
      */
-    public const UNPAID_SHARE = ['absent' => 1.0, 'half_day' => 0.5, 'unpaid_leave' => 1.0];
+    public const UNPAID_SHARE = ['unpaid_leave' => 1.0];
 
     /**
      * Get the attributes that should be cast.

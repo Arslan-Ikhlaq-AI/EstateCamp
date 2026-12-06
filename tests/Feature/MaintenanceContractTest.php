@@ -36,7 +36,8 @@ function contractInput(array $overrides = []): array
         'start_date' => '2026-10-01',
         'end_date' => '2027-09-30',
         'contract_value' => 12000,
-        'payment_terms' => 'quarterly',
+        'payment_terms' => 'cheques',
+        'payments_per_year' => 4,
         'visit_frequency' => 'quarterly',
         'coverage' => ['sprinklers', 'fire_alarm', 'extinguishers'],
         'certificate_number' => 'CD-AQZ-2026-70321',
@@ -74,6 +75,25 @@ test('adds a fire safety contract with its signed copy', function () {
             ->where('contract.certificate.state', 'valid')
         );
     $this->actingAs($this->admin)->get(route('amcs.fire-safety.document', $contract))->assertOk();
+});
+
+test('splits the value equally into the cheques a year chosen, spread over whole months', function () {
+    $this->actingAs($this->admin)
+        ->post(route('amcs.fire-safety.store'), contractInput(['contract_value' => 10000, 'payments_per_year' => 5]))
+        ->assertSessionHasNoErrors();
+
+    $contract = MaintenanceContract::sole();
+    $cheques = $contract->cheques()->orderBy('sequence')->get();
+
+    expect($contract->payments_per_year)->toBe(5)
+        ->and($contract->paymentCount())->toBe(5)
+        ->and($cheques->pluck('cheque_date')->map->toDateString()->all())->toBe(['2026-10-01', '2026-12-01', '2027-02-01', '2027-05-01', '2027-07-01'])
+        ->and($cheques->pluck('amount')->map(fn ($amount) => (float) $amount)->all())->toBe([2000.0, 2000.0, 2000.0, 2000.0, 2000.0])
+        ->and($cheques->last()->period_end->toDateString())->toBe('2027-09-30');
+
+    $this->actingAs($this->admin)
+        ->post(route('amcs.lifts.store'), contractInput(['coverage' => ['passenger_lifts'], 'payments_per_year' => 13]))
+        ->assertSessionHasErrors('payments_per_year');
 });
 
 test('needs the systems covered, from those offered for its kind', function () {
@@ -156,7 +176,8 @@ test('works out the visits, payments and next visit from the term', function () 
         'start_date' => '2026-06-01',
         'end_date' => '2027-05-31',
         'contract_value' => 12000,
-        'payment_terms' => 'quarterly',
+        'payment_terms' => 'cheques',
+        'payments_per_year' => 4,
         'visit_frequency' => 'quarterly',
         'status' => 'active',
     ]);
@@ -218,6 +239,35 @@ test('renews a contract for the next term with the same contractor', function ()
         ->assertInertia(fn (Assert $page) => $page->where('summary.renewalsDue', 0));
 });
 
+test('offers every running contract a renewal for the following year with its payments carried over', function () {
+    $contract = MaintenanceContract::factory()->create([
+        'property_id' => $this->property->id,
+        'start_date' => '2026-01-01',
+        'end_date' => '2026-12-31',
+        'contract_value' => 9000,
+        'payments_per_year' => 3,
+    ]);
+    $cancelled = MaintenanceContract::factory()->create(['property_id' => $this->jebelAli->id, 'status' => 'cancelled']);
+
+    expect($contract->state())->toBe('active');
+
+    $this->actingAs($this->admin)
+        ->get(route('amcs.fire-safety'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('contracts.data', fn ($contracts) => collect($contracts)->pluck('canRenew', 'id')->all() === [$contract->id => true, $cancelled->id => false])
+        );
+
+    $this->actingAs($this->admin)
+        ->get(route('amcs.fire-safety.create', ['renew' => $contract->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.start_date', '2027-01-01')
+            ->where('prefill.end_date', '2027-12-31')
+            ->where('prefill.contract_value', 9000)
+            ->where('prefill.payment_terms', 'cheques')
+            ->where('prefill.payments_per_year', 3)
+        );
+});
+
 test('corrects a contract, cancels it and removes its signed copy', function () {
     $contract = MaintenanceContract::factory()->create(['property_id' => $this->property->id, 'document_path' => 'amcs/1/1/contract.pdf', 'document_name' => 'contract.pdf']);
     Storage::disk(MaintenanceContract::DOCUMENT_DISK)->put($contract->document_path, 'pdf');
@@ -271,6 +321,7 @@ test('every kind of contract has its pages, starting from its usual visits and p
                 ->where('coverage', MaintenanceContract::COVERAGE[$service])
                 ->where('prefill.visit_frequency', MaintenanceContract::DEFAULTS[$service]['visit_frequency'])
                 ->where('prefill.payment_terms', MaintenanceContract::DEFAULTS[$service]['payment_terms'])
+                ->where('prefill.payments_per_year', MaintenanceContract::DEFAULTS[$service]['payments_per_year'])
             );
 
         $this->actingAs($this->admin)->get(route("{$name}.show", $contract))->assertOk()->assertInertia(fn (Assert $page) => $page->component('Amcs/Show'));

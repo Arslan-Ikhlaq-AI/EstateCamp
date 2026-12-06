@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\RentalPaymentRequest;
 use App\Http\Requests\RentalPaymentVoidRequest;
+use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\RentalPayment;
 use App\Models\RoomRental;
@@ -13,8 +14,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Rent collections: the receipts for what individual tenants paid, the
@@ -37,7 +40,7 @@ class RentalPaymentController extends Controller
 
         $period = $this->periodFilter($request);
         $filters = [
-            ...$this->listFilters($request, ['purpose' => RentalPayment::PURPOSES, 'method' => RentalPayment::METHODS, 'status' => RentalPayment::STATUSES]),
+            ...$this->listFilters($request, ['purpose' => RentalPayment::PURPOSES, 'method' => RentalPayment::LISTED_METHODS, 'status' => RentalPayment::STATUSES]),
             'period' => $period['value'],
         ];
 
@@ -47,7 +50,7 @@ class RentalPaymentController extends Controller
             'period' => $period,
             'facets' => [
                 'purpose' => $this->facetOptions(RentalPayment::PURPOSES, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'purpose'), 'purpose')),
-                'method' => $this->facetOptions(RentalPayment::METHODS, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'method'), 'method')),
+                'method' => $this->facetOptions(RentalPayment::LISTED_METHODS, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'method'), 'method')),
                 'status' => $this->facetOptions(RentalPayment::STATUSES, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'status'), 'status')),
             ],
             'summary' => $this->summary($company, $period),
@@ -109,12 +112,28 @@ class RentalPaymentController extends Controller
                     'date' => $rentalPayment->cheque->cheque_date->toDateString(),
                 ] : null,
                 'canVoid' => ! $rentalPayment->isVoid() && $rentalPayment->cheque_id === null,
+                'proofImageUrl' => $rentalPayment->proofImageUrl(),
             ],
             'rental' => [
                 ...RoomRentalController::listDetails($rental, $rental->rentStanding()),
                 'client' => $rental->client->only(['id', 'name', 'phone', 'email', 'id_type', 'id_number']),
             ],
         ]);
+    }
+
+    /**
+     * The photo proving a receipt was paid: the cash receipt or a screenshot
+     * of the transfer, for staff of the receipt's company only.
+     */
+    public function proof(Request $request, RentalPayment $rentalPayment): StreamedResponse
+    {
+        $this->ensureSameCompany($request, $rentalPayment);
+
+        $path = $rentalPayment->proof_image_path;
+
+        abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
+
+        return Storage::disk(Cheque::IMAGE_DISK)->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
     }
 
     /**

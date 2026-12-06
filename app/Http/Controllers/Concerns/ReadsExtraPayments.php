@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\Cheque;
 use App\Models\Commission;
+use App\Models\Contract;
 use App\Models\Deposit;
 use App\Models\ExtraIncome;
+use App\Models\RoomRental;
 use App\Models\Settlement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -27,8 +30,18 @@ trait ReadsExtraPayments
             'property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code']),
             'client' => fn ($query) => $query->withTrashed()->select(['id', 'name']),
             'agreement' => fn ($query) => $query,
-            'settlements' => fn ($query) => $query->with('createdBy:id,name')->orderBy('settled_on')->orderBy('id'),
+            'settlements' => fn ($query) => $query->with(self::settlementRelations())->orderBy('settled_on')->orderBy('id'),
         ];
+    }
+
+    /**
+     * The relations settlementDetails() reads.
+     *
+     * @return list<string>
+     */
+    public static function settlementRelations(): array
+    {
+        return ['createdBy:id,name', 'payment:id,payment_number', 'rentalPayment:id,receipt_number,status'];
     }
 
     /**
@@ -124,7 +137,7 @@ trait ReadsExtraPayments
             'count' => $settlements()->count(),
             'amount' => round((float) $settlements()->sum('amount'), 2),
             'rows' => $settlements()
-                ->with(['createdBy:id,name', 'settleable.property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code'])])
+                ->with([...self::settlementRelations(), 'settleable.property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code'])])
                 ->orderByDesc('settled_on')
                 ->orderByDesc('id')
                 ->limit($limit)
@@ -176,22 +189,67 @@ trait ReadsExtraPayments
             'chequeNumber' => $record->cheque_number,
             'bankName' => $record->bank_name,
             'chequeDate' => $record->cheque_date?->toDateString(),
+            'frontImageUrl' => $record->proofImageUrl('front'),
+            'backImageUrl' => $record->proofImageUrl('back'),
             'notes' => $record->notes,
             'client' => $record->client?->only(['id', 'name']),
             'property' => $record->property?->only(['id', 'name', 'code']),
             'agreement' => self::agreementLink($record->agreement),
+            'rentUse' => $record instanceof Deposit ? self::rentUse($record) : null,
         ];
     }
 
     /**
-     * @return array{type: string, id: int, number: string}|null
+     * What using a held deposit for rent can do: the most it can pay and,
+     * for a contract, the cheques still to come, the last first, which it
+     * would stand in for. Null when the deposit is not held.
+     *
+     * @return array{max: float, cheques: ?list<array{id: int, sequence: int, chequeDate: string, amount: float, status: string, number: ?string}>}|null
+     */
+    public static function rentUse(Deposit $deposit): ?array
+    {
+        $agreement = $deposit->agreement;
+
+        if ($deposit->remaining() <= 0 || ! ($agreement instanceof Contract || $agreement instanceof RoomRental)) {
+            return null;
+        }
+
+        return [
+            'max' => $deposit->rentItCanPay(),
+            'cheques' => $agreement instanceof Contract && $agreement->status !== 'draft'
+                ? $agreement->chequesLeftForDeposit()->map(fn (Cheque $cheque) => [
+                    'id' => $cheque->id,
+                    'sequence' => $cheque->sequence,
+                    'chequeDate' => $cheque->cheque_date->toDateString(),
+                    'amount' => (float) $cheque->amount,
+                    'status' => $cheque->status,
+                    'number' => $cheque->cheque_number,
+                ])->values()->all()
+                : null,
+        ];
+    }
+
+    /**
+     * The agreement with when it ends: a contract's end date (or the day it
+     * was stopped), a short-term rental's move-out day (none while it runs),
+     * and whether it is over, so a deposit due back stands out.
+     *
+     * @return array{type: string, id: int, number: string, endsOn: ?string, isOver: bool}|null
      */
     public static function agreementLink(?Model $agreement): ?array
     {
+        $endsOn = match (true) {
+            $agreement instanceof Contract => $agreement->terminated_on ?? $agreement->end_date,
+            $agreement instanceof RoomRental => $agreement->moved_out_on,
+            default => null,
+        };
+
         return $agreement ? [
             'type' => $agreement->getMorphClass(),
             'id' => $agreement->getKey(),
             'number' => $agreement->getAttribute($agreement::NUMBER_COLUMN),
+            'endsOn' => $endsOn?->toDateString(),
+            'isOver' => in_array($agreement->status, ['ended', 'terminated'], true),
         ] : null;
     }
 
@@ -202,13 +260,23 @@ trait ReadsExtraPayments
     {
         return [
             'id' => $settlement->id,
+            'type' => $settlement->type,
             'settledOn' => $settlement->settled_on->toDateString(),
             'amount' => (float) $settlement->amount,
             'paidTo' => $settlement->paid_to,
             'method' => $settlement->method,
+            'reason' => $settlement->reason,
             'reference' => $settlement->reference,
             'notes' => $settlement->notes,
             'by' => $settlement->createdBy?->name,
+            'frontImageUrl' => $settlement->proofImageUrl('front'),
+            'backImageUrl' => $settlement->proofImageUrl('back'),
+            'chequeCount' => count($settlement->cheque_changes ?? []),
+            'payment' => match (true) {
+                $settlement->payment !== null => ['number' => $settlement->payment->payment_number, 'href' => route('payments.show', $settlement->payment_id)],
+                $settlement->rentalPayment !== null => ['number' => $settlement->rentalPayment->receipt_number, 'href' => route('rental-payments.show', $settlement->rental_payment_id)],
+                default => null,
+            },
         ];
     }
 }

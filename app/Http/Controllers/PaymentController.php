@@ -37,14 +37,14 @@ class PaymentController extends Controller
         }
 
         $period = $this->periodFilter($request);
-        $filters = [...$this->listFilters($request, ['method' => Payment::METHODS, 'status' => Payment::STATUSES]), 'period' => $period['value']];
+        $filters = [...$this->listFilters($request, ['method' => Payment::LISTED_METHODS, 'status' => Payment::STATUSES]), 'period' => $period['value']];
 
         return Inertia::render('Payments/Index', [
             'company' => ['currency' => $company->default_currency],
             'filters' => $filters,
             'period' => $period,
             'facets' => [
-                'method' => $this->facetOptions(Payment::METHODS, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'method'), 'method')),
+                'method' => $this->facetOptions(Payment::LISTED_METHODS, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'method'), 'method')),
                 'status' => $this->facetOptions(Payment::STATUSES, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'status'), 'status')),
             ],
             'summary' => $this->summary($company, $period),

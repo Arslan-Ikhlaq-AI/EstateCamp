@@ -68,13 +68,12 @@ class ExtraPaymentController extends Controller
             'extraIncome' => [
                 'figures' => $this->moneyFigures($records('extra_income')),
                 'rows' => $this->inManageOrder($records('extra_income'))
-                    ->with(['property:id,name,code', 'settlements' => fn ($query) => $query->with('createdBy:id,name')->orderBy('settled_on')->orderBy('id')])
+                    ->with(['property:id,name,code', 'settlements' => fn ($query) => $query->with(self::settlementRelations())->orderBy('settled_on')->orderBy('id')])
                     ->limit(self::LATEST_ROWS)
                     ->get()
                     ->map(fn (ExtraIncome $income) => ExtraIncomeController::details($income)),
             ],
             'settlements' => $this->settlementHistory(collect(Settlement::KINDS)->keys()->mapWithKeys(fn (string $kind) => [$kind => $records($kind)])->all(), self::SETTLEMENT_ROWS),
-            'settlementMethods' => Settlement::METHODS,
         ]);
     }
 

@@ -157,6 +157,36 @@ class Cheque extends Model
     }
 
     /**
+     * The periods of a schedule paid `$perYear` times a year (one to twelve),
+     * falling whole months from `$start`: evenly when the count divides
+     * twelve (every three months for four a year), otherwise as evenly as
+     * whole months allow (five a year fall 0, 2, 4, 7 and 9 months into each
+     * year). The last one is cut short at `$end`.
+     *
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
+     */
+    public static function yearlyPeriods(CarbonInterface $start, CarbonInterface $end, int $perYear): array
+    {
+        $start = $start->toImmutable()->startOfDay();
+        $end = $end->toImmutable()->startOfDay();
+        $monthsIn = fn (int $index) => 12 * intdiv($index, $perYear) + intdiv(12 * ($index % $perYear), $perYear);
+        $periods = [];
+
+        for ($index = 0; $index < 600; $index++) {
+            $from = $start->addMonthsNoOverflow($monthsIn($index));
+
+            if ($from->gt($end)) {
+                break;
+            }
+
+            $to = $start->addMonthsNoOverflow($monthsIn($index + 1))->subDay();
+            $periods[] = [$from, $to->gt($end) ? $end : $to];
+        }
+
+        return $periods;
+    }
+
+    /**
      * The agreement year that today falls in (the first one before it starts,
      * the last one after it ends). Cheques dated up to the end of this year
      * must be collected now, with their photo; later ones can follow.

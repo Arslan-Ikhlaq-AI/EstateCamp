@@ -1,27 +1,117 @@
-import { amcNavTitle, VISIT_STATUS_ICONS } from '@/Components/AmcBadges';
+import { amcNavTitle, ContractStateBadge, SERVICE_ICONS, VISIT_STATUS_ICONS } from '@/Components/AmcBadges';
 import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
 import RecordList, { ListEmpty, NoCompany } from '@/Components/RecordList';
 import StatCard from '@/Components/StatCard';
-import VisitSchedule, { useVisitTiming } from '@/Components/VisitSchedule';
+import VisitSchedule, { AddVisitsDialog, useVisitTiming, VisitProgress } from '@/Components/VisitSchedule';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
-import { Head } from '@inertiajs/react';
-import { BellRingIcon, Building2Icon, CalendarCheckIcon, CalendarClockIcon, CalendarDaysIcon, CircleAlertIcon, ClipboardCheckIcon, FileStackIcon, SirenIcon } from 'lucide-react';
+import { Head, Link, router } from '@inertiajs/react';
+import {
+    BellRingIcon,
+    Building2Icon,
+    CalendarCheckIcon,
+    CalendarClockIcon,
+    CalendarDaysIcon,
+    CalendarPlusIcon,
+    CircleAlertIcon,
+    ClipboardCheckIcon,
+    ExternalLinkIcon,
+    FileStackIcon,
+    SirenIcon,
+    XIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 
 const DUE_ICONS = { overdue: CircleAlertIcon, alert: BellRingIcon, this_week: CalendarClockIcon, next_30_days: CalendarDaysIcon };
+
+/**
+ * The one contract the list is narrowed to: what it is and where, its
+ * term, how far its schedule has got, with a way to open it, add its
+ * visits, or go back to every contract.
+ */
+function FocusedContract({ contract, addButton }) {
+    const { t, formatDate } = useTranslation();
+    const Icon = SERVICE_ICONS[contract.service] ?? FileStackIcon;
+
+    return (
+        <section aria-label={t('amcs.visitsPage.focus.label', { number: contract.number })} className="flex flex-col gap-4 rounded-xl bg-card p-4 shadow-(--card-shadow) ring-1 ring-foreground/10 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-cyan/10 text-brand-ink">
+                        <Icon className="size-5" />
+                    </span>
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-heading text-base font-bold">{t('amcs.visitsPage.focus.label', { number: contract.number })}</h2>
+                            <ContractStateBadge state={contract.state} />
+                        </div>
+                        <p dir="auto" className="truncate text-[0.8125rem] text-muted-foreground">
+                            {[t(amcNavTitle(contract.service)), contract.property, contract.vendor].filter(Boolean).join(' · ')}
+                        </p>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                            {t('amcs.visitsPage.focus.term', { start: formatDate(contract.startDate), end: formatDate(contract.endDate) })} ·{' '}
+                            {t(`amcs.visitFrequencies.${contract.visitFrequency}`)}
+                        </p>
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={route('amc-visits.index')} />}>
+                        <XIcon data-icon="inline-start" />
+                        {t('amcs.visitsPage.focus.showAll')}
+                    </Button>
+                    <Button variant="outline" size="sm" nativeButton={false} render={<Link href={contract.url} />}>
+                        <ExternalLinkIcon data-icon="inline-start" />
+                        {t('amcs.visitsPage.focus.open')}
+                    </Button>
+                    {contract.canSchedule && addButton}
+                </div>
+            </div>
+            {contract.progress.total > 0 && <VisitProgress progress={contract.progress} />}
+            {!contract.canSchedule && contract.progress.open === 0 && ['expired', 'cancelled'].includes(contract.state) && (
+                <p className="text-[0.8125rem] text-muted-foreground">{t('amcs.visitsPage.focus.closed')}</p>
+            )}
+        </section>
+    );
+}
 
 /**
  * Every visit on the maintenance contractors' schedules, such as the pest
  * control company's treatments, across every property: what is overdue
  * or close, what is coming up and what was done, with each visit updated
- * from the list.
+ * from the list, and new ones added to any contract. The contracts to add
+ * them to (`schedulable`) are only fetched when Add visits is pressed.
+ * Narrowed to one contract (`focus`), the list is that contract's visit
+ * schedule, and Add visits starts with it.
  */
-export default function Visits({ company, filters, period, facets, summary, visits }) {
+export default function Visits({ company, filters, period, facets, summary, focus, visits, schedulable }) {
     const { t, formatNumber, formatDate } = useTranslation();
+    const can = useCan();
     const timing = useVisitTiming();
+    const [isAddingVisits, setIsAddingVisits] = useState(false);
+    const [isLoadingContracts, setIsLoadingContracts] = useState(false);
     const title = t('amcs.visitsPage.title');
     const needsAttention = company ? summary.overdue + summary.due : 0;
+
+    const openAddVisits = () =>
+        router.reload({
+            only: ['schedulable'],
+            onStart: () => setIsLoadingContracts(true),
+            onSuccess: () => setIsAddingVisits(true),
+            onFinish: () => setIsLoadingContracts(false),
+        });
+
+    const addButton = (size) =>
+        company &&
+        can('amc_visits.manage') && (
+            <Button size={size} onClick={openAddVisits} disabled={isLoadingContracts}>
+                {isLoadingContracts ? <Spinner data-icon="inline-start" /> : <CalendarPlusIcon data-icon="inline-start" />}
+                {t('amcs.schedule.add')}
+            </Button>
+        );
 
     return (
         <DashboardLayout>
@@ -32,6 +122,7 @@ export default function Visits({ company, filters, period, facets, summary, visi
                 title={title}
                 count={visits?.total}
                 description={t('amcs.visitsPage.description')}
+                actions={!focus?.canSchedule && addButton()}
             />
 
             <FlashMessages />
@@ -81,6 +172,8 @@ export default function Visits({ company, filters, period, facets, summary, visi
                         />
                     </section>
 
+                    {focus && <FocusedContract contract={focus} addButton={addButton('sm')} />}
+
                     <RecordList
                         routeName="amc-visits.index"
                         filters={filters}
@@ -91,15 +184,23 @@ export default function Visits({ company, filters, period, facets, summary, visi
                             service: facets.service
                                 .filter((option) => option.count > 0 || filters.service.includes(option.value))
                                 .map((option) => ({ ...option, label: t(amcNavTitle(option.value)), icon: FileStackIcon })),
+                            contract: facets.contract
+                                .filter((option) => option.count > 0 || filters.contract.includes(option.value))
+                                .map((option) => ({
+                                    ...option,
+                                    label: option.property ? `${option.label} · ${option.property}` : option.label,
+                                    icon: SERVICE_ICONS[option.service] ?? FileStackIcon,
+                                })),
                             properties: facets.properties.map((option) => ({ ...option, icon: Building2Icon })),
                         }}
                         labels={{
                             due: t('amcs.visitsPage.filters.due'),
                             status: t('amcs.visitsPage.filters.status'),
                             service: t('amcs.visitsPage.filters.service'),
+                            contract: t('amcs.visitsPage.filters.contract'),
                             properties: t('amcs.filters.properties'),
                         }}
-                        only={['visits', 'facets', 'summary']}
+                        only={['visits', 'facets', 'summary', 'focus']}
                         paginator={visits}
                         searchLabel={t('amcs.visitsPage.searchLabel')}
                         searchPlaceholder={t('amcs.visitsPage.searchPlaceholder')}
@@ -108,6 +209,10 @@ export default function Visits({ company, filters, period, facets, summary, visi
                         <VisitSchedule visits={visits.data} showContract />
                     </RecordList>
                 </>
+            )}
+
+            {isAddingVisits && schedulable && (
+                <AddVisitsDialog contracts={schedulable} initialContractId={focus?.id ?? null} open onOpenChange={(open) => !open && setIsAddingVisits(false)} />
             )}
         </DashboardLayout>
     );

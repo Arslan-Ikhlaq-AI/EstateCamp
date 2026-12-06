@@ -19,8 +19,8 @@ function unitOf(line, properties) {
 }
 
 /**
- * A line's list price for a month: the room's, apartment's or shop's rent.
- * Null when the unit has none. Matches ContractLine::standardRent().
+ * A line's list price for a month: the room's, apartment's or shop's rent,
+ * which is what its last agreement let it at. Null when the unit has none.
  */
 export function standardRent(line, properties) {
     const unit = unitOf(line, properties);
@@ -45,30 +45,44 @@ export function standardTotal(lines, properties) {
 }
 
 /**
- * The lines with the contract's monthly rent shared between them, the way
- * ContractLine::shareRent() does it on save: in proportion to their list
- * prices when every unit has one, otherwise equally, the last line taking
- * what rounding leaves. New lines rent one unit, with VAT on a shop.
+ * The monthly rent divided equally into `count` shares, rounded to the fils,
+ * the last share taking what rounding leaves. Matches SharesRentEvenly::evenShares().
  */
-export function shareRent(lines, monthlyRent, properties) {
-    const total = Number(monthlyRent) || 0;
-    let weights = lines.map((line) => standardRent(line, properties));
-
-    if (weights.some((weight) => weight === null || weight <= 0)) {
-        weights = lines.map(() => 1);
+export function evenShares(monthlyRent, count) {
+    if (count < 1) {
+        return [];
     }
 
-    const sum = weights.reduce((acc, weight) => acc + weight, 0);
-    let left = total;
+    const total = Number(monthlyRent) || 0;
+    const share = round2(total / count);
 
-    return lines.map((line, index) => {
-        const share = index === lines.length - 1 ? round2(left) : round2((total * weights[index]) / sum);
-        left -= share;
+    return [...Array(count - 1).fill(share), round2(total - share * (count - 1))];
+}
 
-        return {
-            ...line,
-            monthly_rate: share,
-            vat_rate: line.vat_rate ?? (line.unit_type === 'shop' ? SHOP_VAT_RATE : 0),
-        };
-    });
+/**
+ * The lines with the contract's monthly rent shared equally between them,
+ * the way ContractLine::shareRent() does it on save; each unit takes its
+ * share as its monthly rent. New lines rent one unit, with VAT on a shop.
+ */
+export function shareRent(lines, monthlyRent) {
+    const shares = evenShares(monthlyRent, lines.length);
+
+    return lines.map((line, index) => ({
+        ...line,
+        monthly_rate: shares[index],
+        vat_rate: line.vat_rate ?? (line.unit_type === 'shop' ? SHOP_VAT_RATE : 0),
+    }));
+}
+
+/**
+ * What one payment comes to at `monthly` a month when the client pays
+ * `perYear` times a year, as [least, most]. They are the same when the count
+ * divides twelve (three months each for four a year); otherwise payments
+ * cover one month more or less (two or three months for five a year), as
+ * Cheque::yearlyPeriods() spaces them.
+ */
+export function paymentRange(monthly, perYear) {
+    const count = Number(perYear) || 12;
+
+    return [round2(monthly * Math.floor(12 / count)), round2(monthly * Math.ceil(12 / count))];
 }

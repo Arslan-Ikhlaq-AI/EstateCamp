@@ -12,7 +12,6 @@ use App\Models\Deposit;
 use App\Models\RentalPayment;
 use App\Models\Room;
 use App\Models\RoomRental;
-use App\Models\Settlement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -136,7 +135,7 @@ class RoomRentalController extends Controller
 
     /**
      * Rent the rooms to the company or person; a new one is added as a
-     * client. Unless the first payment is left for later, the first month's
+     * client. Each room takes an equal share of the monthly rent. Unless the first payment is left for later, the first month's
      * rent is recorded as paid today in cash or by transfer, or its cheque goes
      * to the cheque register. Any commission and deposit are kept apart.
      */
@@ -160,6 +159,7 @@ class RoomRentalController extends Controller
             ])->save();
             $rental->rooms()->attach($request->validated('room_ids'), ['company_id' => $company->id]);
             $rental->recountRooms();
+            $rental->priceRooms();
 
             if ($request->validated('first_payment') === 'now') {
                 $this->recordFirstPayment($rental, $request);
@@ -228,7 +228,6 @@ class RoomRentalController extends Controller
             'chequeStatuses' => ChequeController::statusOptions(),
             'methods' => RentalPayment::METHODS,
             'refundMethods' => RoomRental::REFUND_METHODS,
-            'settlementMethods' => Settlement::METHODS,
         ]);
     }
 
@@ -265,8 +264,9 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * Save a rental's new terms. Once rent has been paid its amount and
-     * start date stay as they are, so receipts keep meaning what they said.
+     * Save a rental's new terms; a running rental's rooms take their new
+     * share of the rent. Once rent has been paid its amount and start date
+     * stay as they are, so receipts keep meaning what they said.
      *
      * @throws ValidationException When the rent or start date change after rent was paid.
      */
@@ -282,6 +282,10 @@ class RoomRentalController extends Controller
         DB::transaction(function () use ($request, $roomRental, $terms) {
             $roomRental->fill($terms)->save();
             $roomRental->recountRooms();
+
+            if ($roomRental->isActive()) {
+                $roomRental->priceRooms();
+            }
             $roomRental->syncCommission($request->commissionTerms(), $request->user());
             $roomRental->syncDeposit($request->depositTerms(), $request->user());
         });
@@ -290,13 +294,18 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * Move the tenant out, handing back any deposit.
+     * Move the tenant out, handing back any deposit with its proof.
      */
     public function end(RoomRentalEndRequest $request, RoomRental $roomRental): RedirectResponse
     {
-        $refund = $request->filled('deposit_refunded') ? (float) $request->validated('deposit_refunded') : null;
+        $refund = [
+            'amount' => $request->filled('deposit_refunded') ? (float) $request->validated('deposit_refunded') : null,
+            'method' => $request->validated('deposit_refund_method'),
+            'front_image' => $request->file('deposit_refund_front'),
+            'back_image' => $request->file('deposit_refund_back'),
+        ];
 
-        $roomRental->end($request->date('moved_out_on'), $refund, $request->validated('deposit_refund_method'), $request->validated('note'), $request->user());
+        $roomRental->end($request->date('moved_out_on'), $refund, $request->validated('note'), $request->user());
 
         $standing = $roomRental->rentStanding();
         $owing = $standing['arrears'] > 0 ? " {$roomRental->client->name} still owes {$standing['arrears']} in rent." : '';
@@ -315,7 +324,7 @@ class RoomRentalController extends Controller
         return [
             'client:id,name,phone,client_type',
             'property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code']),
-            'rooms' => fn ($query) => $query->withTrashed()->select(['rooms.id', 'room_number', 'capacity'])->orderBy('room_number'),
+            'rooms' => fn ($query) => $query->withTrashed()->select(['rooms.id', 'room_number', 'capacity', 'block', 'floor_number'])->orderBy('room_number'),
         ];
     }
 
@@ -333,7 +342,7 @@ class RoomRentalController extends Controller
             'status' => $rental->status,
             'tenant' => $rental->client ? [...$rental->client->only(['id', 'name', 'phone']), 'type' => $rental->client->client_type] : null,
             'property' => $rental->property?->only(['id', 'name', 'code']),
-            'rooms' => $rental->rooms->map(fn (Room $room) => ['id' => $room->id, 'number' => $room->room_number, 'capacity' => $room->capacity])->values()->all(),
+            'rooms' => $rental->rooms->map(fn (Room $room) => ['id' => $room->id, 'number' => $room->room_number, 'capacity' => $room->capacity, 'block' => $room->block, 'floor' => $room->floor_number])->values()->all(),
             'monthlyRent' => (float) $rental->monthly_rent,
             'people' => $rental->people_count,
             'securityDeposit' => (float) $rental->security_deposit,
@@ -443,8 +452,9 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * The first month's rent: a receipt paid today in cash or by transfer, or
-     * a cheque into the cheque register.
+     * The first month's rent: a receipt paid today in cash or by transfer,
+     * keeping the photo of the receipt or transfer, or a cheque into the
+     * cheque register with photos of both sides.
      */
     private function recordFirstPayment(RoomRental $rental, RoomRentalRequest $request): void
     {
@@ -455,12 +465,21 @@ class RoomRentalController extends Controller
                 'cheque_number' => $request->validated('cheque_number'),
                 'bank_name' => $request->validated('bank_name'),
                 'account_holder' => $rental->client->name,
+                'front_image' => $request->file('payment_front_image'),
+                'back_image' => $request->file('payment_back_image'),
             ], $request->user());
 
             return;
         }
 
-        $rental->recordPayment(['paid_on' => today(), 'amount' => $rental->monthly_rent, 'purpose' => 'rent', 'method' => $request->validated('payment_method'), 'reference' => $request->validated('payment_reference')], $request->user());
+        $rental->recordPayment([
+            'paid_on' => today(),
+            'amount' => $rental->monthly_rent,
+            'purpose' => 'rent',
+            'method' => $request->validated('payment_method'),
+            'reference' => $request->validated('payment_reference'),
+            'proof_image' => $request->file('payment_front_image'),
+        ], $request->user());
     }
 
     /**

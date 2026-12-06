@@ -41,12 +41,12 @@ class ContractRequest extends CompanyScopedRequest
     {
         return [
             'client_mode' => ['required', Rule::in(['existing', 'new'])],
-            'client_id' => ['nullable', 'required_if:client_mode,existing', 'integer', $this->existsInCompany('clients'), $this->isCompanyClient()],
+            'client_id' => ['nullable', 'required_if:client_mode,existing', 'integer', $this->existsInCompany('clients')],
             ...$this->newClientRules(),
             'ejari_number' => ['nullable', 'string', 'max:50'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
-            'billing_cycle' => ['required', Rule::in(array_keys(Contract::BILLING_CYCLES))],
+            'payments_per_year' => ['required', 'integer', Rule::in(Contract::PAYMENTS_PER_YEAR)],
             'people_count' => ['required', 'integer', 'min:1', 'max:10000', $this->notFewerThanOccupants()],
             'payment_terms_days' => ['required', 'integer', 'between:0,120'],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
@@ -77,8 +77,9 @@ class ContractRequest extends CompanyScopedRequest
     }
 
     /**
-     * A client added from the contract form: a company with its trade
-     * licence and TRN, or a person with their ID, as on the client form.
+     * A client added from the contract form, as on the short-term rental
+     * form: a company needs its name and phone, a person their name, phone
+     * and ID.
      *
      * @return array<string, array<mixed>>
      */
@@ -89,15 +90,15 @@ class ContractRequest extends CompanyScopedRequest
 
         return [
             'new_client' => ['nullable', 'array'],
-            // Contracts are for companies; a person rents rooms short-term instead.
-            'new_client.client_type' => [Rule::requiredIf($isNew), 'nullable', Rule::in(['company'])],
+            'new_client.client_type' => [Rule::requiredIf($isNew), 'nullable', Rule::in(Client::TYPES)],
             'new_client.name' => [Rule::requiredIf($isNew), 'nullable', 'string', 'max:255'],
             'new_client.contact_person_name' => ['nullable', 'string', 'max:255'],
-            'new_client.phone' => ['nullable', 'string', 'max:40'],
+            'new_client.phone' => [Rule::requiredIf($isNew), 'nullable', 'string', 'max:40'],
             'new_client.email' => ['nullable', 'email', 'max:255'],
             'new_client.trade_license_number' => ['nullable', 'string', 'max:255'],
             'new_client.tax_registration_number' => ['nullable', 'digits:15'],
             'new_client.address' => ['nullable', 'string', 'max:2000'],
+            'new_client.nationality' => ['nullable', 'string', 'max:100'],
             'new_client.id_type' => [Rule::requiredIf($isIndividual), 'nullable', Rule::in(Client::ID_TYPES)],
             'new_client.id_number' => [
                 Rule::requiredIf($isIndividual), 'nullable', 'string', 'max:50',
@@ -122,7 +123,7 @@ class ContractRequest extends CompanyScopedRequest
             $isCompany = ($client['client_type'] ?? null) === 'company';
 
             // A company has no personal ID and a person no trade licence, TRN or contact person, so the form's leftovers for the other type are dropped.
-            $dropped = $isCompany ? ['id_type', 'id_number'] : ['trade_license_number', 'tax_registration_number', 'contact_person_name'];
+            $dropped = $isCompany ? ['id_type', 'id_number', 'nationality'] : ['trade_license_number', 'tax_registration_number', 'contact_person_name'];
 
             $this->merge([
                 'client_id' => null,
@@ -151,21 +152,6 @@ class ContractRequest extends CompanyScopedRequest
         });
 
         $this->merge(['lines' => $lines->all()]);
-    }
-
-    /**
-     * Contracts are made with companies. A contract already made with a
-     * person, before that rule, may keep them.
-     */
-    private function isCompanyClient(): Closure
-    {
-        return function (string $attribute, mixed $value, Closure $fail) {
-            $isCompany = Client::query()->whereKey($value)->where('client_type', 'company')->exists();
-
-            if (! $isCompany && (int) $value !== $this->route('contract')?->client_id) {
-                $fail('Contracts are for companies. Rent rooms to a person as a short-term rental instead.');
-            }
-        };
     }
 
     /**
@@ -294,6 +280,8 @@ class ContractRequest extends CompanyScopedRequest
             'client_id' => 'client',
             'new_client.client_type' => 'client type',
             'new_client.name' => 'client name',
+            'new_client.phone' => 'phone',
+            'new_client.nationality' => 'nationality',
             'new_client.email' => 'client email',
             'new_client.tax_registration_number' => 'tax registration number',
             'new_client.address' => 'client address',
@@ -302,7 +290,7 @@ class ContractRequest extends CompanyScopedRequest
             'documents.*.document_type' => 'document type',
             'documents.*.file' => 'file',
             'documents.*.expires_on' => 'expiry date',
-            'billing_cycle' => 'billing cycle',
+            'payments_per_year' => 'payments a year',
             'people_count' => 'number of people',
             'payment_terms_days' => 'payment terms',
             'lines.*.unit_type' => 'unit type',
@@ -324,8 +312,9 @@ class ContractRequest extends CompanyScopedRequest
     public function messages(): array
     {
         return [
+            ...$this->extraPaymentMessages(),
             'documents.*.file.required_without' => 'Upload the file.',
-            'new_client.client_type.in' => 'Contracts are for companies. Rent rooms to a person as a short-term rental instead.',
+            'new_client.id_number.unique' => 'A client with this ID number is already on file. Choose them as an existing person.',
             'lines.required' => 'Choose at least one room, apartment or shop the client rents.',
             'lines.*.start_date.after_or_equal' => 'A line cannot start before the contract.',
             'lines.*.end_date.before_or_equal' => 'A line cannot run past the end of the contract.',

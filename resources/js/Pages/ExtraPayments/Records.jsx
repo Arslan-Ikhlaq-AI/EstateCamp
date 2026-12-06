@@ -20,7 +20,7 @@ const ICONS = { commission: BadgeDollarSignIcon, deposit: ShieldCheckIcon };
  * contracts and short-term rentals: what came in, what was settled, how, and
  * what is left, with a Manage button on each row to receive or settle it.
  */
-export default function Records({ kind, company, filters, period, facets, properties, summary, settlements, records, settlementMethods }) {
+export default function Records({ kind, company, filters, period, facets, properties, summary, settlements, records }) {
     const { t, formatDate, formatMoney } = useTranslation();
     const Icon = ICONS[kind];
     const title = t(`extraPayments.pages.${kind}.title`);
@@ -37,7 +37,7 @@ export default function Records({ kind, company, filters, period, facets, proper
                 description={t(`extraPayments.pages.${kind}.description`)}
             />
 
-            <FlashMessages />
+            <FlashMessages errorKeys={['settlement', 'status']} />
 
             {company === null ? (
                 <NoCompany icon={Icon} />
@@ -69,7 +69,6 @@ export default function Records({ kind, company, filters, period, facets, proper
                                     record={record}
                                     description={[record.client?.name, record.property?.name].filter(Boolean).join(' · ')}
                                     currency={currency}
-                                    methods={settlementMethods}
                                     paidTo={kind === 'deposit' ? record.client?.name : ''}
                                 />
                             )}

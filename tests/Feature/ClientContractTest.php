@@ -38,7 +38,7 @@ function apartmentContractInput(Client $client, Apartment $apartment, array $ove
         'client_id' => $client->id,
         'start_date' => '2026-11-01',
         'end_date' => '2027-10-31',
-        'billing_cycle' => 'monthly',
+        'payments_per_year' => 12,
         'payment_terms_days' => 7,
         'security_deposit' => null,
         'monthly_rent' => 5200,
@@ -58,7 +58,7 @@ function existingContractInput(Contract $contract): array
     $lines = $contract->lines()->orderBy('id')->get();
 
     return [
-        ...$contract->only(['client_id', 'billing_cycle', 'payment_terms_days', 'security_deposit', 'people_count']),
+        ...$contract->only(['client_id', 'payments_per_year', 'payment_terms_days', 'security_deposit', 'people_count']),
         'start_date' => $contract->start_date->toDateString(),
         'end_date' => $contract->end_date->toDateString(),
         'monthly_rent' => $lines->sum(fn (ContractLine $line) => (float) $line->monthly_rate),
@@ -201,7 +201,7 @@ describe('contracts', function () {
         'a room another contract holds' => ['room', '101', 'lines.0.room_id'],
     ]);
 
-    test('shares one monthly rent between the units in proportion to their list prices', function () {
+    test('shares one monthly rent equally between the units and lets each unit at its share', function () {
         $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
         $room = $this->alQuoz->rooms()->where('room_number', '202')->sole();
         $room->update(['status' => 'active']);
@@ -218,8 +218,10 @@ describe('contracts', function () {
 
         $lines = Contract::where('contract_number', 'CTR-2026-0012')->sole()->lines()->orderBy('id')->get();
 
-        // The apartment lists at 5,200 and the room for six at 3,300.
-        expect($lines->map(fn (ContractLine $line) => (float) $line->monthly_rate)->all())->toBe([4894.12, 3105.88]);
+        // The apartment listed at 5,200 and the room for six at 3,300 before.
+        expect($lines->map(fn (ContractLine $line) => (float) $line->monthly_rate)->all())->toBe([4000.0, 4000.0])
+            ->and((float) $apartment->refresh()->monthly_rent)->toBe(4000.0)
+            ->and((float) $room->refresh()->monthly_rent)->toBe(4000.0);
     });
 
     test('refuses a unit from a different property than the line', function () {
@@ -324,13 +326,16 @@ describe('contracts', function () {
             ->and($renewal->lines()->count())->toBe(1);
     });
 
-    test('updates the contract\'s monthly rent', function () {
+    test('updates the contract\'s monthly rent and what its unit is let at', function () {
         $contract = Contract::where('contract_number', 'CTR-2026-0006')->sole();
         $input = [...existingContractInput($contract), 'monthly_rent' => 3900];
 
         $this->actingAs($this->superAdmin)->put(route('contracts.update', $contract), $input)->assertSessionHasNoErrors();
 
-        expect((float) $contract->lines()->value('monthly_rate'))->toBe(3900.0);
+        $line = $contract->lines()->sole();
+
+        expect((float) $line->monthly_rate)->toBe(3900.0)
+            ->and((float) ($line->room ?? $line->apartment ?? $line->shop)->monthly_rent)->toBe(3900.0);
     });
 
     test('drops a unit from a contract and frees it, as nobody checks in to it', function () {
@@ -423,29 +428,32 @@ test('adds a contract for a client created on the contract form, with its docume
     Storage::disk('public')->assertExists(str_replace('/storage/', '', $document->file_url));
 });
 
-test('makes new contracts only for companies, and still saves an older one a person holds', function () {
+test('makes contracts with a person too, a new one or one on file', function () {
     $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
     $person = Client::where('name', ClientSeeder::RAHUL)->sole();
-    $refused = 'Contracts are for companies. Rent rooms to a person as a short-term rental instead.';
+    $newPerson = ['client_type' => 'individual', 'name' => 'Omar Haddad', 'phone' => '+971 50 445 1290', 'id_type' => 'passport', 'id_number' => 'P1234567', 'nationality' => 'Jordanian'];
 
     $this->actingAs($this->superAdmin)
         ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $apartment, [
             'client_mode' => 'new',
-            'new_client' => ['client_type' => 'individual', 'name' => 'Omar Haddad', 'id_type' => 'passport', 'id_number' => 'P1234567'],
+            'new_client' => ['client_type' => 'individual', 'name' => 'Omar Haddad'],
         ]))
-        ->assertSessionHasErrors(['new_client.client_type' => $refused]);
+        ->assertSessionHasErrors(['new_client.phone', 'new_client.id_type', 'new_client.id_number']);
 
     $this->actingAs($this->superAdmin)
-        ->post(route('contracts.store'), apartmentContractInput($person, $apartment, ['client_mode' => 'existing']))
-        ->assertSessionHasErrors(['client_id' => $refused]);
-
-    expect(Client::where('name', 'Omar Haddad')->exists())->toBeFalse();
-
-    $older = Contract::where('contract_number', 'CTR-2026-0006')->sole();
+        ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $apartment, ['client_mode' => 'new', 'new_client' => $newPerson]))
+        ->assertSessionHasNoErrors();
 
     $this->actingAs($this->superAdmin)
-        ->put(route('contracts.update', $older), [...existingContractInput($older), 'client_mode' => 'existing'])
-        ->assertSessionDoesntHaveErrors('client_id');
+        ->post(route('contracts.store'), apartmentContractInput($person, $apartment, ['client_mode' => 'existing', 'start_date' => '2027-11-01', 'end_date' => '2028-10-31']))
+        ->assertSessionHasNoErrors();
+
+    $omar = Client::where('name', 'Omar Haddad')->sole();
+
+    expect($omar->only(['client_type', 'phone', 'id_type', 'id_number', 'nationality', 'status']))
+        ->toBe(['client_type' => 'individual', 'phone' => '+971 50 445 1290', 'id_type' => 'passport', 'id_number' => 'P1234567', 'nationality' => 'Jordanian', 'status' => 'active'])
+        ->and($omar->contracts()->sole()->lines()->sole()->apartment_id)->toBe($apartment->id)
+        ->and($person->contracts()->whereDate('start_date', '2027-11-01')->exists())->toBeTrue();
 });
 
 test('shows which clients rent which units of a property', function () {

@@ -2,11 +2,15 @@
 
 use App\Models\Company;
 use App\Models\SalaryPayment;
+use App\Models\SalaryPayout;
 use App\Models\StaffAttendance;
 use App\Models\StaffMember;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\PortfolioSeeder;
 use Database\Seeders\PropertySeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -83,8 +87,14 @@ test('works out each salary for the days employed, less absences', function () {
     $full = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Full month', 'joined_on' => '2025-01-01', 'basic_salary' => 2500, 'transport_allowance' => 500]);
     $joiner = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Joined mid-month', 'joined_on' => '2026-09-11', 'basic_salary' => 3000]);
     $leaver = StaffMember::factory()->for($this->company)->left('2026-09-10')->create(['full_name' => 'Left mid-month', 'joined_on' => '2025-01-01', 'basic_salary' => 3000]);
+    $mostlyAway = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Worked three days', 'joined_on' => '2025-01-01', 'basic_salary' => 3000]);
+    $awayAllMonth = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Away all month', 'joined_on' => '2025-01-01', 'basic_salary' => 3000]);
+    StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'No salary set', 'joined_on' => '2025-01-01', 'basic_salary' => 0]);
     StaffMember::factory()->for($this->company)->left('2026-08-31')->create(['full_name' => 'Left before']);
     StaffMember::factory()->create(['full_name' => 'Another company']);
+
+    markAttendance($mostlyAway, 'unpaid_leave', array_map(fn (int $day) => sprintf('2026-09-%02d', $day), range(4, 30)));
+    markAttendance($awayAllMonth, 'unpaid_leave', array_map(fn (int $day) => sprintf('2026-09-%02d', $day), range(1, 30)));
 
     markAttendance($full, 'absent', ['2026-09-03', '2026-09-17']);
     markAttendance($full, 'half_day', ['2026-09-08']);
@@ -100,7 +110,8 @@ test('works out each salary for the days employed, less absences', function () {
 
     $salary = fn (StaffMember $member) => SalaryPayment::where('staff_member_id', $member->id)->sole();
 
-    expect(SalaryPayment::count())->toBe(3)
+    // Nobody is listed with nothing due: the one away all month and the one with no salary.
+    expect(SalaryPayment::count())->toBe(4)
         ->and($salary($full)->only(['payable_days', 'days_in_month', 'status']))->toBe(['payable_days' => 30, 'days_in_month' => 30, 'status' => 'pending'])
         ->and((float) $salary($full)->earned_salary)->toBe(3000.0)
         ->and((float) $salary($full)->absence_deduction)->toBe(250.0)
@@ -109,27 +120,33 @@ test('works out each salary for the days employed, less absences', function () {
         ->and($salary($joiner)->payable_days)->toBe(20)
         ->and((float) $salary($joiner)->net_pay)->toBe(2000.0)
         ->and($salary($leaver)->payable_days)->toBe(10)
-        ->and((float) $salary($leaver)->net_pay)->toBe(1000.0);
+        ->and((float) $salary($leaver)->net_pay)->toBe(1000.0)
+        ->and((float) $salary($mostlyAway)->net_pay)->toBe(300.0);
 
     $this->actingAs($this->admin)
         ->get(route('payroll.index', ['month' => '2026-09']))
         ->assertInertia(fn (Assert $page) => $page
             ->component('Staff/Payroll')
-            ->has('salaries', 3)
-            ->where('summary.net', 5750)
-            ->where('summary.pending.count', 3)
-            ->where('notPrepared', 0)
+            ->has('salaries', 4)
+            ->where('summary.net', 6050)
+            ->where('summary.paid', ['count' => 0, 'amount' => 0])
+            ->where('summary.remaining', ['count' => 4, 'amount' => 6050])
+            ->where('summary.statuses', ['pending' => 4, 'partial' => 0, 'paid' => 0])
+            ->where('nothingDue', [['id' => $awayAllMonth->id, 'name' => 'Away all month'], ['id' => StaffMember::where('full_name', 'No salary set')->value('id'), 'name' => 'No salary set']])
+            ->where('canPrepare', false)
         );
 });
 
-test('preparing again picks up new attendance and staff, keeping additions and paid salaries', function () {
+test('opening a month works it out again, keeping additions and salaries paid in part or in full', function () {
     $full = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000]);
     $paid = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000, 'salary_payment_method' => 'cash']);
+    $partly = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000]);
 
     $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-09'])->assertSessionHasNoErrors();
 
     $fullSalary = SalaryPayment::where('staff_member_id', $full->id)->sole();
     $paidSalary = SalaryPayment::where('staff_member_id', $paid->id)->sole();
+    $partlySalary = SalaryPayment::where('staff_member_id', $partly->id)->sole();
 
     $this->actingAs($this->admin)
         ->put(route('payroll.update', $fullSalary), ['additions' => 300, 'deductions' => 5000])
@@ -140,48 +157,158 @@ test('preparing again picks up new attendance and staff, keeping additions and p
         ->assertSessionHasNoErrors();
 
     $this->actingAs($this->admin)
-        ->post(route('payroll.pay', $paidSalary), ['paid_on' => '2026-10-01'])
+        ->post(route('payroll.pay', $paidSalary), ['paid_on' => '2026-10-01', 'amount' => 3000])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll.pay', $partlySalary), ['paid_on' => '2026-10-01', 'amount' => 1000, 'payment_method' => 'cash'])
         ->assertSessionHasNoErrors();
 
     expect((float) $fullSalary->refresh()->net_pay)->toBe(3200.0)
         ->and($paidSalary->refresh()->isPaid())->toBeTrue()
         ->and($paidSalary->payment_method)->toBe('cash')
-        ->and($paidSalary->paid_by)->toBe($this->admin->id);
+        ->and($paidSalary->paid_by)->toBe($this->admin->id)
+        ->and($partlySalary->refresh()->status)->toBe('partial');
 
     markAttendance($full, 'absent', ['2026-09-14']);
     markAttendance($paid, 'absent', ['2026-09-14']);
+    markAttendance($partly, 'absent', ['2026-09-14']);
     $paid->update(['basic_salary' => 9000]);
     $newcomer = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2026-09-21', 'basic_salary' => 3000]);
 
+    // Opening the month is enough: nobody has to prepare it again.
     $this->actingAs($this->admin)
         ->get(route('payroll.index', ['month' => '2026-09']))
-        ->assertInertia(fn (Assert $page) => $page->where('notPrepared', 1));
-
-    $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-09'])->assertSessionHasNoErrors();
+        ->assertInertia(fn (Assert $page) => $page->has('salaries', 4)->where('nothingDue', []));
 
     expect((float) $fullSalary->refresh()->net_pay)->toBe(3100.0)
         ->and((float) $fullSalary->additions)->toBe(300.0)
         ->and($fullSalary->note)->toBe('Overtime, less advance')
         ->and((float) $paidSalary->refresh()->net_pay)->toBe(3000.0)
+        ->and((float) $partlySalary->refresh()->net_pay)->toBe(3000.0)
         ->and((float) SalaryPayment::where('staff_member_id', $newcomer->id)->sole()->net_pay)->toBe(1000.0);
 
     $this->actingAs($this->admin)->put(route('payroll.update', $paidSalary), ['additions' => 50])->assertSessionHasErrors('salary');
-    $this->actingAs($this->admin)->post(route('payroll.pay', $paidSalary), ['paid_on' => '2026-10-02'])->assertSessionHasErrors('salary');
+    $this->actingAs($this->admin)->post(route('payroll.pay', $paidSalary), ['paid_on' => '2026-10-02', 'amount' => 10])->assertSessionHasErrors('salary');
+});
+
+test('pays a salary in parts with an optional proof, then marks it unpaid again', function () {
+    Storage::fake(SalaryPayout::PROOF_DISK);
+    $member = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Ravi Kumar', 'joined_on' => '2025-01-01', 'basic_salary' => 3000]);
+    $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-09'])->assertSessionHasNoErrors();
+    $salary = SalaryPayment::where('staff_member_id', $member->id)->sole();
+    $pay = fn (array $input) => $this->actingAs($this->admin)->post(route('payroll.pay', $salary), ['paid_on' => '2026-10-01', 'payment_method' => 'bank_transfer', ...$input]);
+
+    $pay([])->assertSessionHasErrors('amount');
+    $pay(['amount' => 3000.01])->assertSessionHasErrors('amount');
+    $pay(['amount' => 1000, 'proof' => UploadedFile::fake()->create('salary.zip', 10)])->assertSessionHasErrors('proof');
+
+    $pay(['amount' => 1000, 'reference' => 'TRX-1', 'proof' => UploadedFile::fake()->image('transfer.jpg')])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', '1,000.00 paid towards Ravi Kumar\'s salary. 2,000.00 is still to pay.');
+
+    $first = SalaryPayout::sole();
+
+    expect($salary->refresh()->only(['status', 'reference']))->toBe(['status' => 'partial', 'reference' => 'TRX-1'])
+        ->and((float) $salary->amount_paid)->toBe(1000.0)
+        ->and($salary->remaining())->toBe(2000.0)
+        ->and($first->proof_name)->toBe('transfer.jpg');
+    Storage::disk(SalaryPayout::PROOF_DISK)->assertExists($first->proof_path);
+
+    // Partly paid, it can still take a bonus, but not drop below what was paid.
+    $this->actingAs($this->admin)->put(route('payroll.update', $salary), ['deductions' => 2500])->assertSessionHasErrors('deductions');
+    $this->actingAs($this->admin)->put(route('payroll.update', $salary), ['additions' => 200])->assertSessionHasNoErrors();
+
+    // The proof is optional.
+    $pay(['amount' => 2200, 'paid_on' => '2026-10-05', 'payment_method' => 'cash'])->assertSessionHasNoErrors();
+
+    expect($salary->refresh()->status)->toBe('paid')
+        ->and((float) $salary->amount_paid)->toBe(3200.0)
+        ->and($salary->paid_on->toDateString())->toBe('2026-10-05')
+        ->and($salary->payment_method)->toBe('cash');
 
     $this->actingAs($this->admin)
-        ->post(route('payroll.pay-all'), ['month' => '2026-09', 'paid_on' => '2026-10-02', 'payment_method' => 'bank_transfer', 'reference' => 'WPS-202609'])
-        ->assertSessionHasNoErrors();
+        ->get(route('payroll.index', ['month' => '2026-09']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.paid', ['count' => 1, 'amount' => 3200])
+            ->where('summary.remaining', ['count' => 0, 'amount' => 0])
+            ->has('salaries.0.payouts', 2)
+            ->where('salaries.0.payouts.0.amount', 1000)
+            ->where('salaries.0.payouts.0.proofUrl', route('payroll.proof', [$salary, $first]))
+            ->where('salaries.0.payouts.1.proofUrl', null)
+        );
 
-    expect(SalaryPayment::where('status', 'pending')->count())->toBe(0)
-        ->and($fullSalary->refresh()->reference)->toBe('WPS-202609')
-        ->and($paidSalary->refresh()->paid_on->toDateString())->toBe('2026-10-01');
+    $this->actingAs($this->admin)->get(route('payroll.proof', [$salary, $first]))->assertOk();
 
+    // Each payment goes out of the cash flow on its own day.
+    $this->actingAs($this->admin)
+        ->get(route('payments.overview', ['period' => '2026-10']))
+        ->assertInertia(fn (Assert $page) => $page->where('totals.salary', ['count' => 2, 'amount' => 3200]));
+
+    $this->actingAs($this->admin)->post(route('payroll.unpay', $salary))->assertSessionHasNoErrors();
+
+    expect($salary->refresh()->status)->toBe('pending')
+        ->and((float) $salary->amount_paid)->toBe(0.0)
+        ->and($salary->paid_on)->toBeNull()
+        ->and(SalaryPayout::count())->toBe(0);
+    Storage::disk(SalaryPayout::PROOF_DISK)->assertMissing($first->proof_path);
+
+    $this->actingAs($this->admin)->post(route('payroll.unpay', $salary))->assertSessionHasErrors('salary');
+});
+
+test('pays what is left of every salary in a month at once, with one proof for all', function () {
+    Storage::fake(SalaryPayout::PROOF_DISK);
+    $partly = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000]);
+    $unpaid = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 2000, 'salary_payment_method' => 'cash']);
+    $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-09'])->assertSessionHasNoErrors();
+    $partlySalary = SalaryPayment::where('staff_member_id', $partly->id)->sole();
+    $unpaidSalary = SalaryPayment::where('staff_member_id', $unpaid->id)->sole();
+
+    $partlySalary->recordPayout(CarbonImmutable::parse('2026-09-15'), 500, 'cash', by: $this->admin);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll.pay-all'), ['month' => '2026-09', 'paid_on' => '2026-10-02', 'reference' => 'WPS-202609', 'proof' => UploadedFile::fake()->create('wps.pdf', 50, 'application/pdf')])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', '2 salaries for September 2026 paid in full, 4,500.00 in total.');
+
+    $batch = SalaryPayout::whereDate('paid_on', '2026-10-02')->get();
+
+    expect($partlySalary->refresh()->status)->toBe('paid')
+        ->and($unpaidSalary->refresh()->status)->toBe('paid')
+        ->and($batch->pluck('amount', 'salary_payment_id')->map(fn ($amount) => (float) $amount)->all())->toBe([$partlySalary->id => 2500.0, $unpaidSalary->id => 2000.0])
+        ->and($unpaidSalary->payment_method)->toBe('cash')
+        ->and($batch->pluck('proof_path')->unique())->toHaveCount(1);
+
+    // The proof shared by the month stays until no payment uses it.
+    $partlySalary->markUnpaid();
+    Storage::disk(SalaryPayout::PROOF_DISK)->assertExists($batch->first()->proof_path);
+    $unpaidSalary->markUnpaid();
+    Storage::disk(SalaryPayout::PROOF_DISK)->assertMissing($batch->first()->proof_path);
+
+    $this->actingAs($this->admin)->post(route('payroll.pay-all'), ['month' => '2026-09', 'paid_on' => '2026-10-02'])->assertSessionHasNoErrors();
     $this->actingAs($this->admin)->post(route('payroll.pay-all'), ['month' => '2026-09', 'paid_on' => '2026-10-02'])->assertSessionHasErrors('salary');
+});
 
-    $this->actingAs($this->admin)->post(route('payroll.unpay', $fullSalary))->assertSessionHasNoErrors();
+test('works a month out as it opens from the payroll\'s first month on, and earlier ones only when asked', function () {
+    // The company started using the app in October 2026.
+    $member = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000]);
 
-    expect($fullSalary->refresh()->isPaid())->toBeFalse()
-        ->and($fullSalary->paid_on)->toBeNull();
+    $this->actingAs($this->admin)
+        ->get(route('payroll.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('month', '2026-10')->has('salaries', 1)->where('salaries.0.staff.id', $member->id)->where('canPrepare', false));
+
+    $this->actingAs($this->admin)
+        ->get(route('payroll.index', ['month' => '2026-08']))
+        ->assertInertia(fn (Assert $page) => $page->has('salaries', 0)->where('canPrepare', true)->where('nothingDue', []));
+
+    expect(SalaryPayment::whereDate('period', '2026-08-01')->exists())->toBeFalse();
+
+    $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-08'])->assertSessionHasNoErrors();
+
+    // Preparing August makes it the first month, so September now opens worked out.
+    $this->actingAs($this->admin)
+        ->get(route('payroll.index', ['month' => '2026-09']))
+        ->assertInertia(fn (Assert $page) => $page->has('salaries', 1)->where('canPrepare', false));
 });
 
 test('a payroll cannot be prepared for a month still to come, nor another company\'s salary touched', function () {
@@ -193,8 +320,10 @@ test('a payroll cannot be prepared for a month still to come, nor another compan
     $salary = SalaryPayment::sole();
 
     $this->actingAs($this->admin)->put(route('payroll.update', $salary), ['additions' => 100])->assertNotFound();
-    $this->actingAs($this->admin)->post(route('payroll.pay', $salary), ['paid_on' => '2026-10-01'])->assertNotFound();
+    $this->actingAs($this->admin)->post(route('payroll.pay', $salary), ['paid_on' => '2026-10-01', 'amount' => 100])->assertNotFound();
     $this->actingAs($this->admin)->post(route('payroll.unpay', $salary))->assertNotFound();
+    $payout = $salary->recordPayout(now(), 100, 'cash');
+    $this->actingAs($this->admin)->get(route('payroll.proof', [$salary, $payout]))->assertNotFound();
 
     $this->actingAs($this->admin)
         ->get(route('payroll.index', ['month' => '2026-09']))

@@ -3,6 +3,7 @@ import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
 import RecordList, { ListEmpty, NoCompany } from '@/Components/RecordList';
 import RowActions from '@/Components/RowActions';
+import { ToneBadge } from '@/Components/LeasingBadges';
 import { LEVEL_ICONS, StaffAvatar, StaffStatusBadge, useStaffNames, Workplace } from '@/Components/StaffBadges';
 import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -14,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
 import {
     BanknoteIcon,
+    BriefcaseBusinessIcon,
     CalendarCheckIcon,
     CircleAlertIcon,
     CircleCheckIcon,
@@ -31,7 +33,55 @@ import {
 const STATUS_ICONS = { active: CircleCheckIcon, on_leave: TreePalmIcon, resigned: UserRoundXIcon, terminated: CircleSlashIcon };
 const WORKPLACE_ICONS = { head_office: LEVEL_ICONS.head_office, office: LEVEL_ICONS.regional, property: LEVEL_ICONS.site };
 
-export default function Index({ company, filters, facets, summary, staff, canManage }) {
+const LEFT_STATUSES = ['resigned', 'terminated'];
+
+/**
+ * Whether someone is on leave today or working: approved leave covering
+ * today, or the "on leave" status set on their form. Nothing for those who left.
+ */
+function TodayCell({ member }) {
+    const { t, formatDate } = useTranslation();
+    const can = useCan();
+    const leave = member.leaveToday;
+
+    if (LEFT_STATUSES.includes(member.status)) {
+        return <span className="text-sm text-muted-foreground">—</span>;
+    }
+
+    if (!leave && member.status !== 'on_leave') {
+        return (
+            <ToneBadge tone="success" icon={BriefcaseBusinessIcon}>
+                {t('staff.today.working')}
+            </ToneBadge>
+        );
+    }
+
+    const badge = (
+        <ToneBadge tone="warning" icon={TreePalmIcon}>
+            {t('staff.today.onLeave')}
+        </ToneBadge>
+    );
+
+    return (
+        <div className="flex flex-col items-start gap-1">
+            {leave && can('leave.view') ? (
+                <Link href={route('leave.show', leave.id)} className="rounded-4xl outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                    {badge}
+                </Link>
+            ) : (
+                badge
+            )}
+            {leave && (
+                <span className="text-xs text-muted-foreground tabular-nums">
+                    {t('staff.today.until', { date: formatDate(leave.endsOn) })}
+                    {!leave.isPaid && ` · ${t('staff.leave.pay.unpaid')}`}
+                </span>
+            )}
+        </div>
+    );
+}
+
+export default function Index({ company, filters, facets, summary, staff, canManage, ownStaffId }) {
     const { t, formatNumber, formatMoney, formatCurrency, formatDate } = useTranslation();
     const can = useCan();
     const { roleName } = useStaffNames();
@@ -85,6 +135,7 @@ export default function Index({ company, filters, facets, summary, staff, canMan
                 </div>
             ),
         },
+        { id: 'today', header: t('staff.columns.today'), cell: (member) => <TodayCell member={member} /> },
         { id: 'joined', header: t('staff.columns.joined'), cell: (member) => <span className="text-sm tabular-nums">{formatDate(member.joinedOn)}</span> },
         {
             id: 'salary',
@@ -234,6 +285,9 @@ export default function Index({ company, filters, facets, summary, staff, canMan
                                             href: route('attendance.index', { workplace: member.workplace.key }),
                                             icon: CalendarCheckIcon,
                                         },
+                                        ...(!LEFT_STATUSES.includes(member.status) && member.id !== ownStaffId
+                                            ? [{ label: t('staff.actions.giveLeave'), href: route('leave.create', { staff: member.id }), icon: TreePalmIcon, permission: 'leave.manage' }]
+                                            : []),
                                     ]}
                                 />
                             )}

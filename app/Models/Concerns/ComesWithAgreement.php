@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Property;
@@ -10,12 +11,20 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Money taken with a contract or a short-term rental, in cash or by cheque,
- * and kept apart from the agreement's rent. It is pending until it arrives.
- * A cheque's details stay on the record and never reach the cheque register.
+ * Money taken with a contract or a short-term rental, in cash, by bank
+ * transfer or by cheque, and kept apart from the agreement's rent. It is
+ * pending until it arrives. A cheque's details stay on the record and never
+ * reach the cheque register.
+ *
+ * Money received keeps photos as proof: the cash receipt, the transfer
+ * screenshot or the cheque's front (`front_image_path`), and the cheque's
+ * back (`back_image_path`).
  */
 trait ComesWithAgreement
 {
@@ -24,9 +33,9 @@ trait ComesWithAgreement
     public const STATUSES = ['pending', 'received', 'cancelled'];
 
     /**
-     * How the money can be taken. Older records may say `bank_transfer` or `card`.
+     * How the money can be taken. Older records may say `card`.
      */
-    public const METHODS = ['cash', 'cheque'];
+    public const METHODS = ['cash', 'bank_transfer', 'cheque'];
 
     /**
      * Camp staff can save an agreement that spans camps, so the record
@@ -40,9 +49,9 @@ trait ComesWithAgreement
     }
 
     /**
-     * The money arrived.
+     * The money arrived, with its proof.
      *
-     * @param  array{method: string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: mixed}  $details
+     * @param  array{method: string, cheque_number?: ?string, bank_name?: ?string, cheque_date?: mixed, front_image?: ?UploadedFile, back_image?: ?UploadedFile}  $details
      *
      * @throws ValidationException When the record is not waiting for its money.
      */
@@ -53,6 +62,63 @@ trait ComesWithAgreement
         }
 
         $this->forceFill(['status' => 'received', 'received_on' => $on, ...self::paymentColumns($details)])->save();
+        $this->keepProof($details);
+    }
+
+    /**
+     * Keep the photos that prove how the money came, after it is saved: the
+     * receipt, transfer screenshot or cheque's front, and a cheque's back. A
+     * photo stays until it is replaced or removed, or the money is paid
+     * another way. Money not received keeps none.
+     *
+     * @param  array{front_image?: ?UploadedFile, back_image?: ?UploadedFile, remove_front_image?: bool, remove_back_image?: bool}  $photos
+     */
+    public function keepProof(array $photos): void
+    {
+        $isReceived = $this->status !== 'pending' && $this->method !== null;
+        $places = ['front' => $isReceived, 'back' => $isReceived && $this->method === 'cheque'];
+
+        foreach ($places as $side => $hasPlace) {
+            $column = "{$side}_image_path";
+            $file = $photos["{$side}_image"] ?? null;
+            $isStale = ! $hasPlace || $this->wasChanged('method') || $file instanceof UploadedFile || ! empty($photos["remove_{$side}_image"]);
+
+            if ($this->{$column} && $isStale) {
+                Storage::disk(Cheque::IMAGE_DISK)->delete($this->{$column});
+                $this->{$column} = null;
+            }
+
+            if ($hasPlace && $file instanceof UploadedFile) {
+                $this->{$column} = $file->storeAs(
+                    "{$this->getTable()}/{$this->company_id}/{$this->id}",
+                    "{$side}-".Str::random(12).'.'.($file->extension() ?: 'jpg'),
+                    Cheque::IMAGE_DISK,
+                );
+            }
+        }
+
+        if ($this->isDirty()) {
+            $this->save();
+        }
+    }
+
+    /**
+     * Delete the record with its photos.
+     */
+    public function discard(): void
+    {
+        Storage::disk(Cheque::IMAGE_DISK)->delete(array_filter([$this->front_image_path, $this->back_image_path]));
+        $this->delete();
+    }
+
+    /**
+     * Where the photo of `$side` is shown, or null when there is none.
+     */
+    public function proofImageUrl(string $side): ?string
+    {
+        return $this->{"{$side}_image_path"}
+            ? route("{$this->getTable()}.proof", ['record' => $this->id, 'side' => $side, 'v' => $this->updated_at?->timestamp])
+            : null;
     }
 
     /**

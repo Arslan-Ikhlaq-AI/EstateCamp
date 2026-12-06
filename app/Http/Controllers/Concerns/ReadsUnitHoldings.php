@@ -111,7 +111,7 @@ trait ReadsUnitHoldings
             ->withSum(['cheques as cheques_in_hand_amount' => $inHand], 'amount')
             ->get()
             ->map(fn (Contract $contract) => $this->account($contract, $units["contract:{$contract->id}"] ?? [], $from, $to, [
-                'billingCycle' => $contract->billing_cycle,
+                'paymentsPerYear' => $contract->payments_per_year,
                 'endsOn' => $this->contractLastDay($contract)?->toDateString(),
                 'isBilled' => $contract->status !== 'draft',
                 'otherProperties' => $contract->lines->pluck('property_id')->unique()->reject(fn ($id) => (int) $id === $property->id)->count(),
@@ -125,7 +125,7 @@ trait ReadsUnitHoldings
             ->withSum(['cheques as cheques_in_hand_amount' => $inHand], 'amount')
             ->get()
             ->map(fn (RoomRental $rental) => $this->account($rental, $units["rental:{$rental->id}"] ?? [], $from, $to, [
-                'billingCycle' => 'monthly',
+                'paymentsPerYear' => 12,
                 'endsOn' => $rental->lastDay()?->toDateString(),
                 'isBilled' => true,
                 'otherProperties' => 0,

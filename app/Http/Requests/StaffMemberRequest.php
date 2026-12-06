@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\StaffMember;
 use App\Models\StaffRole;
+use App\Rules\Iban;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
@@ -89,7 +90,7 @@ class StaffMemberRequest extends CompanyScopedRequest
             ...collect(self::ALLOWANCES)->mapWithKeys(fn (string $field) => [$field => $money])->all(),
             'salary_payment_method' => ['nullable', Rule::in(StaffMember::PAYMENT_METHODS)],
             'bank_name' => ['nullable', 'string', 'max:255'],
-            'iban' => ['nullable', 'string', 'regex:/^[A-Z]{2}[0-9]{2}[A-Z0-9]{10,30}$/'],
+            'iban' => ['nullable', new Iban],
 
             'can_sign_in' => ['boolean'],
             'access' => ['nullable', Rule::requiredIf($canSignIn), Rule::in(StaffMember::ACCESS_LEVELS)],
@@ -180,7 +181,6 @@ class StaffMemberRequest extends CompanyScopedRequest
     public function messages(): array
     {
         return [
-            'iban.regex' => 'Enter a valid IBAN, such as AE07 0331 2345 6789 0123 456.',
             'left_on.required' => 'Enter the day they left.',
             'email.required' => 'Enter the email they will sign in with.',
             'email.unique' => 'Another account already signs in with this email.',

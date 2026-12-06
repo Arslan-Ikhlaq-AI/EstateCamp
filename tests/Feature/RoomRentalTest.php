@@ -15,6 +15,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\PortfolioSeeder;
 use Database\Seeders\PropertySeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -92,7 +93,7 @@ describe('renting rooms short-term', function () {
             ->and($this->privateRoom->refresh()->is_occupied)->toBeTrue();
     });
 
-    test('records the first month and a cash deposit as paid now, with the new company’s other details', function () {
+    test('records the first month by transfer with its screenshot and a cash deposit as paid now, with the new company’s other details', function () {
         $this->actingAs($this->admin)
             ->post(route('rentals.store'), rentalInput([
                 'new_client' => [...rentalInput()['new_client'], 'contact_person_name' => 'Leila Haddad', 'email' => 'ops@brightpath.test', 'trade_license_number' => 'CN-5521870', 'tax_registration_number' => '100778899000003'],
@@ -100,6 +101,8 @@ describe('renting rooms short-term', function () {
                 'payment_method' => 'bank_transfer',
                 'payment_reference' => 'TRF-88120',
                 'deposit_payment' => 'cash',
+                ...proofPhotos('deposit'),
+                ...proofPhotos('payment'),
             ]))
             ->assertSessionHasNoErrors()
             ->assertSessionHas('success', fn (string $message) => str_ends_with($message, 'until the rental is ended. The first month’s rent is recorded as paid.'));
@@ -115,6 +118,12 @@ describe('renting rooms short-term', function () {
             ->and($rent->period_end->toDateString())->toBe('2026-10-31')
             ->and($rental->depositStanding()['paid'])->toBe(3700.0)
             ->and($rental->rentStanding()['nextDue']->toDateString())->toBe('2026-11-01');
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists($rent->proof_image_path);
+
+        $this->actingAs($this->admin)
+            ->get(route('rental-payments.show', $rent))
+            ->assertInertia(fn (Assert $page) => $page->where('payment.proofImageUrl', $rent->proofImageUrl()));
+        $this->actingAs($this->admin)->get($rent->proofImageUrl())->assertOk();
 
         $this->actingAs($this->admin)
             ->post(route('rentals.store'), rentalInput(['room_ids' => [$this->dormRoom->id], 'property_id' => $this->dormRoom->property_id, 'first_payment' => 'now', 'payment_method' => null]))
@@ -123,7 +132,7 @@ describe('renting rooms short-term', function () {
 
     test('records the first month paid in cash as a receipt the camp boss still has to hand over, and the deposit on its own', function () {
         $this->actingAs($this->admin)
-            ->post(route('rentals.store'), rentalInput(['first_payment' => 'now', 'payment_method' => 'cash', 'deposit_payment' => 'cash']))
+            ->post(route('rentals.store'), rentalInput(['first_payment' => 'now', 'payment_method' => 'cash', 'deposit_payment' => 'cash', ...proofPhotos('deposit'), ...proofPhotos('payment')]))
             ->assertSessionHasNoErrors()
             ->assertSessionHas('success', fn (string $message) => str_ends_with($message, 'The first month’s rent is recorded as paid.'));
 
@@ -136,8 +145,8 @@ describe('renting rooms short-term', function () {
             ->and(RoomRental::sole()->rentStanding()['nextDue']->toDateString())->toBe('2026-11-01');
     });
 
-    test('takes a cheque for the first month into the cheque register, a deposit cheque on the deposit alone, but not a card', function () {
-        $byCheque = ['first_payment' => 'now', 'payment_method' => 'cheque', 'cheque_number' => '204417', 'bank_name' => 'Emirates NBD', 'cheque_date' => '2026-10-17', 'deposit_payment' => 'cheque', 'deposit_cheque_number' => '204418', 'deposit_bank_name' => 'Emirates NBD', 'deposit_cheque_date' => '2026-10-17'];
+    test('takes a cheque for the first month into the cheque register with both sides photographed, a deposit cheque on the deposit alone, but not a card', function () {
+        $byCheque = ['first_payment' => 'now', 'payment_method' => 'cheque', 'cheque_number' => '204417', 'bank_name' => 'Emirates NBD', 'cheque_date' => '2026-10-17', 'deposit_payment' => 'cheque', 'deposit_cheque_number' => '204418', 'deposit_bank_name' => 'Emirates NBD', 'deposit_cheque_date' => '2026-10-17', ...proofPhotos('deposit', 'cheque'), ...proofPhotos('payment', 'cheque')];
 
         $this->actingAs($this->admin)
             ->post(route('rentals.store'), rentalInput(['first_payment' => 'now', 'payment_method' => 'card']))
@@ -161,6 +170,44 @@ describe('renting rooms short-term', function () {
                 ['rent', '204417', 'Emirates NBD', 'BrightPath Events L.L.C.', 3700.0, '2026-10-17'],
             ])
             ->and($rental->deposit()->sole()->only(['method', 'cheque_number', 'bank_name']))->toBe(['method' => 'cheque', 'cheque_number' => '204418', 'bank_name' => 'Emirates NBD']);
+        Storage::disk(Cheque::IMAGE_DISK)->assertExists([$rental->cheques()->sole()->front_image_path, $rental->cheques()->sole()->back_image_path]);
+    });
+
+    test('asks for proof of the first month paid now', function (string $method, bool $hasFront, string $field, string $message) {
+        $this->actingAs($this->admin)
+            ->post(route('rentals.store'), rentalInput([
+                'first_payment' => 'now',
+                'payment_method' => $method,
+                'cheque_number' => '204417',
+                'bank_name' => 'Emirates NBD',
+                'cheque_date' => '2026-10-17',
+                ...($hasFront ? ['payment_front_image' => UploadedFile::fake()->image('front.jpg')] : []),
+            ]))
+            ->assertSessionHasErrors([$field => $message]);
+
+        expect(RoomRental::count())->toBe(0);
+    })->with([
+        'a photo of the cash receipt' => ['cash', false, 'payment_front_image', 'Add a photo of the rent receipt.'],
+        'a screenshot of the transfer' => ['bank_transfer', false, 'payment_front_image', 'Add a screenshot of the rent transfer.'],
+        'the front of the cheque' => ['cheque', false, 'payment_front_image', 'Add a photo of the front of the rent cheque.'],
+        'the back of the cheque' => ['cheque', true, 'payment_back_image', 'Add a photo of the back of the rent cheque.'],
+    ]);
+
+    test('lets each room at an equal share of the monthly rent, and at its new share when the rent changes', function () {
+        $rooms = [($this->room)(PropertySeeder::JEBEL_ALI, '101'), $this->privateRoom, $this->twinRoom];
+        $rents = fn () => array_map(fn (Room $room) => (float) $room->refresh()->monthly_rent, $rooms);
+
+        $this->actingAs($this->admin)
+            ->post(route('rentals.store'), rentalInput(['room_ids' => array_map(fn (Room $room) => $room->id, $rooms), 'monthly_rent' => 5000]))
+            ->assertSessionHasNoErrors();
+
+        expect($rents())->toBe([1666.67, 1666.67, 1666.66]);
+
+        $this->actingAs($this->admin)
+            ->put(route('rentals.update', RoomRental::sole()), ['monthly_rent' => 6000, 'security_deposit' => 3700, 'start_date' => '2026-10-01', 'people_count' => 3])
+            ->assertSessionHasNoErrors();
+
+        expect($rents())->toBe([2000.0, 2000.0, 2000.0]);
     });
 
     test('rents to a company or a person already on file', function () {
@@ -231,13 +278,39 @@ describe('renting rooms short-term', function () {
             ->post(route('contracts.store'), [
                 'client_id' => $client->id,
                 ...$dates,
-                'billing_cycle' => 'monthly',
+                'payments_per_year' => 12,
                 'payment_terms_days' => 7,
                 'monthly_rent' => 2400,
                 'people_count' => 4,
                 'lines' => [['unit_type' => 'room', 'property_id' => $this->dormRoom->property_id, 'room_id' => $this->dormRoom->id]],
             ])
             ->assertSessionHasErrors(['lines.0.room_id' => "Rented short-term under {$rental->rental_number}."]);
+    });
+
+    test('shows which rooms of which property a rental holds, and a contract its rooms the same way', function () {
+        $this->privateRoom->update(['block' => 'B', 'floor_number' => 2]);
+        $this->dormRoom->update(['block' => null, 'floor_number' => 0]);
+        $rental = rentedRooms([$this->privateRoom, $this->twinRoom]);
+        $contract = Contract::factory()->active()->create(['client_id' => Client::factory()->create(['company_id' => $this->company->id])]);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $this->dormRoom->property_id, 'room_id' => $this->dormRoom->id]);
+
+        $this->actingAs($this->admin)
+            ->get(route('rentals.show', $rental))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('rental.property.id', $this->privateRoom->property_id)
+                ->where('rental.rooms.0', ['id' => $this->privateRoom->id, 'number' => '102', 'capacity' => $this->privateRoom->capacity, 'block' => 'B', 'floor' => 2])
+                ->where('rental.rooms.1.number', '103')
+            );
+
+        $this->actingAs($this->admin)
+            ->get(route('contracts.show', $contract))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('lines', 1)
+                ->where('lines.0.property.id', $this->dormRoom->property_id)
+                ->where('lines.0.roomNumber', '103')
+                ->where('lines.0.roomBlock', null)
+                ->where('lines.0.roomFloor', 0)
+            );
     });
 
     test('shows the form with the free rooms of each property, and frees rooms once the rental is ended', function () {
@@ -416,7 +489,7 @@ describe('a running rental', function () {
         $rental = rentedRooms($this->dormRoom, ['start_date' => '2026-09-01', 'monthly_rent' => 900], paid: 1800, depositPaid: 900);
 
         $this->actingAs($this->admin)
-            ->post(route('rentals.end', $rental), ['moved_out_on' => '2026-10-17', 'deposit_refunded' => 600, 'deposit_refund_method' => 'cash'])
+            ->post(route('rentals.end', $rental), ['moved_out_on' => '2026-10-17', 'deposit_refunded' => 600, 'deposit_refund_method' => 'cash', 'deposit_refund_front' => UploadedFile::fake()->image('signed.jpg')])
             ->assertSessionHasNoErrors();
 
         $rental->refresh();
@@ -433,7 +506,7 @@ describe('a running rental', function () {
         $rental = rentedRooms($this->dormRoom, ['security_deposit' => 500], depositPaid: 500);
 
         $this->actingAs($this->admin)
-            ->post(route('rentals.end', $rental), ['moved_out_on' => '2026-10-20', 'deposit_refunded' => 900, 'deposit_refund_method' => 'cash'])
+            ->post(route('rentals.end', $rental), ['moved_out_on' => '2026-10-20', 'deposit_refunded' => 900, 'deposit_refund_method' => 'cash', 'deposit_refund_front' => UploadedFile::fake()->image('signed.jpg')])
             ->assertSessionHasErrors(['deposit_refunded' => 'Only 500 of the deposit is held, so no more can be handed back.']);
 
         expect($rental->fresh()->status)->toBe('active');
@@ -535,9 +608,11 @@ describe('a running rental', function () {
     test('hides another company’s rentals and receipts', function () {
         $rental = rentedRooms(Room::factory()->create(), paid: 900);
         $receipt = RentalPayment::sole();
+        $receipt->keepProof(UploadedFile::fake()->image('receipt.jpg'));
 
         $this->actingAs($this->admin)->get(route('rentals.show', $rental))->assertNotFound();
         $this->actingAs($this->admin)->get(route('rental-payments.show', $receipt))->assertNotFound();
+        $this->actingAs($this->admin)->get($receipt->proofImageUrl())->assertNotFound();
         $this->actingAs($this->admin)->post(route('rentals.payments.store', $rental), ['purpose' => 'rent', 'method' => 'cash', 'amount' => 10, 'paid_on' => '2026-10-17'])->assertNotFound();
 
         expect(RentalPayment::count())->toBe(1);

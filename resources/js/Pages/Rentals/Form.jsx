@@ -1,7 +1,10 @@
-import ExtraPaymentFields, { extraPaymentValues } from '@/Components/ExtraPaymentFields';
+import { ChequePhotoInput } from '@/Components/ChequeScheduleFields';
+import ExtraPaymentFields, { extraPaymentValues, proofLabels } from '@/Components/ExtraPaymentFields';
 import { METHOD_ICONS, useRentalPlace } from '@/Components/FinanceBadges';
-import { ChoiceField, FormSection, MoneyField, SelectField, TextField } from '@/Components/FormFields';
+import { ChoiceField, FormSection, MoneyField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import RenterFields, { renterValues } from '@/Components/RenterFields';
+import { evenShares } from '@/Pages/Contracts/Partials/rent';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -11,12 +14,10 @@ import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { Building2Icon, CheckIcon, ClockIcon, DoorOpenIcon, InfoIcon, LayersIcon, ListChecksIcon, LockIcon, PlusIcon, UserIcon, WalletIcon, XIcon } from 'lucide-react';
+import { Building2Icon, CheckIcon, ClockIcon, DoorOpenIcon, InfoIcon, LayersIcon, ListChecksIcon, LockIcon, WalletIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
 const amount = (value) => Number.parseFloat(value) || 0;
-
-const RENTER_ICONS = { company: Building2Icon, individual: UserIcon };
 
 /**
  * Quick picks offered when a property has more free rooms than this.
@@ -34,9 +35,10 @@ function standardRent(rooms) {
 
 /**
  * What the renter pays now and every month after, until the rental is
- * ended. Any deposit is shown on its own: it is not part of the rent.
+ * ended, and what that comes to for each room. Any deposit is shown on its
+ * own: it is not part of the rent.
  */
-function AtAGlance({ data, currency, isEdit }) {
+function AtAGlance({ data, currency, isEdit, roomCount }) {
     const { t, formatMoney } = useTranslation();
     const rent = amount(data.monthly_rent);
     const deposit = amount(data.security_deposit);
@@ -58,6 +60,12 @@ function AtAGlance({ data, currency, isEdit }) {
                         <dt className="text-muted-foreground">{t('finance.rentals.form.summary.everyMonth')}</dt>
                         <dd className="tabular-nums">{formatMoney(rent, currency)}</dd>
                     </div>
+                    {roomCount > 1 && (
+                        <div className="flex items-center justify-between gap-3">
+                            <dt className="text-muted-foreground">{t('finance.rentals.form.summary.perRoom')}</dt>
+                            <dd className="tabular-nums">{formatMoney(evenShares(rent, roomCount)[0], currency)}</dd>
+                        </div>
+                    )}
                     {deposit > 0 && (
                         <div className="mt-1 flex items-center justify-between gap-3 border-t border-brand-cyan/15 pt-2.5">
                             <dt className="text-muted-foreground">{t('finance.rentals.form.deposit')}</dt>
@@ -229,104 +237,15 @@ function RoomPicker({ properties, propertyId, roomIds, onPropertyChange, onRooms
 
 /**
  * Who rents and pays: a company or a person, one already on file or a new
- * one. A new company needs its name and phone; a new person their name,
- * phone and ID.
+ * one.
  */
 function RenterSection({ clients, idTypes, data, setData, errors }) {
     const { t } = useTranslation();
-    const type = data.client_type;
-    const onFile = clients.filter((client) => client.type === type);
-    const setNew = (field, value) => setData('new_client', { ...data.new_client, [field]: value });
-    const bindNew = (field) => ({
-        id: `new_client_${field}`,
-        value: data.new_client[field],
-        onChange: (value) => setNew(field, value),
-        error: errors[`new_client.${field}`],
-    });
-
-    const chooseType = (nextType) =>
-        setData((current) => ({
-            ...current,
-            client_type: nextType,
-            client_mode: clients.some((client) => client.type === nextType) ? 'existing' : 'new',
-            client_id: clients.find((client) => client.id === current.client_id)?.type === nextType ? current.client_id : null,
-        }));
 
     return (
         <FormSection title={t('finance.rentals.form.renter.title')} description={t('finance.rentals.form.renter.description')}>
             <FieldGroup className="grid gap-4 sm:grid-cols-2">
-                <ChoiceField
-                    id="client_type"
-                    label={t('finance.rentals.form.renter.type')}
-                    value={type}
-                    onChange={chooseType}
-                    options={['company', 'individual'].map((value) => ({ value, label: t(`leasing.partyTypes.${value}`), icon: RENTER_ICONS[value] }))}
-                    description={data.client_mode === 'new' ? t(`finance.rentals.form.renter.${type}Hint`) : undefined}
-                    error={errors.client_type}
-                    className="sm:col-span-2"
-                />
-                {onFile.length > 0 && (
-                    <ChoiceField
-                        id="client_mode"
-                        label={t(`finance.rentals.form.renter.choose.${type}`)}
-                        value={data.client_mode}
-                        onChange={(mode) => setData('client_mode', mode)}
-                        options={[
-                            { value: 'existing', label: t(`finance.rentals.form.renter.existing.${type}`), icon: RENTER_ICONS[type] },
-                            { value: 'new', label: t(`finance.rentals.form.renter.new.${type}`), icon: PlusIcon },
-                        ]}
-                        error={errors.client_mode}
-                        className="sm:col-span-2"
-                    />
-                )}
-                {data.client_mode === 'existing' ? (
-                    <SelectField
-                        id="client_id"
-                        label={t(`finance.rentals.form.renter.choose.${type}`)}
-                        placeholder={t(`finance.rentals.form.renter.choosePlaceholder.${type}`)}
-                        value={data.client_id}
-                        onChange={(clientId) => setData('client_id', clientId)}
-                        items={onFile.map((client) => ({
-                            value: client.id,
-                            label: [client.name, client.phone, type === 'individual' && client.idNumber].filter(Boolean).join(' · '),
-                        }))}
-                        error={errors.client_id}
-                        className="sm:col-span-2"
-                    />
-                ) : type === 'individual' ? (
-                    <>
-                        <TextField {...bindNew('name')} label={t('finance.rentals.form.person.name')} dir="auto" />
-                        <TextField {...bindNew('phone')} label={t('finance.rentals.form.phone')} type="tel" inputMode="tel" />
-                        <ChoiceField
-                            id="new_client_id_type"
-                            label={t('finance.rentals.form.person.idType')}
-                            value={data.new_client.id_type}
-                            onChange={(idType) => setNew('id_type', idType)}
-                            options={idTypes.map((idType) => ({ value: idType, label: t(`leasing.idTypes.${idType}`) }))}
-                            error={errors['new_client.id_type']}
-                        />
-                        <TextField {...bindNew('id_number')} label={t('finance.rentals.form.person.idNumber')} inputClassName="font-mono" />
-                        <TextField {...bindNew('nationality')} label={t('finance.rentals.form.person.nationality')} dir="auto" optional />
-                        <TextField {...bindNew('email')} label={t('finance.rentals.form.email')} type="email" optional />
-                    </>
-                ) : (
-                    <>
-                        <TextField {...bindNew('name')} label={t('finance.rentals.form.company.name')} dir="auto" />
-                        <TextField {...bindNew('phone')} label={t('finance.rentals.form.phone')} type="tel" inputMode="tel" />
-                        <TextField {...bindNew('contact_person_name')} label={t('finance.rentals.form.contact')} dir="auto" optional />
-                        <TextField {...bindNew('email')} label={t('finance.rentals.form.email')} type="email" optional />
-                        <TextField {...bindNew('trade_license_number')} label={t('finance.rentals.form.company.license')} inputClassName="font-mono" optional />
-                        <TextField
-                            {...bindNew('tax_registration_number')}
-                            label={t('finance.rentals.form.company.trn')}
-                            inputMode="numeric"
-                            inputClassName="font-mono"
-                            description={t('finance.rentals.form.company.trnHint')}
-                            optional
-                        />
-                        <TextField {...bindNew('address')} label={t('finance.rentals.form.company.address')} dir="auto" optional className="sm:col-span-2" />
-                    </>
-                )}
+                <RenterFields clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />
             </FieldGroup>
         </FormSection>
     );
@@ -342,7 +261,6 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
     const { t, formatMoney } = useTranslation();
     const place = useRentalPlace();
     const isEdit = rental !== null;
-    const initialType = defaults?.client_type ?? 'company';
     const [rentTyped, setRentTyped] = useState(isEdit);
     // The number of people follows what the chosen rooms sleep until it is typed.
     const [peopleTyped, setPeopleTyped] = useState(isEdit);
@@ -352,21 +270,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
         isEdit
             ? { ...rental.form, security_deposit: rental.form.security_deposit || '', ...extraPaymentValues(rental.commission, rental.deposit) }
             : {
-                  client_type: initialType,
-                  client_mode: clients.some((client) => client.type === initialType) ? 'existing' : 'new',
-                  client_id: defaults?.client_id ?? null,
-                  new_client: {
-                      name: '',
-                      phone: '',
-                      contact_person_name: '',
-                      email: '',
-                      trade_license_number: '',
-                      tax_registration_number: '',
-                      id_type: idTypes[0] ?? null,
-                      id_number: '',
-                      nationality: '',
-                      address: '',
-                  },
+                  ...renterValues(clients, idTypes, defaults?.client_type ?? 'company', defaults?.client_id ?? null),
                   property_id: defaults?.property_id ?? properties[0]?.id ?? null,
                   room_ids: defaults?.room_ids ?? [],
                   start_date: todayIso(),
@@ -380,6 +284,8 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                   cheque_number: '',
                   bank_name: '',
                   cheque_date: todayIso(),
+                  payment_front_image: null,
+                  payment_back_image: null,
               },
     );
     const { data, setData, errors, processing } = form;
@@ -410,14 +316,36 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
             people_count: peopleTyped ? current.people_count : '',
         }));
 
-    const choosePaymentMethod = (method) => setData((current) => ({ ...current, payment_method: method, payment_reference: method === 'bank_transfer' ? current.payment_reference : '' }));
+    // A photo belongs to the way it was paid: a receipt is not a transfer or a cheque.
+    const choosePaymentMethod = (method) =>
+        setData((current) => ({
+            ...current,
+            payment_method: method,
+            payment_reference: method === 'bank_transfer' ? current.payment_reference : '',
+            payment_front_image: null,
+            payment_back_image: null,
+        }));
+
+    const paymentPhoto = (side) => ({
+        id: `payment_${side}_image`,
+        label: proofLabels(t, data.payment_method)[side],
+        required: true,
+        file: data[`payment_${side}_image`],
+        onFile: (file) => setData(`payment_${side}_image`, file),
+        onRemove: () => setData(`payment_${side}_image`, null),
+        error: errors[`payment_${side}_image`],
+    });
 
     const typeRent = (value) => {
         setRentTyped(true);
         setData('monthly_rent', value);
     };
 
-    const submit = () => (isEdit ? form.put(route('rentals.update', rental.id)) : form.post(route('rentals.store')));
+    // Photos of how the commission or deposit was paid only travel by POST, so a change posts as a PUT.
+    const submit = () => {
+        form.transform((values) => (isEdit ? { ...values, _method: 'put' } : values));
+        form.post(isEdit ? route('rentals.update', rental.id) : route('rentals.store'));
+    };
 
     return (
         <DashboardLayout>
@@ -431,7 +359,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                 submitLabel={isEdit ? t('finance.rentals.form.saveChanges') : t('finance.rentals.form.save')}
                 processing={processing}
                 onSubmit={submit}
-                aside={<AtAGlance data={data} currency={currency} isEdit={isEdit} />}
+                aside={<AtAGlance data={data} currency={currency} isEdit={isEdit} roomCount={isEdit ? rental.rooms.length : data.room_ids.length} />}
             >
                 {!isEdit && <RenterSection clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />}
 
@@ -542,6 +470,10 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                                                     <option key={bank} value={bank} />
                                                 ))}
                                             </datalist>
+                                            <div className="grid gap-4 motion-safe:animate-enter sm:col-span-2 sm:grid-cols-2">
+                                                <ChequePhotoInput {...paymentPhoto('front')} />
+                                                <ChequePhotoInput {...paymentPhoto('back')} />
+                                            </div>
                                         </>
                                     )}
                                     {isPaidByTransfer && (
@@ -552,6 +484,11 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                                             optional
                                             className="sm:col-span-2"
                                         />
+                                    )}
+                                    {!isPaidByCheque && data.payment_method && (
+                                        <div className="motion-safe:animate-enter sm:col-span-2">
+                                            <ChequePhotoInput {...paymentPhoto('front')} className="sm:max-w-sm" />
+                                        </div>
                                     )}
                                 </>
                             )}

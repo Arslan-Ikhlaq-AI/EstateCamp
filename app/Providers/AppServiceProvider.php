@@ -71,7 +71,8 @@ class AppServiceProvider extends ServiceProvider
 
         // The platform's own pages, which see every company.
         Gate::define('view-admin-dashboard', fn (User $user): bool => (bool) $user->is_admin);
-        Gate::define('manage-configuration', fn (User $user): bool => (bool) $user->is_admin);
+        // Adding to the configuration lists: platform admins, and a company's super admins for their company.
+        Gate::define('manage-configuration', fn (User $user): bool => $user->hasFullAccess());
 
         // Whether a staff member's sign-in reaches beyond the staff pages; only such a sign-in may open them to another.
         Gate::define('use-app', fn (User $user): bool => $user->canUseApp());
