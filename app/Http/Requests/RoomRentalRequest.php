@@ -41,6 +41,7 @@ class RoomRentalRequest extends CompanyScopedRequest
         $terms = [
             'start_date' => ['required', 'date'],
             'monthly_rent' => ['required', 'numeric', 'gt:0', 'max:10000000'],
+            'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'people_count' => ['required', 'integer', 'min:1', 'max:10000', $this->notFewerThanOccupants()],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             ...$this->extraPaymentRules(),
@@ -174,6 +175,7 @@ class RoomRentalRequest extends CompanyScopedRequest
     {
         return [
             'monthly_rent' => $this->validated('monthly_rent'),
+            'vat_rate' => $this->validated('vat_rate') ?? 0,
             'people_count' => $this->validated('people_count'),
             'security_deposit' => $this->validated('security_deposit') ?? 0,
             'start_date' => Carbon::parse($this->validated('start_date'))->toDateString(),
@@ -201,6 +203,7 @@ class RoomRentalRequest extends CompanyScopedRequest
             'property_id' => 'property',
             'room_ids' => 'rooms',
             'monthly_rent' => 'monthly rent',
+            'vat_rate' => 'VAT',
             'people_count' => 'number of people',
             'security_deposit' => 'security deposit',
             'payment_method' => 'payment method',

@@ -10,7 +10,7 @@ function Stat({ label, value }) {
     return (
         <div className="flex min-w-0 flex-col gap-0.5">
             <dt className="truncate text-xs text-muted-foreground">{label}</dt>
-            <dd className="truncate text-sm font-semibold tabular-nums">{value}</dd>
+            <dd className="truncate font-display text-sm font-bold text-heading tabular-nums">{value}</dd>
         </div>
     );
 }
@@ -29,7 +29,7 @@ export default function ApartmentCard({ apartment, currency, actions, className 
     return (
         <article
             className={cn(
-                'group/apartment flex flex-col overflow-hidden rounded-xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.07] transition-[box-shadow,translate] duration-200 hover:-translate-y-0.5 hover:shadow-(--overlay-shadow) motion-reduce:hover:translate-y-0',
+                'group/apartment flex flex-col overflow-hidden rounded-2xl bg-card shadow-(--elevated-shadow) ring-1 ring-slate-200/90 transition-[box-shadow,translate] duration-300 hover:-translate-y-0.5 hover:shadow-(--elevated-shadow-hover) hover:ring-brand-blue/25 motion-reduce:hover:translate-y-0 dark:ring-border',
                 className,
             )}
         >
@@ -47,9 +47,9 @@ export default function ApartmentCard({ apartment, currency, actions, className 
                 )}
             </div>
 
-            <div className="flex flex-1 flex-col gap-4 p-4">
+            <div className="flex flex-1 flex-col gap-3 p-4">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <h3 className="truncate font-heading text-base leading-snug font-semibold">
+                    <h3 className="truncate font-display text-[1.0625rem] leading-snug font-extrabold tracking-[-0.02em] text-heading">
                         {apartment.id ? (
                             <Link href={route('apartments.show', apartment.id)} className="underline-offset-4 hover:text-brand-ink hover:underline">
                                 {title}

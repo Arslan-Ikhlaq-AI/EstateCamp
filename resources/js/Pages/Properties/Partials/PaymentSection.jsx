@@ -1,19 +1,21 @@
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { UserRoundIcon } from 'lucide-react';
+import { InfoIcon, UserRoundIcon } from 'lucide-react';
 import { useId } from 'react';
 
 /**
- * The icon tile of each kind of section, on the same gradients as the
- * headline figures elsewhere.
+ * The icon tile of each kind of section: soft tints, as on the dashboard's
+ * figure cards and the website's feature tiles.
  */
 export const SECTION_TONES = {
-    brand: 'from-brand-cyan to-brand-navy text-white shadow-brand-cyan/30 dark:to-[#0b4f8a]',
-    violet: 'from-violet-400 to-violet-600 text-white shadow-violet-500/30',
-    emerald: 'from-emerald-400 to-emerald-600 text-white shadow-emerald-500/30',
-    gold: 'from-brand-sun to-gold text-brand-navy shadow-gold/35',
-    orange: 'from-orange-400 to-orange-600 text-white shadow-orange-500/30',
-    slate: 'from-slate-400 to-slate-600 text-white shadow-slate-500/30',
+    brand: 'bg-blue-50 text-brand-blue ring-brand-blue/10 dark:bg-brand-cyan/10 dark:text-brand-cyan dark:ring-brand-cyan/15',
+    violet: 'bg-violet-50 text-violet-600 ring-violet-500/15 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/15',
+    emerald: 'bg-emerald-50 text-emerald-600 ring-emerald-500/15 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/15',
+    gold: 'bg-amber-50 text-amber-600 ring-amber-500/15 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/15',
+    orange: 'bg-orange-50 text-orange-600 ring-orange-500/15 dark:bg-orange-400/10 dark:text-orange-300 dark:ring-orange-400/15',
+    slate: 'bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-white/5 dark:text-slate-300 dark:ring-white/10',
 };
 
 /**
@@ -29,7 +31,18 @@ const FIGURE_TONES = {
     muted: { tile: 'bg-muted/60 ring-foreground/[0.06]', value: 'text-foreground', icon: 'text-muted-foreground' },
 };
 
-const GRID_COLUMNS = { 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'sm:grid-cols-3 xl:grid-cols-5' };
+/**
+ * The dot before each figure of a one-line summary, by the same meanings.
+ */
+const SUMMARY_DOTS = {
+    brand: 'bg-brand-cyan',
+    success: 'bg-success',
+    gold: 'bg-gold',
+    danger: 'bg-destructive',
+    muted: 'bg-muted-foreground/40',
+};
+
+const GRID_COLUMNS = { 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'sm:grid-cols-3 xl:grid-cols-5', 6: 'sm:grid-cols-3 xl:grid-cols-6' };
 
 /**
  * One summary figure: an amount of money, or a plain `number` of items.
@@ -46,7 +59,7 @@ function Figure({ figure, currency }) {
                 {Icon && <Icon aria-hidden="true" className={cn('size-3.5 shrink-0 translate-y-px', tone.icon)} />}
                 <span className="line-clamp-2 sm:truncate">{label}</span>
             </dt>
-            <dd title={value} className={cn('truncate font-heading text-lg font-bold tracking-tight tabular-nums sm:text-xl', tone.value)}>
+            <dd title={value} className={cn('truncate font-display text-lg font-extrabold tracking-[-0.02em] tabular-nums sm:text-xl', tone.value)}>
                 {value}
             </dd>
             {detail && <dd className="text-xs text-pretty text-muted-foreground">{detail}</dd>}
@@ -55,43 +68,102 @@ function Figure({ figure, currency }) {
 }
 
 /**
+ * A small ⓘ that shows a longer explanation on hover or focus, so the page
+ * stays clean while the help is one step away. `label` names it for
+ * screen readers.
+ */
+export function InfoTip({ text, label, side = 'top' }) {
+    const { t } = useTranslation();
+
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={label ?? t('propertyPayments.moreInfo')}
+                        className="size-6 text-muted-foreground hover:text-foreground"
+                    />
+                }
+            >
+                <InfoIcon />
+            </TooltipTrigger>
+            <TooltipContent side={side} className="max-w-sm text-pretty">
+                {text}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
+
+/**
+ * A section's figures in one quiet line under its title, each with a
+ * coloured dot: an amount of money to the fils, so it adds up with the
+ * list's total, or a plain `number` of items.
+ */
+function SummaryLine({ items, currency }) {
+    const { formatMoney, formatNumber } = useTranslation();
+
+    return (
+        <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]">
+            {items.map(({ label, amount, number, tone }) => {
+                const value = amount === undefined ? number : amount;
+
+                return (
+                    <div key={label} className="flex items-center gap-1.5">
+                        <span aria-hidden="true" className={cn('size-1.5 rounded-full', SUMMARY_DOTS[value === 0 ? 'muted' : tone])} />
+                        <dt className="text-muted-foreground">{label}</dt>
+                        <dd className={cn('font-semibold tabular-nums', value === 0 ? 'text-muted-foreground' : 'text-heading')}>
+                            {amount === undefined ? formatNumber(number) : formatMoney(amount, currency)}
+                        </dd>
+                    </div>
+                );
+            })}
+        </dl>
+    );
+}
+
+/**
  * A numbered part of the payments page: its icon, title, who looks after
  * it and what it holds, its own summary figures and its actions, then its
- * lists.
+ * lists. `summary` puts the figures in one quiet line under the title
+ * instead of the tiles, and `info` tucks the explanation behind an ⓘ by
+ * the title instead of a paragraph.
  */
-export default function PaymentSection({ number, tone, icon: Icon, title, owner, description, actions, figures, currency, children }) {
+export default function PaymentSection({ number, tone, icon: Icon, title, owner, description, info, summary, actions, figures, currency, children }) {
     const id = useId();
 
     return (
         <section aria-labelledby={`${id}-title`} className="overflow-hidden rounded-2xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.08]">
-            <div className="flex flex-col gap-5 p-4 sm:p-6">
+            <div className={cn('flex flex-col gap-5 p-4', summary ? 'sm:px-6 sm:py-5' : 'sm:p-6')}>
                 <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                     <div className="flex min-w-0 items-start gap-3.5">
                         <span
                             aria-hidden="true"
-                            className={cn(
-                                'relative flex size-11 shrink-0 items-center justify-center rounded-xl bg-linear-to-br shadow-md inset-ring inset-ring-white/25 rtl:bg-linear-to-bl',
-                                SECTION_TONES[tone],
-                            )}
+                            className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-xl ring-1', SECTION_TONES[tone])}
                         >
                             <Icon className="size-5" />
-                            <span className="absolute -end-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full bg-card text-[0.6875rem] font-bold text-foreground shadow-sm ring-1 ring-foreground/10">
-                                {number}
-                            </span>
+                            {number !== undefined && (
+                                <span className="absolute -end-1.5 -top-1.5 flex size-[1.125rem] items-center justify-center rounded-full bg-card text-[0.625rem] font-bold text-heading shadow-xs ring-1 ring-foreground/10">
+                                    {number}
+                                </span>
+                            )}
                         </span>
                         <div className="flex min-w-0 flex-col gap-1">
                             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                <h2 id={`${id}-title`} className="font-heading text-lg font-bold tracking-tight sm:text-xl">
+                                <h2 id={`${id}-title`} className="font-display text-lg font-bold tracking-[-0.02em] text-heading sm:text-[1.1875rem]">
                                     {title}
                                 </h2>
                                 {owner && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 text-xs leading-6 font-medium text-muted-foreground">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 text-xs leading-6 font-medium text-muted-foreground ring-1 ring-border">
                                         <UserRoundIcon aria-hidden="true" className="size-3.5" />
                                         {owner}
                                     </span>
                                 )}
+                                {info && <InfoTip text={info} />}
                             </div>
                             {description && <p className="max-w-3xl text-[0.875rem] text-pretty text-muted-foreground">{description}</p>}
+                            {summary && <SummaryLine items={summary} currency={currency} />}
                         </div>
                     </div>
                     {actions && <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:justify-end">{actions}</div>}
@@ -106,28 +178,30 @@ export default function PaymentSection({ number, tone, icon: Icon, title, owner,
                 )}
             </div>
 
-            {children && <div className="flex flex-col divide-y border-t">{children}</div>}
+            {children && <div className="flex flex-col divide-y divide-foreground/[0.05] border-t border-foreground/[0.05]">{children}</div>}
         </section>
     );
 }
 
 /**
  * A titled list within a section, such as the cheques or the receipts,
- * with an optional count and a line about it.
+ * like one sheet of a workbook: its name, how many rows it has, an ⓘ with
+ * the `hint` and any `actions` on the right, then the list.
  */
-export function SectionPart({ title, count, hint, children }) {
+export function SectionPart({ title, count, hint, actions, children }) {
     const { formatNumber } = useTranslation();
 
     return (
         <div className="flex flex-col">
-            <div className="flex flex-col gap-0.5 px-4 pt-4 pb-3 sm:px-6">
-                <h3 className="flex items-center gap-2 text-[0.9375rem] font-semibold">
+            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 sm:px-6">
+                <h3 className="flex items-center gap-2 font-display text-[0.9375rem] font-bold tracking-[-0.01em] text-heading">
                     {title}
                     {count !== undefined && (
                         <span className="rounded-full bg-foreground/[0.07] px-2 text-xs leading-5 font-semibold text-muted-foreground tabular-nums">{formatNumber(count)}</span>
                     )}
+                    {hint && <InfoTip text={hint} />}
                 </h3>
-                {hint && <p className="text-xs text-pretty text-muted-foreground">{hint}</p>}
+                {actions}
             </div>
             {children}
         </div>
@@ -138,5 +212,5 @@ export function SectionPart({ title, count, hint, children }) {
  * What a list within a section says when it has nothing to show.
  */
 export function SectionEmpty({ children }) {
-    return <p className="border-t px-4 py-7 text-center text-sm text-muted-foreground sm:px-6">{children}</p>;
+    return <p className="border-t px-4 py-6 text-center text-[0.8125rem] text-muted-foreground sm:px-6">{children}</p>;
 }

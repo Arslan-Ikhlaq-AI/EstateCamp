@@ -20,6 +20,17 @@ const ROW_HOVER_BACKGROUND = 'hover:bg-[color-mix(in_oklab,var(--color-brand-cya
 const ROW_SELECTED_BACKGROUND = 'data-[state=selected]:bg-[color-mix(in_oklab,var(--color-brand-cyan)_9%,var(--card))]';
 const PINNED_SELECTED_BACKGROUND = 'group-data-[state=selected]/row:bg-[color-mix(in_oklab,var(--color-brand-cyan)_9%,var(--card))]';
 
+// Spreadsheet look without the grid: no lines between cells or rows, every
+// other row faintly shaded (a solid colour, so the pinned actions column
+// matches it), quiet row numbers and a pale-blue totals row.
+const SHEET_CELL = 'py-2.5';
+const SHEET_CHECKBOX = '[&:has([role=checkbox])]:pe-3';
+const SHEET_GUTTER = 'w-10 px-0 text-center text-xs text-muted-foreground/60 tabular-nums';
+const SHEET_HEADER = 'bg-[color-mix(in_oklab,var(--foreground)_3.5%,var(--card))] [&_tr]:border-b-0';
+const SHEET_ROW = 'border-b-0 even:bg-[color-mix(in_oklab,var(--foreground)_2.2%,var(--card))]';
+const SHEET_PINNED_EVEN = 'group-even/row:bg-[color-mix(in_oklab,var(--foreground)_2.2%,var(--card))]';
+const SHEET_TOTALS = 'border-0 bg-[color-mix(in_oklab,var(--color-brand-blue)_7%,var(--card))] text-heading hover:bg-[color-mix(in_oklab,var(--color-brand-blue)_7%,var(--card))]';
+
 // The first and last columns line up with the card's own padding.
 const edgePadding = (index, count, hasActions) =>
     cn(index === 0 && 'ps-4 sm:ps-5 lg:ps-6', index === count - 1 && !hasActions && 'pe-4 sm:pe-5 lg:pe-6');
@@ -31,13 +42,26 @@ const edgePadding = (index, count, hasActions) =>
  * label: (row) => string, allLabel: string }`.
  * `details` adds a first column of chevrons that open a short summary under a row:
  * `{ render: (row) => node, label: (row) => string }`.
+ * `variant="sheet"` reads like a spreadsheet: tighter rows, lines between
+ * the cells and each row numbered. `totals` adds a last row with what each
+ * column shows by its id, such as the sum of the amounts.
  */
-export default function DataTable({ columns, rows, rowKey = 'id', actions, footer, selection, details }) {
-    const { t } = useTranslation();
+export default function DataTable({ columns, rows, rowKey = 'id', actions, footer, selection, details, variant = 'default', totals }) {
+    const { t, formatNumber } = useTranslation();
     const [opened, setOpened] = useState([]);
+    const isSheet = variant === 'sheet';
     const selectedCount = selection ? rows.filter((row) => selection.selected.includes(row[rowKey])).length : 0;
-    const hasLeading = Boolean(selection || details);
-    const columnCount = columns.length + (selection ? 1 : 0) + (details ? 1 : 0) + (actions ? 1 : 0);
+    const hasLeading = Boolean(selection || details || isSheet);
+    const columnCount = columns.length + (selection ? 1 : 0) + (details ? 1 : 0) + (isSheet ? 1 : 0) + (actions ? 1 : 0);
+    const leadingPadding = details ? 'ps-2' : isSheet ? 'ps-3' : 'ps-4 sm:ps-5 lg:ps-6';
+    const cellClass = (column, index) =>
+        cn(
+            isSheet ? SHEET_CELL : 'py-3',
+            edgePadding(index, columns.length, Boolean(actions)),
+            hasLeading && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
+            column.align === 'end' && 'text-end',
+            column.className,
+        );
 
     const toggleDetails = (key) => setOpened((keys) => (keys.includes(key) ? keys.filter((openKey) => openKey !== key) : [...keys, key]));
 
@@ -46,15 +70,16 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
 
     return (
         <Table>
-            <TableHeader className={HEADER_BACKGROUND}>
+            <TableHeader className={isSheet ? SHEET_HEADER : HEADER_BACKGROUND}>
                 <TableRow className="hover:bg-transparent">
+                    {isSheet && <TableHead className={cn(SHEET_GUTTER, 'h-10')}>#</TableHead>}
                     {details && (
                         <TableHead className="w-10 ps-3 pe-0 sm:ps-4 lg:ps-5">
                             <span className="sr-only">{t('leasing.common.details')}</span>
                         </TableHead>
                     )}
                     {selection && (
-                        <TableHead className={cn('w-10 pe-0', details ? 'ps-2' : 'ps-4 sm:ps-5 lg:ps-6')}>
+                        <TableHead className={cn('w-10 pe-0', leadingPadding, isSheet && SHEET_CHECKBOX)}>
                             <Checkbox
                                 aria-label={selection.allLabel}
                                 checked={rows.length > 0 && selectedCount === rows.length}
@@ -66,6 +91,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                         <TableHead
                             key={column.id}
                             className={cn(
+                                isSheet && 'h-10 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase',
                                 edgePadding(index, columns.length, Boolean(actions)),
                                 hasLeading && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
                                 column.align === 'end' && 'text-end',
@@ -76,22 +102,23 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                         </TableHead>
                     ))}
                     {actions && (
-                        <TableHead className={cn('sticky end-0 w-12 pe-4 sm:pe-5 lg:pe-6', HEADER_BACKGROUND)}>
+                        <TableHead className={cn('sticky end-0 w-12 pe-4 sm:pe-5 lg:pe-6', isSheet ? 'bg-[color-mix(in_oklab,var(--foreground)_3.5%,var(--card))]' : HEADER_BACKGROUND)}>
                             <span className="sr-only">{t('leasing.common.actions')}</span>
                         </TableHead>
                     )}
                 </TableRow>
             </TableHeader>
             <TableBody>
-                {rows.map((row) => {
+                {rows.map((row, rowIndex) => {
                     const isOpen = Boolean(details) && opened.includes(row[rowKey]);
 
                     return (
                         <Fragment key={row[rowKey]}>
                             <TableRow
                                 data-state={selection?.selected.includes(row[rowKey]) ? 'selected' : undefined}
-                                className={cn('group/row', ROW_HOVER_BACKGROUND, ROW_SELECTED_BACKGROUND, isOpen && 'border-b-0')}
+                                className={cn('group/row', isSheet && SHEET_ROW, ROW_HOVER_BACKGROUND, ROW_SELECTED_BACKGROUND, isOpen && 'border-b-0')}
                             >
+                                {isSheet && <TableCell className={SHEET_GUTTER}>{formatNumber(rowIndex + 1)}</TableCell>}
                                 {details && (
                                     <TableCell className="w-10 ps-3 pe-0 sm:ps-4 lg:ps-5">
                                         <Button
@@ -107,7 +134,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                                     </TableCell>
                                 )}
                                 {selection && (
-                                    <TableCell className={cn('w-10 pe-0', details ? 'ps-2' : 'ps-4 sm:ps-5 lg:ps-6')}>
+                                    <TableCell className={cn('w-10 pe-0', leadingPadding, isSheet && SHEET_CHECKBOX)}>
                                         <Checkbox
                                             aria-label={selection.label(row)}
                                             checked={selection.selected.includes(row[rowKey])}
@@ -116,16 +143,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                                     </TableCell>
                                 )}
                                 {columns.map((column, index) => (
-                                    <TableCell
-                                        key={column.id}
-                                        className={cn(
-                                            'py-3',
-                                            edgePadding(index, columns.length, Boolean(actions)),
-                                            hasLeading && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
-                                            column.align === 'end' && 'text-end',
-                                            column.className,
-                                        )}
-                                    >
+                                    <TableCell key={column.id} className={cellClass(column, index)}>
                                         {column.cell(row)}
                                     </TableCell>
                                 ))}
@@ -133,6 +151,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                                     <TableCell
                                         className={cn(
                                             'sticky end-0 bg-card pe-4 text-end group-hover/row:bg-inherit sm:pe-5 lg:pe-6',
+                                            isSheet && cn('py-1', SHEET_PINNED_EVEN),
                                             PINNED_SELECTED_BACKGROUND,
                                         )}
                                     >
@@ -150,6 +169,19 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                         </Fragment>
                     );
                 })}
+                {totals && (
+                    <TableRow className={cn('font-semibold', isSheet ? SHEET_TOTALS : 'border-t bg-muted/40 hover:bg-muted/40')}>
+                        {isSheet && <TableCell className={SHEET_GUTTER} />}
+                        {details && <TableCell />}
+                        {selection && <TableCell className={cn(isSheet && SHEET_CHECKBOX)} />}
+                        {columns.map((column, index) => (
+                            <TableCell key={column.id} className={cellClass(column, index)}>
+                                {totals[column.id] ?? null}
+                            </TableCell>
+                        ))}
+                        {actions && <TableCell className="sticky end-0 bg-inherit" />}
+                    </TableRow>
+                )}
                 {footer}
             </TableBody>
         </Table>

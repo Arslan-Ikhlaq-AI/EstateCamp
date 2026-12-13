@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
@@ -27,7 +28,8 @@ class ChequeReplaceRequest extends CompanyScopedRequest
             'bank_name' => ['required', 'string', 'max:255'],
             'account_holder' => ['nullable', 'string', 'max:255'],
             'front_image' => ['required', 'image', 'max:8192'],
-            'back_image' => ['nullable', 'image', 'max:8192'],
+            // A client's cheque is collected with photos of both sides.
+            'back_image' => [Rule::requiredIf(fn () => $this->route('cheque')?->direction === 'received'), 'nullable', 'image', 'max:8192'],
         ];
     }
 

@@ -128,6 +128,9 @@ export default function PropertyFacts({ property }) {
                                             ) : (
                                                 period(property.leaseStartsOn, property.leaseEndsOn)
                                             )}
+                                            {property.lease?.rentFree && (
+                                                <span className="text-xs font-medium text-success">{t('leasing.rentFree.badge', { count: property.lease.rentFree.months })}</span>
+                                            )}
                                             {property.leaseDaysLeft > LEASE_WARNING_DAYS ? (
                                                 <span className="text-xs font-normal text-muted-foreground">
                                                     {t('leasing.common.daysLeft', { count: property.leaseDaysLeft })}

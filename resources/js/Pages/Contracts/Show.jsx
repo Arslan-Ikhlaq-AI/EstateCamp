@@ -222,15 +222,17 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
                             </div>
                         ) : (
                             <>
-                                <div className="grid grid-cols-2 gap-2.5 border-b px-4 py-4 sm:grid-cols-3 sm:px-5 lg:grid-cols-5 lg:px-6">
+                                <div className="grid grid-cols-2 gap-2.5 border-b px-4 py-4 sm:grid-cols-4 sm:px-5 lg:grid-cols-7 lg:px-6">
                                     <ChequeFigure
-                                        label={t('leasing.cheques.schedule.collected')}
-                                        value={`${formatNumber(chequeStats.inHand)} / ${formatNumber(chequeStats.expected)}`}
-                                        tone={chequeStats.inHand === chequeStats.expected ? 'success' : 'muted'}
+                                        label={t('leasing.cheques.schedule.approved')}
+                                        value={`${formatNumber(chequeStats.approved)} / ${formatNumber(chequeStats.expected)}`}
+                                        tone={chequeStats.approved === chequeStats.expected ? 'success' : 'muted'}
                                     />
                                     <ChequeFigure label={t('leasing.cheques.status.cleared')} value={formatCurrency(chequeStats.cleared, currency)} tone="success" />
-                                    <ChequeFigure label={t('leasing.cheques.stats.toDeposit')} value={formatNumber(chequeStats.toDeposit)} tone={chequeStats.toDeposit > 0 ? 'warning' : 'muted'} />
-                                    <ChequeFigure label={t('leasing.cheques.status.pending_received')} value={formatNumber(chequeStats.toCollect)} tone={chequeStats.toCollect > 0 ? 'warning' : 'muted'} />
+                                    <ChequeFigure label={t('leasing.cheques.status.pending_received')} value={formatNumber(chequeStats.pending)} tone="muted" />
+                                    <ChequeFigure label={t('leasing.cheques.status.received')} value={formatNumber(chequeStats.collected)} tone="muted" />
+                                    <ChequeFigure label={t('leasing.cheques.status.deposited')} value={formatNumber(chequeStats.submitted)} tone="muted" />
+                                    <ChequeFigure label={t('leasing.cheques.status.overdue_received')} value={formatNumber(chequeStats.overdue)} tone={chequeStats.overdue > 0 ? 'danger' : 'muted'} />
                                     <ChequeFigure label={t('leasing.cheques.stats.bounced')} value={formatNumber(chequeStats.bounced)} tone={chequeStats.bounced > 0 ? 'danger' : 'muted'} />
                                 </div>
                                 <ChequeSchedule cheques={cheques} currency={currency} statuses={chequeStatuses} banks={banks} />

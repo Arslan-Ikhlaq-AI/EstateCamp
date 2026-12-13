@@ -52,6 +52,8 @@ export default function Show({ invoice, items, allocations, company, currency })
     const { period } = useLeasingFormat();
     const [isVoiding, setIsVoiding] = useState(false);
     const isOpen = invoice.status !== 'void' && invoice.balance > 0;
+    const isForContract = invoice.kind === 'contract';
+    const billTo = invoice.client?.name ?? invoice.billTo;
 
     return (
         <DashboardLayout>
@@ -63,13 +65,23 @@ export default function Show({ invoice, items, allocations, company, currency })
                 badge={<InvoiceStatusBadge status={invoice.status} isOverdue={invoice.isOverdue} />}
                 description={
                     <span>
-                        <Link href={route('clients.show', invoice.client.id)} className="underline-offset-4 hover:text-brand-ink hover:underline" dir="auto">
-                            {invoice.client.name}
-                        </Link>{' '}
-                        ·{' '}
-                        <Link href={route('contracts.show', invoice.contract.id)} className="underline-offset-4 hover:text-brand-ink hover:underline">
-                            {invoice.contract.number}
-                        </Link>
+                        {invoice.client ? (
+                            <Link href={route('clients.show', invoice.client.id)} className="underline-offset-4 hover:text-brand-ink hover:underline" dir="auto">
+                                {invoice.client.name}
+                            </Link>
+                        ) : (
+                            billTo && <span dir="auto">{billTo}</span>
+                        )}
+                        {billTo && ' · '}
+                        {t(`leasing.invoices.kinds.${invoice.kind}`)}
+                        {invoice.source && ' · '}
+                        {invoice.source?.href ? (
+                            <Link href={invoice.source.href} className="underline-offset-4 hover:text-brand-ink hover:underline">
+                                {invoice.source.number}
+                            </Link>
+                        ) : (
+                            invoice.source?.number
+                        )}
                     </span>
                 }
                 actions={
@@ -80,7 +92,7 @@ export default function Show({ invoice, items, allocations, company, currency })
                                 {t('leasing.invoices.void.button')}
                             </Button>
                         )}
-                        {isOpen && can('payments_received.create') && (
+                        {isForContract && isOpen && can('payments_received.create') && (
                             <Button nativeButton={false} render={<Link href={route('payments.create', { client: invoice.client.id, invoice: invoice.id })} />}>
                                 <ReceiptIcon data-icon="inline-start" />
                                 {t('leasing.payments.add')}
@@ -108,10 +120,10 @@ export default function Show({ invoice, items, allocations, company, currency })
                             </div>
                             <div className="flex flex-col gap-1 text-sm sm:text-end">
                                 <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('leasing.invoices.show.billTo')}</span>
-                                <span className="font-semibold" dir="auto">{invoice.client.name}</span>
-                                {invoice.client.address && <span className="text-muted-foreground">{invoice.client.address}</span>}
-                                {invoice.client.email && <span className="text-muted-foreground">{invoice.client.email}</span>}
-                                {invoice.client.tax_registration_number && (
+                                <span className="font-semibold" dir="auto">{billTo ?? '—'}</span>
+                                {invoice.client?.address && <span className="text-muted-foreground">{invoice.client.address}</span>}
+                                {invoice.client?.email && <span className="text-muted-foreground">{invoice.client.email}</span>}
+                                {invoice.client?.tax_registration_number && (
                                     <span className="text-muted-foreground">{t('leasing.invoices.show.trn', { number: invoice.client.tax_registration_number })}</span>
                                 )}
                             </div>
@@ -121,8 +133,10 @@ export default function Show({ invoice, items, allocations, company, currency })
                             {[
                                 { label: t('leasing.invoices.show.issued'), value: formatDate(invoice.issueDate) },
                                 { label: t('leasing.invoices.columns.due'), value: formatDate(invoice.dueDate) },
-                                { label: t('leasing.invoices.columns.period'), value: period(invoice.periodStart, invoice.periodEnd) },
-                                { label: t('leasing.contracts.columns.contract'), value: invoice.contract.number },
+                                invoice.hasPeriod
+                                    ? { label: t('leasing.invoices.columns.period'), value: period(invoice.periodStart, invoice.periodEnd) }
+                                    : { label: t('leasing.common.property'), value: invoice.property?.name ?? '—' },
+                                { label: t(`leasing.invoices.kinds.${invoice.kind}`), value: invoice.source?.number ?? '—' },
                             ].map((row) => (
                                 <div key={row.label} className="flex flex-col gap-0.5">
                                     <dt className="text-xs text-muted-foreground">{row.label}</dt>
@@ -168,30 +182,34 @@ export default function Show({ invoice, items, allocations, company, currency })
                     </CardContent>
                 </Card>
 
-                <SectionCard title={t('leasing.invoices.show.payments')} description={t('leasing.invoices.show.paymentsDescription')}>
-                    {allocations.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('leasing.invoices.show.noPayments')}</p>
-                    ) : (
-                        <ul className="flex flex-col divide-y">
-                            {allocations.map((allocation) => (
-                                <li key={allocation.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                                    <div className="flex flex-col">
-                                        <Link href={route('payments.show', allocation.payment.id)} className="text-sm font-medium underline-offset-4 hover:text-brand-ink hover:underline">
-                                            {allocation.payment.number}
-                                        </Link>
-                                        <span className="text-xs text-muted-foreground">
-                                            {formatDate(allocation.payment.receivedOn)} · {t(`leasing.methods.${allocation.payment.method}`)}
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        {allocation.payment.status !== 'cleared' && <PaymentStatusBadge status={allocation.payment.status} />}
-                                        <span className="text-sm font-medium tabular-nums">{formatMoney(allocation.amount, currency)}</span>
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </SectionCard>
+                {!isForContract && <p className="text-sm text-muted-foreground">{t('leasing.invoices.followsSource')}</p>}
+
+                {isForContract && (
+                    <SectionCard title={t('leasing.invoices.show.payments')} description={t('leasing.invoices.show.paymentsDescription')}>
+                        {allocations.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t('leasing.invoices.show.noPayments')}</p>
+                        ) : (
+                            <ul className="flex flex-col divide-y">
+                                {allocations.map((allocation) => (
+                                    <li key={allocation.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                                        <div className="flex flex-col">
+                                            <Link href={route('payments.show', allocation.payment.id)} className="text-sm font-medium underline-offset-4 hover:text-brand-ink hover:underline">
+                                                {allocation.payment.number}
+                                            </Link>
+                                            <span className="text-xs text-muted-foreground">
+                                                {formatDate(allocation.payment.receivedOn)} · {t(`leasing.methods.${allocation.payment.method}`)}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                            {allocation.payment.status !== 'cleared' && <PaymentStatusBadge status={allocation.payment.status} />}
+                                            <span className="text-sm font-medium tabular-nums">{formatMoney(allocation.amount, currency)}</span>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </SectionCard>
+                )}
 
                 {invoice.notes && (
                     <SectionCard title={t('leasing.common.notes')}>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Cheque;
 use App\Models\ChequeStatus;
 use App\Models\MaintenanceStatus;
 use App\Models\StaffMember;
@@ -90,7 +91,7 @@ class LookupTypeRequest extends FormRequest
         }
 
         if ($table === 'cheque_statuses') {
-            $rules['stage'] = ['required', Rule::in(ChequeStatus::STAGES), $this->keepsChequeStage($type)];
+            $rules['stage'] = ['required', Rule::in(Cheque::SHOWN_STATUSES), $this->keepsChequeStage($type)];
             $rules['color'] = ['required', Rule::in(ChequeStatus::COLORS)];
         }
 

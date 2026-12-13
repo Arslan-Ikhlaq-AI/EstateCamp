@@ -10,7 +10,7 @@ import {
 } from '@/Components/ListToolbar';
 import PageHeader from '@/Components/PageHeader';
 import { NoCompany } from '@/Components/RecordList';
-import StatCard from '@/Components/StatCard';
+import FigureCard from '@/Components/FigureCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardFooter } from '@/components/ui/card';
@@ -64,23 +64,25 @@ function RoomStats({ summary, currency }) {
     const occupancy = summary.roomOccupancy;
 
     return (
-        <section aria-label={t('roomList.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard
+        <section aria-label={t('roomList.stats.label')} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <FigureCard
                 icon={DoorOpenIcon}
+                tone="royal"
                 label={t('roomList.stats.rooms')}
                 value={formatNumber(summary.rooms)}
                 detail={t('roomList.stats.roomsDetail', { active: summary.active, maintenance: summary.maintenance })}
             />
-            <StatCard
+            <FigureCard
                 icon={PercentIcon}
+                tone="emerald"
                 label={t('roomList.stats.occupancy')}
                 value={occupancy.occupancyRate === null ? '—' : formatPercent(occupancy.occupancyRate)}
                 meter={occupancy.occupancyRate ?? 0}
                 detail={t('roomList.stats.occupancyDetail', { occupied: occupancy.occupied, total: occupancy.occupied + occupancy.available })}
             />
-            <StatCard
+            <FigureCard
                 icon={DoorClosedIcon}
-                tone={occupancy.available > 0 ? 'success' : 'primary'}
+                tone="sky"
                 label={t('roomList.stats.available')}
                 value={formatNumber(occupancy.available)}
                 detail={
@@ -89,8 +91,9 @@ function RoomStats({ summary, currency }) {
                         : t('roomList.stats.availableReady')
                 }
             />
-            <StatCard
+            <FigureCard
                 icon={BanknoteIcon}
+                tone="amber"
                 label={t('roomList.stats.rentRoll')}
                 value={formatCurrency(summary.rentRoll, currency)}
                 detail={t('roomList.stats.rentRollDetail')}
@@ -114,12 +117,12 @@ function EmptyState({ hasRooms, onReset }) {
             </EmptyHeader>
             <EmptyContent>
                 {hasRooms ? (
-                    <Button variant="outline" onClick={onReset}>
+                    <Button variant="outline" className="rounded-full px-4" onClick={onReset}>
                         {t('properties.filters.clearAll')}
                     </Button>
                 ) : (
                     can('rooms.create') && (
-                        <Button nativeButton={false} render={<Link href={route('rooms.create')} />}>
+                        <Button nativeButton={false} className="rounded-full px-4" render={<Link href={route('rooms.create')} />}>
                             <PlusIcon data-icon="inline-start" />
                             {t('roomList.add')}
                         </Button>
@@ -155,7 +158,7 @@ function RoomList({ company, filters, facets, summary, rooms }) {
         content = <EmptyState hasRooms={summary.rooms > 0} onReset={reset} />;
     } else if (layout === 'grid') {
         content = (
-            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:p-6 2xl:grid-cols-3">
+            <div className="grid gap-4 bg-canvas p-4 sm:grid-cols-2 sm:p-5 lg:p-6 2xl:grid-cols-3">
                 {rooms.data.map((room) => (
                     <RoomCard key={room.id} room={room} currency={company.currency} actions={<RoomActions room={room} onImage />} />
                 ))}
@@ -174,8 +177,8 @@ function RoomList({ company, filters, facets, summary, rooms }) {
     }
 
     return (
-        <Card className="gap-0 py-0">
-            <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 lg:px-6">
+        <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-(--elevated-shadow) ring-slate-200/90 dark:ring-border">
+            <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 py-3 sm:px-5 lg:px-6 dark:border-border dark:bg-white/[0.02]">
                 <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex flex-1 flex-wrap items-center gap-2">
                         <ListSearch
@@ -236,7 +239,7 @@ function RoomList({ company, filters, facets, summary, rooms }) {
             </div>
 
             {rooms.total > 0 && (
-                <CardFooter className="bg-transparent px-4 py-3 sm:px-5 lg:px-6">
+                <CardFooter className="border-slate-200/80 bg-card px-4 py-3 sm:px-5 lg:px-6 dark:border-border">
                     <ListPagination
                         paginator={rooms}
                         perPage={query.perPage}
@@ -265,7 +268,11 @@ export default function Index({ company, filters, facets, summary, rooms }) {
                 actions={
                     company !== null &&
                     can('rooms.create') && (
-                        <Button nativeButton={false} render={<Link href={route('rooms.create')} />}>
+                        <Button
+                            nativeButton={false}
+                            className="h-11 rounded-full px-6 text-[0.9375rem] font-semibold shadow-lg shadow-brand-royal/25 hover:-translate-y-px hover:shadow-xl hover:shadow-brand-royal/30 motion-reduce:hover:translate-y-0"
+                            render={<Link href={route('rooms.create')} />}
+                        >
                             <PlusIcon data-icon="inline-start" />
                             {t('roomList.add')}
                         </Button>

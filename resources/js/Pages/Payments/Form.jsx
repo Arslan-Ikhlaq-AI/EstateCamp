@@ -9,7 +9,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/
 import { todayIso, useLeasingFormat } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { BanknoteIcon, CreditCardIcon, LandmarkIcon, ScrollTextIcon, SparklesIcon } from 'lucide-react';
+import { BanknoteIcon, CreditCardIcon, LandmarkIcon, NotebookPenIcon, ScrollTextIcon, SparklesIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
 const METHOD_ICONS = { cash: BanknoteIcon, bank_transfer: LandmarkIcon, cheque: ScrollTextIcon, card: CreditCardIcon };
@@ -122,7 +122,7 @@ export default function Form({ currency, clients, clientId, invoiceId, openInvoi
                 onSubmit={submit}
                 aside={<AllocationSummary amount={amount} allocated={allocated} currency={currency} />}
             >
-                <FormSection title={t('leasing.payments.form.payment.title')} description={t('leasing.payments.form.payment.description')}>
+                <FormSection title={t('leasing.payments.form.payment.title')} icon={BanknoteIcon} description={t('leasing.payments.form.payment.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             id="client_id"
@@ -235,7 +235,7 @@ export default function Form({ currency, clients, clientId, invoiceId, openInvoi
                     </FormSection>
                 )}
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={3} />
                 </FormSection>
             </FormShell>

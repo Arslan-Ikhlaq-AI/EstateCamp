@@ -1,4 +1,4 @@
-import StatCard from '@/Components/StatCard';
+import FigureCard from '@/Components/FigureCard';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { BanknoteIcon, Building2Icon, DoorOpenIcon, LayoutGridIcon } from 'lucide-react';
@@ -24,12 +24,12 @@ function OwnershipSplit({ summary }) {
     const segments = OWNERSHIP_SEGMENTS.filter(({ key }) => counts[key] > 0);
 
     if (segments.length === 0) {
-        return <div className="h-2.5 rounded-full bg-muted" />;
+        return <div className="h-2 rounded-full bg-muted" />;
     }
 
     return (
         <>
-            <div aria-hidden="true" className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full">
+            <div aria-hidden="true" className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full">
                 {segments.map(({ key, swatch }) => (
                     <span key={key} className={cn('h-full min-w-1', swatch)} style={{ width: `${(counts[key] / summary.properties) * 100}%` }} />
                 ))}
@@ -55,19 +55,17 @@ export default function PortfolioStats({ summary, currency }) {
     const occupancy = summary.roomOccupancy;
 
     return (
-        <section
-            aria-label={t('properties.stats.label')}
-            className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
-        >
-            <StatCard
+        <section aria-label={t('properties.stats.label')} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <FigureCard
                 icon={Building2Icon}
+                tone="royal"
                 label={t('properties.stats.properties')}
                 value={formatNumber(summary.properties)}
                 detail={t('properties.stats.propertiesDetail', { active: summary.active })}
             >
                 <OwnershipSplit summary={summary} />
-            </StatCard>
-            <StatCard
+            </FigureCard>
+            <FigureCard
                 icon={LayoutGridIcon}
                 tone="violet"
                 label={t('properties.stats.units')}
@@ -76,23 +74,23 @@ export default function PortfolioStats({ summary, currency }) {
                     .map((kind) => t(`properties.stats.${kind}`, { count: summary[kind] }))
                     .join(' · ')}
             >
-                <UnitOccupancyBar units={summary.unitOccupancy} />
+                <UnitOccupancyBar units={summary.unitOccupancy} className="h-2" />
                 <UnitOccupancyLegend units={summary.unitOccupancy} />
-            </StatCard>
-            <StatCard
+            </FigureCard>
+            <FigureCard
                 icon={DoorOpenIcon}
-                tone="success"
+                tone="emerald"
                 label={t('properties.stats.occupancy')}
                 value={occupancy.occupancyRate === null ? '—' : formatPercent(occupancy.occupancyRate)}
-                meter={occupancy.occupancyRate ?? 0}
                 detail={t('properties.stats.occupancyDetail', {
                     occupied: occupancy.occupied,
                     total: occupancy.occupied + occupancy.available,
                 })}
+                meter={occupancy.occupancyRate ?? 0}
             />
-            <StatCard
+            <FigureCard
                 icon={BanknoteIcon}
-                tone="gold"
+                tone="amber"
                 label={t('properties.stats.rentRoll')}
                 value={formatCurrency(summary.rentRoll, currency)}
                 detail={t('properties.stats.rentRollDetail', { count: summary.rooms })}

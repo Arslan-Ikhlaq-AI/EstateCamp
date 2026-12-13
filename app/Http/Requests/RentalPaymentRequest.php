@@ -28,7 +28,7 @@ class RentalPaymentRequest extends CompanyScopedRequest
             'purpose' => ['required', Rule::in(RentalPayment::PURPOSES)],
             'method' => ['required', Rule::in(RentalPayment::METHODS)],
             'amount' => ['required', 'numeric', 'gt:0', 'max:10000000'],
-            'paid_on' => [Rule::requiredIf(! $isCheque), 'nullable', 'date', 'before_or_equal:today'],
+            'paid_on' => [Rule::requiredIf(! $isCheque), 'nullable', 'date', 'before_or_equal:'.$this->companyToday()],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'cheque_number' => [Rule::requiredIf($isCheque), 'nullable', 'string', 'max:30'],

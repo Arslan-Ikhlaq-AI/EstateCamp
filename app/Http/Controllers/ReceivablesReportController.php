@@ -44,9 +44,9 @@ class ReceivablesReportController extends Controller
             'invoices' => $invoices,
             'rentals' => $rent,
             'cheques' => [
-                'inHand' => $cheques['inHand'],
-                'toDeposit' => $cheques['toDeposit'],
-                'atBank' => $cheques['atBank'],
+                'pending' => $cheques['pending'],
+                'overdue' => $cheques['overdue'],
+                'upcoming' => $cheques['upcoming'],
                 'bounced' => $cheques['bounced'],
             ],
         ]);

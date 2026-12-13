@@ -49,18 +49,18 @@ class MaintenanceJobRequest extends CompanyScopedRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
             'priority' => ['required', Rule::in(MaintenanceJob::PRIORITIES)],
-            'reported_on' => ['required', 'date', 'before_or_equal:today'],
+            'reported_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'reported_by' => ['nullable', 'string', 'max:255'],
             'vendor_name' => ['nullable', 'string', 'max:255'],
             'vendor_phone' => ['nullable', 'string', 'max:40'],
-            'completed_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:reported_on'],
+            'completed_on' => ['nullable', 'date', 'before_or_equal:'.$this->companyToday(), 'after_or_equal:reported_on'],
             'notes' => ['nullable', 'string', 'max:5000'],
             ...$this->costRules(),
             ...($job ? [] : ['from_payments' => ['nullable', 'boolean']]),
             ...($this->recordsPayment() ? [
                 'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
-                'payment_method' => ['required', Rule::in(MaintenanceJob::PAYMENT_METHODS)],
-                'paid_on' => ['required', 'date', 'before_or_equal:today'],
+                'payment_method' => ['required', Rule::in(MaintenanceJob::PAYMENT_METHODS), $this->paidOutInCash()],
+                'paid_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             ] : []),
         ];
     }

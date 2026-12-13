@@ -1,4 +1,4 @@
-import { NightScene } from '@/Components/AuthScenes';
+import { ShowcasePicture } from '@/Components/AuthShowcase';
 import BrandLogo from '@/Components/BrandLogo';
 import { getInitials } from '@/lib/format';
 import { countryName, STEPS, timezoneLabel } from '@/lib/onboarding';
@@ -50,10 +50,10 @@ function launchedChecklists({ users }) {
  */
 function Checklist({ items, isCurrent }) {
     return (
-        <ul className={cn('mt-3 flex flex-col gap-2 ps-14 [@media(max-height:50rem)]:hidden', !isCurrent && '[@media(max-height:64rem)]:hidden')}>
+        <ul className={cn('mt-3 flex flex-col gap-2 ps-[3.75rem] [@media(max-height:50rem)]:hidden', !isCurrent && 'hidden')}>
             {items.map(({ label, isDone }) => (
-                <li key={label} className={cn('flex items-center gap-2 text-[0.8125rem] transition-colors duration-300', isDone ? 'font-semibold text-white/90' : isCurrent ? 'text-white/75' : 'text-white/60')}>
-                    <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-full transition-all duration-300', isDone ? 'bg-brand-cyan text-brand-navy' : 'ring-1 ring-white/25 ring-inset')}>
+                <li key={label} className={cn('flex items-center gap-2.5 text-base transition-colors duration-300', isDone ? 'font-semibold text-brand-navy' : 'font-semibold text-brand-navy/90')}>
+                    <span className={cn('flex size-5 shrink-0 items-center justify-center rounded-full transition-all duration-300', isDone ? 'bg-emerald-500 text-white' : 'bg-white/80 ring-[1.5px] ring-brand-navy/35 ring-inset')}>
                         {isDone && <CheckIcon className="size-2.5 stroke-4 motion-safe:animate-in motion-safe:zoom-in-50" aria-hidden="true" />}
                     </span>
                     {label}
@@ -70,17 +70,17 @@ function Checklist({ items, isCurrent }) {
  */
 function Stepper({ step, furthest, isComplete, onStepClick, checklists }) {
     return (
-        <ol className="flex min-h-0 flex-1 flex-col">
+        <ol className="flex flex-col [text-shadow:0_0_14px_rgb(255_255_255/0.95),0_0_3px_rgb(255_255_255/0.9)]">
             {STEPS.map(({ key, label, summary, icon: Icon }, index) => {
                 const isDone = isComplete || index < step;
                 const isCurrent = !isComplete && index === step;
                 const canOpen = !isComplete && index <= furthest && index !== step;
 
                 return (
-                    <li key={key} className="relative flex max-h-72 gap-4 pb-6 not-last:flex-1 last:pb-0 [@media(max-height:52rem)]:pb-4 [@media(max-height:40rem)]:pb-3">
+                    <li key={key} className="relative flex gap-4 pb-5 last:pb-0 [@media(max-height:52rem)]:pb-3">
                         {index < STEPS.length - 1 && (
-                            <span aria-hidden="true" className="absolute start-5 top-12 bottom-2 w-px -translate-x-1/2 bg-white/15 rtl:translate-x-1/2">
-                                <span className={cn('absolute inset-x-0 top-0 bg-brand-cyan transition-[height] duration-700 ease-out', isDone ? 'h-full' : 'h-0')} />
+                            <span aria-hidden="true" className="absolute start-[1.375rem] top-[3.25rem] bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-white/90 rtl:translate-x-1/2">
+                                <span className={cn('absolute inset-x-0 top-0 rounded-full bg-brand-blue transition-[height] duration-700 ease-out', isDone ? 'h-full' : 'h-0')} />
                             </span>
                         )}
                         <div className="flex min-w-0 flex-col">
@@ -89,26 +89,26 @@ function Stepper({ step, furthest, isComplete, onStepClick, checklists }) {
                                 onClick={() => onStepClick(index)}
                                 disabled={!canOpen}
                                 aria-current={isCurrent ? 'step' : undefined}
-                                className="group/step flex items-start gap-4 self-start rounded-xl text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default"
+                                className="group/step flex items-center gap-3.5 self-start rounded-xl text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default"
                             >
                                 <span
                                     className={cn(
-                                        'flex size-10 shrink-0 items-center justify-center rounded-full transition-all duration-500',
-                                        isDone && 'bg-brand-cyan text-brand-navy',
-                                        isCurrent && 'bg-white text-brand-navy shadow-lg shadow-black/20',
-                                        !isDone && !isCurrent && 'text-white/55 ring-1 ring-white/25',
+                                        'flex size-11 shrink-0 items-center justify-center rounded-full transition-all duration-500',
+                                        isDone && 'bg-brand-blue text-white',
+                                        isCurrent && 'bg-brand-royal text-white shadow-md ring-4 shadow-brand-royal/25 ring-brand-blue/15',
+                                        !isDone && !isCurrent && 'bg-white/85 text-brand-navy/70 shadow-sm ring-1 ring-white',
                                         canOpen && 'group-hover/step:scale-105',
                                     )}
                                 >
-                                    {isDone ? <CheckIcon className="size-4.5 stroke-3" aria-hidden="true" /> : <Icon className="size-4.5" aria-hidden="true" />}
+                                    {isDone ? <CheckIcon className="size-[1.125rem] stroke-3" aria-hidden="true" /> : <Icon className="size-[1.125rem]" aria-hidden="true" />}
                                 </span>
-                                <span className="flex flex-col gap-0.5 pt-0.5">
-                                    <span className="text-[0.7rem] font-bold tracking-[0.14em] text-white/45 uppercase">Step {index + 1}</span>
-                                    <span className={cn('font-bold transition-colors', isCurrent || isDone ? 'text-white' : 'text-white/60', canOpen && 'group-hover/step:text-brand-cyan')}>
+                                <span className="flex flex-col">
+                                    <span className={cn('text-[0.8125rem] font-bold tracking-[0.14em] uppercase', isCurrent ? 'text-brand-royal' : 'text-brand-navy/75')}>Step {index + 1}</span>
+                                    <span className={cn('font-display text-[1.3125rem] leading-snug font-bold tracking-[-0.02em] transition-colors', isCurrent || isDone ? 'text-brand-navy' : 'text-brand-navy/85', canOpen && 'group-hover/step:text-brand-royal')}>
                                         {label}
                                         {isDone && <span className="sr-only"> (done)</span>}
                                     </span>
-                                    <span className="text-[0.8125rem] text-white/55 [@media(max-height:52rem)]:hidden">{summary}</span>
+                                    <span className={cn('text-base font-semibold text-brand-navy/85 [@media(max-height:52rem)]:hidden', !isCurrent && 'hidden')}>{summary}</span>
                                 </span>
                             </button>
                             <Checklist items={checklists[key]} isCurrent={isCurrent} />
@@ -135,12 +135,16 @@ function WorkspacePreview({ data, completed, logoPreview }) {
     ]).filter((chip) => chip.label);
 
     return (
-        <figure aria-label="Workspace preview" className="flex flex-col gap-5 rounded-3xl bg-white/[0.07] p-5 shadow-2xl shadow-black/30 ring-1 ring-white/12 backdrop-blur-md [@media(max-height:46rem)]:gap-4 [@media(max-height:46rem)]:p-4 [@media(max-height:36rem)]:hidden">
-            <div className="flex items-center gap-3.5">
+        <figure aria-label="Workspace preview" className="flex flex-col gap-2.5 rounded-2xl bg-linear-to-b from-white/25 to-white/10 px-4 py-3 text-brand-navy shadow-[0_18px_44px_-22px_rgb(11_26_92/0.4)] ring-1 ring-white/50 backdrop-blur-sm backdrop-saturate-150 [text-shadow:0_0_10px_rgb(255_255_255/0.7)] [@media(max-height:36rem)]:hidden">
+            <figcaption className="flex items-center gap-2 text-xs font-bold tracking-[0.14em] text-brand-navy/80 uppercase">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
+                Your workspace
+            </figcaption>
+            <div className="flex items-center gap-3">
                 <span
                     className={cn(
-                        'flex size-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-lg font-bold text-white shadow-lg ring-1',
-                        logoPreview ? 'bg-white shadow-black/20 ring-white/40' : 'bg-linear-to-br from-brand-cyan to-[#0b2a8a] shadow-brand-cyan/20 ring-white/25',
+                        'flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-base font-bold text-white shadow-md ring-1 [text-shadow:none]',
+                        logoPreview ? 'bg-white shadow-brand-navy/10 ring-slate-200' : 'bg-linear-to-br from-brand-cyan to-brand-blue shadow-brand-blue/25 ring-white/40',
                     )}
                 >
                     {logoPreview ? (
@@ -152,42 +156,42 @@ function WorkspacePreview({ data, completed, logoPreview }) {
                     )}
                 </span>
                 <div className="flex min-w-0 flex-col">
-                    <span className={cn('truncate text-lg font-bold tracking-tight', !name && 'text-white/45')}>{name || 'Your company'}</span>
-                    <span className="truncate text-[0.8125rem] text-white/60">{email || 'Property & accommodation'}</span>
+                    <span className={cn('truncate font-display text-[1.25rem] leading-tight font-bold tracking-[-0.02em]', !name && 'text-brand-navy/80')}>{name || 'Your company'}</span>
+                    <span className="truncate text-[0.9375rem] font-semibold text-brand-navy/85">{email || 'Property & accommodation'}</span>
+                </div>
+                <div className="ms-auto flex shrink-0 flex-col items-end gap-1" aria-label={`${people.length} ${people.length === 1 ? 'user' : 'users'}`}>
+                    <div className="flex -space-x-1.5 rtl:space-x-reverse">
+                        {people.slice(0, 5).map((person, index) => (
+                            <span
+                                key={index}
+                                className={cn(
+                                    'flex size-8 items-center justify-center rounded-full bg-linear-to-br text-[0.6875rem] font-bold text-white ring-2 ring-white [text-shadow:none]',
+                                    index === 0 ? 'from-gold to-[#d68a00]' : 'from-brand-ink to-brand-blue',
+                                )}
+                            >
+                                {person.trim() ? getInitials(person) : <UsersRoundIcon className="size-4" aria-hidden="true" />}
+                            </span>
+                        ))}
+                        {people.length > 5 && (
+                            <span className="flex size-8 items-center justify-center rounded-full bg-slate-200 text-[0.6875rem] font-bold text-slate-700 ring-2 ring-white">+{people.length - 5}</span>
+                        )}
+                    </div>
+                    <span className="text-xs font-bold text-brand-navy/85">
+                        {people.length} {people.length === 1 ? 'user' : 'users'}
+                    </span>
                 </div>
             </div>
 
             {chips.length > 0 && (
-                <div className="flex flex-wrap gap-2 [@media(max-height:46rem)]:hidden">
+                <div className="flex flex-wrap gap-1.5 [@media(max-height:46rem)]:hidden">
                     {chips.map(({ icon: Icon, label }) => (
-                        <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-1 text-xs font-semibold text-white/85 ring-1 ring-white/10">
-                            <Icon className="size-3.5 text-brand-sun" aria-hidden="true" /> {label}
+                        <span key={label} className="inline-flex items-center gap-1.5 rounded-full bg-white/35 px-3 py-1 text-sm font-semibold text-brand-navy ring-1 ring-white/70 [text-shadow:none]">
+                            <Icon className="size-3.5 text-brand-royal" aria-hidden="true" /> {label}
                         </span>
                     ))}
                 </div>
             )}
 
-            <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-4">
-                <div className="flex -space-x-1.5 rtl:space-x-reverse">
-                    {people.slice(0, 5).map((person, index) => (
-                        <span
-                            key={index}
-                            className={cn(
-                                'flex size-8 items-center justify-center rounded-full bg-linear-to-br text-[0.7rem] font-bold text-white ring-2 ring-brand-navy',
-                                index === 0 ? 'from-gold to-[#d68a00]' : 'from-brand-cyan to-[#0b2a8a]',
-                            )}
-                        >
-                            {person.trim() ? getInitials(person) : <UsersRoundIcon className="size-3.5" aria-hidden="true" />}
-                        </span>
-                    ))}
-                    {people.length > 5 && (
-                        <span className="flex size-8 items-center justify-center rounded-full bg-white/15 text-[0.7rem] font-bold ring-2 ring-brand-navy">+{people.length - 5}</span>
-                    )}
-                </div>
-                <span className="text-xs font-semibold text-white/70">
-                    {people.length} {people.length === 1 ? 'user' : 'users'}
-                </span>
-            </div>
         </figure>
     );
 }
@@ -199,48 +203,46 @@ const FACTS = [
 ];
 
 /**
- * The navy panel beside the form on wide screens: what is being set up,
- * the steps, and a live preview of the workspace.
+ * The panel beside the form on wide screens: what is being set up and the
+ * steps on a light surface, and under them the camp picture carrying a live
+ * preview of the workspace.
  */
 export default function OnboardingAside({ step, furthest, completed, onStepClick, data, isEmailVerified, requiresEmailCode, logoPreview }) {
     const isComplete = Boolean(completed);
     const checklists = completed ? launchedChecklists(completed) : stepChecklists({ data, isEmailVerified, requiresEmailCode, step });
 
     return (
-        <aside className="dark relative isolate hidden flex-col overflow-hidden bg-brand-navy text-white lg:sticky lg:top-0 lg:flex lg:h-svh">
-            <div aria-hidden="true" className="absolute inset-0 -z-10" style={{ '--mx': 0, '--my': 0 }}>
-                <NightScene withMarker={false} />
-                <div className="absolute inset-0 bg-linear-to-b from-brand-navy/95 via-brand-navy/75 to-brand-navy/35" />
-                <div className="absolute inset-0 bg-linear-to-r from-brand-navy/85 to-transparent to-65% rtl:bg-linear-to-l" />
-                <div className="absolute inset-0 bg-grain opacity-[0.09] mix-blend-overlay" />
-            </div>
+        <aside className="relative isolate hidden flex-col gap-5 overflow-hidden bg-[#9fd0f5] p-3 text-brand-navy lg:sticky lg:top-0 lg:flex lg:h-svh">
+            <ShowcasePicture className="[&>div]:hidden" isLifted />
 
-            <header className="flex shrink-0 items-center px-8 pt-8 xl:px-12 xl:pt-10 [@media(max-height:46rem)]:pt-6">
-                <BrandLogo onDark />
-            </header>
+            <div className="flex shrink-0 flex-col gap-7 px-5 pt-5 xl:px-8 xl:pt-7 [@media(max-height:52rem)]:gap-5 [@media(max-height:46rem)]:pt-3">
+                <BrandLogo />
 
-            <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-hidden px-8 pt-8 pb-8 xl:px-12 xl:pb-10 [@media(max-height:52rem)]:gap-6 [@media(max-height:46rem)]:pt-6 [@media(max-height:46rem)]:pb-6 [@media(min-height:62rem)]:pt-12">
-                <div className="flex flex-col gap-3">
-                    <h2 className="font-display text-[2.1rem] leading-[1.08] font-semibold tracking-tight text-balance [@media(max-height:52rem)]:text-[1.8rem] [@media(min-height:58rem)]:xl:text-[2.5rem] [@media(max-height:34rem)]:hidden">
+                <div className="flex flex-col gap-2.5 [@media(max-height:40rem)]:hidden">
+                    <h2 className="font-display text-[2rem] leading-[1.08] font-extrabold tracking-[-0.035em] text-balance text-brand-navy [@media(max-height:52rem)]:text-[1.7rem] [@media(min-height:58rem)]:xl:text-[2.35rem]">
                         Your company,{' '}
-                        <span className="font-serif font-normal tracking-normal text-brand-sun italic">{isComplete ? 'up and running.' : 'live in minutes.'}</span>
+                        <span className="font-serif font-normal tracking-normal text-brand-royal italic">{isComplete ? 'up and running.' : 'live in minutes.'}</span>
                     </h2>
-                    <p className="max-w-lg text-pretty text-[0.9375rem] leading-relaxed text-white/65 [@media(max-height:58rem)]:hidden">
+                    <p className="max-w-lg text-pretty text-[0.9375rem] leading-relaxed font-medium text-brand-navy/80 [@media(max-height:64rem)]:hidden">
                         Properties, rooms, tenants, cheques, maintenance and staff, in one workspace built around how you operate.
                     </p>
-                </div>
-
-                <Stepper step={step} furthest={furthest} isComplete={isComplete} onStepClick={onStepClick} checklists={checklists} />
-
-                <div className="mt-auto flex shrink-0 flex-col gap-5">
-                    <WorkspacePreview data={data} completed={completed} logoPreview={logoPreview ?? completed?.logoUrl} />
-                    <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-white/60 [@media(max-height:46rem)]:hidden">
+                    <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-1.5 text-xs font-semibold text-brand-navy/85 [@media(max-height:50rem)]:hidden">
                         {FACTS.map(({ icon: Icon, label }) => (
                             <li key={label} className="flex items-center gap-1.5">
-                                <Icon className="size-3.5 text-brand-cyan" aria-hidden="true" /> {label}
+                                <Icon className="size-3.5 text-brand-royal" aria-hidden="true" /> {label}
                             </li>
                         ))}
                     </ul>
+                </div>
+
+                <div className="max-w-md">
+                    <Stepper step={step} furthest={furthest} isComplete={isComplete} onStepClick={onStepClick} checklists={checklists} />
+                </div>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col justify-end px-5 pb-4 xl:px-8 xl:pb-5">
+                <div className="max-w-xl">
+                    <WorkspacePreview data={data} completed={completed} logoPreview={logoPreview ?? completed?.logoUrl} />
                 </div>
             </div>
         </aside>

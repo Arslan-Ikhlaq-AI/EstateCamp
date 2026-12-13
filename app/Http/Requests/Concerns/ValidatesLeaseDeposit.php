@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Concerns;
 
 use App\Models\HeadLease;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +21,12 @@ trait ValidatesLeaseDeposit
     protected function depositRules(): array
     {
         return [
-            'deposit_method' => ['nullable', Rule::in(HeadLease::DEPOSIT_METHODS)],
+            'deposit_method' => ['nullable', Rule::in(HeadLease::DEPOSIT_METHODS), function (string $attribute, mixed $value, Closure $fail): void {
+                // The deposit is paid out to the landlord: a camp boss pays out in cash only.
+                if (filled($value) && $value !== 'cash' && $this->user()?->paysOutInCashOnly()) {
+                    $fail('A camp boss pays money out in cash only.');
+                }
+            }],
             'deposit_cheque_number' => ['nullable', 'string', 'max:30'],
             'deposit_bank_name' => ['nullable', 'string', 'max:255'],
             'deposit_cheque_date' => ['nullable', 'date'],

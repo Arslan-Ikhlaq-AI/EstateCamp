@@ -29,7 +29,7 @@ class RoomRentalEndRequest extends CompanyScopedRequest
         return [
             'moved_out_on' => ['required', 'date', 'after:'.$rental->start_date->toDateString(), 'before_or_equal:'.today()->addDays(60)->toDateString()],
             'deposit_refunded' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
-            'deposit_refund_method' => ['nullable', 'required_with:deposit_refunded', Rule::in(RoomRental::REFUND_METHODS)],
+            'deposit_refund_method' => ['nullable', 'required_with:deposit_refunded', Rule::in(RoomRental::REFUND_METHODS), $this->paidOutInCash()],
             'deposit_refund_front' => [Rule::requiredIf($isRefunded), 'nullable', 'image', 'max:8192'],
             'deposit_refund_back' => ['nullable', 'image', 'max:8192'],
             'note' => ['nullable', 'string', 'max:2000'],

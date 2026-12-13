@@ -8,7 +8,7 @@ import { Progress } from '@/components/ui/progress';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { InfoIcon, PlusIcon, Trash2Icon, TriangleAlertIcon } from 'lucide-react';
+import { FileSignatureIcon, IdCardIcon, InfoIcon, NotebookPenIcon, PlusIcon, Trash2Icon, TriangleAlertIcon, UsersIcon } from 'lucide-react';
 import AgreementPicker from './Partials/AgreementPicker';
 
 const PERSON_FIELDS = ['full_name', 'id_type', 'id_number', 'nationality', 'phone', 'employee_number'];
@@ -164,7 +164,7 @@ function AddForm({ agreements, chosenAgreement, returnToAgreement, idTypes, maxP
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('leasing.occupants.form.agreement.title')} description={t('leasing.occupants.form.agreement.description')}>
+                <FormSection title={t('leasing.occupants.form.agreement.title')} icon={FileSignatureIcon} description={t('leasing.occupants.form.agreement.description')}>
                     <FieldGroup>
                         <Field data-invalid={errors.agreement ? true : undefined}>
                             <FieldLabel htmlFor="agreement">{t('leasing.occupants.picker.field')}</FieldLabel>
@@ -176,7 +176,7 @@ function AddForm({ agreements, chosenAgreement, returnToAgreement, idTypes, maxP
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.occupants.form.people.title')} description={t('leasing.occupants.form.people.description')}>
+                <FormSection title={t('leasing.occupants.form.people.title')} icon={UsersIcon} description={t('leasing.occupants.form.people.description')}>
                     {agreement === null ? (
                         <Alert>
                             <InfoIcon />
@@ -262,7 +262,7 @@ function EditForm({ occupant, agreements, idTypes }) {
                     form.put(route('occupants.update', occupant.id));
                 }}
             >
-                <FormSection title={t('leasing.occupants.form.details.title')} description={t('leasing.occupants.form.details.description')}>
+                <FormSection title={t('leasing.occupants.form.details.title')} icon={IdCardIcon} description={t('leasing.occupants.form.details.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('full_name')} label={t('leasing.occupants.form.fields.fullName')} dir="auto" className="sm:col-span-2" />
                         <SelectField
@@ -277,7 +277,7 @@ function EditForm({ occupant, agreements, idTypes }) {
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.occupants.form.agreement.title')} description={t('leasing.occupants.form.agreement.editDescription')}>
+                <FormSection title={t('leasing.occupants.form.agreement.title')} icon={FileSignatureIcon} description={t('leasing.occupants.form.agreement.editDescription')}>
                     <FieldGroup>
                         <Field data-invalid={errors.agreement ? true : undefined}>
                             <FieldLabel htmlFor="agreement">{t('leasing.occupants.picker.field')}</FieldLabel>
@@ -296,7 +296,7 @@ function EditForm({ occupant, agreements, idTypes }) {
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={3} />
                 </FormSection>
             </FormShell>

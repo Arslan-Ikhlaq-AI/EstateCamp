@@ -24,7 +24,7 @@ class ExtraPaymentReceiveRequest extends ExtraPaymentRecordRequest
         $isCheque = $this->input('method') === 'cheque';
 
         return [
-            'received_on' => ['required', 'date', 'before_or_equal:today'],
+            'received_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'method' => ['required', Rule::in(Commission::METHODS)],
             'cheque_number' => [Rule::requiredIf($isCheque), 'nullable', 'string', 'max:30'],
             'bank_name' => [Rule::requiredIf($isCheque), 'nullable', 'string', 'max:255'],

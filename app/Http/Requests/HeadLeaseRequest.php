@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
 use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
 use App\Http\Requests\Concerns\ValidatesNewLandlord;
+use App\Http\Requests\Concerns\ValidatesRentFreeMonths;
 use App\Models\HeadLease;
 use App\Models\PropertyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -13,7 +14,7 @@ use Illuminate\Validation\Validator;
 
 class HeadLeaseRequest extends CompanyScopedRequest
 {
-    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesRentFreeMonths;
 
     protected ?string $recordParameter = 'head_lease';
 
@@ -23,6 +24,8 @@ class HeadLeaseRequest extends CompanyScopedRequest
      */
     protected function prepareForValidation(): void
     {
+        $this->normalizeRentFree();
+
         if ($this->input('landlord_mode') === 'new') {
             $this->merge(['landlord_id' => null]);
             $this->normalizeNewLandlordIban();
@@ -47,6 +50,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             'ejari_number' => ['nullable', 'string', 'max:50'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after:start_date'],
+            ...$this->rentFreeRules(),
             'annual_rent' => ['required', 'numeric', 'min:0', 'max:100000000'],
             'payments_per_year' => ['required', 'integer', Rule::in(HeadLease::PAYMENTS_PER_YEAR)],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
@@ -67,8 +71,8 @@ class HeadLeaseRequest extends CompanyScopedRequest
     }
 
     /**
-     * A property can only be under one live lease at a time; the database
-     * enforces the same rule on PostgreSQL.
+     * A property can only be under one live lease at a time, counting the
+     * time each holds it, free months included.
      *
      * @return array<int, callable>
      */
@@ -80,16 +84,18 @@ class HeadLeaseRequest extends CompanyScopedRequest
                     return;
                 }
 
+                [$from, $until] = $this->possessionFromInput('start_date', 'end_date');
+
                 $overlapping = HeadLease::query()
                     ->where('property_id', $this->integer('property_id'))
                     ->whereNot('status', 'terminated')
                     ->when($this->route('head_lease'), fn ($query, HeadLease $lease) => $query->whereKeyNot($lease->id))
-                    ->whereDate('start_date', '<=', $this->date('end_date'))
-                    ->whereDate('end_date', '>=', $this->date('start_date'))
+                    ->whereDate('possession_start_date', '<=', $until)
+                    ->whereDate('possession_end_date', '>=', $from)
                     ->first();
 
                 if ($overlapping) {
-                    $validator->errors()->add('start_date', "This property is already under lease {$overlapping->lease_number} from {$overlapping->start_date->format('j M Y')} to {$overlapping->end_date->format('j M Y')}.");
+                    $validator->errors()->add('start_date', "This property is already under lease {$overlapping->lease_number} from {$overlapping->possession_start_date->format('j M Y')} to {$overlapping->possession_end_date->format('j M Y')}.");
                 }
             },
             function (Validator $validator) {
@@ -119,6 +125,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             'documents.*.expires_on' => 'expiry date',
             'payments_per_year' => 'payments a year',
             'notice_period_days' => 'notice period',
+            ...$this->rentFreeAttributes(),
             ...$this->chequeAttributes(),
             ...$this->depositAttributes(),
         ];

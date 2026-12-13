@@ -54,8 +54,9 @@ $campWork = [
     'clients.view', 'clients.create', 'individuals.view', 'occupants.*', 'contracts.view', 'contracts.create', 'contracts.edit', 'rentals.*',
     'amc_visits.view',
     'invoices.view', 'payments_received.view', 'payments_received.create', 'rent_collections.view', 'rent_collections.create',
-    'extra_payments_overview.view', 'commissions.view', 'deposits.view', 'extra_income.view', 'extra_income.create', 'cheques.view', 'maintenance_bills.view', 'maintenance_bills.pay',
-    'property_payments.view', 'other_payments.view', 'other_payments.create',
+    'extra_payments_overview.view', 'commissions.view', 'deposits.view', 'extra_income.view', 'extra_income.create', 'cheques.view', 'maintenance_bills.view', 'maintenance_bills.pay', 'utility_bills.view', 'utility_bills.pay',
+    'property_payments.view', 'property_payments.unpaid_cash', 'other_payments.view', 'other_payments.create', 'property_income.view', 'property_income.create',
+    'out_contract_cheques.view', 'out_utilities.*', 'out_bank.view', 'out_cash.*', 'out_expenses.*',
     'staff.view', 'attendance.*',
     'maintenance.*',
     'report_occupancy.view', 'report_maintenance.view',
@@ -77,6 +78,8 @@ return [
             // The dashboard sends anyone without it to a page they may open, so it lists no route.
             'dashboard' => ['view' => []],
             'analyze' => ['view' => ['analyze']],
+            // Scout, the AI assistant that works through the company's MCP server.
+            'assistant' => ['view' => ['assistant']],
         ],
 
         'properties' => [
@@ -112,7 +115,7 @@ return [
                 'view' => ['contracts.index', 'contracts.show', 'properties.tenant-contracts', 'commissions.proof', 'deposits.proof', 'commissions.settlements.proof', 'deposits.settlements.proof'],
                 // Renewing writes the next contract.
                 'create' => ['contracts.create', 'contracts.store', 'contracts.renew'],
-                'edit' => ['contracts.edit', 'contracts.update', 'contracts.activate'],
+                'edit' => ['contracts.edit', 'contracts.update', 'contracts.activate', 'properties.allocation.move'],
                 'terminate' => ['contracts.terminate'],
             ],
             'individuals' => [
@@ -121,7 +124,7 @@ return [
             'rentals' => [
                 'view' => ['rentals.index', 'rentals.show', 'commissions.proof', 'deposits.proof', 'commissions.settlements.proof', 'deposits.settlements.proof'],
                 'create' => ['rentals.create', 'rentals.store'],
-                'edit' => ['rentals.edit', 'rentals.update'],
+                'edit' => ['rentals.edit', 'rentals.update', 'properties.allocation.move'],
                 'end' => ['rentals.end'],
             ],
             // The people living under contracts and rentals; nobody checks in.
@@ -144,6 +147,14 @@ return [
                 'view' => ['head-leases.index', 'head-leases.show', 'head-leases.deposit-image'],
                 'create' => ['head-leases.create', 'head-leases.store'],
                 'edit' => ['head-leases.edit', 'head-leases.update'],
+            ],
+        ],
+
+        'sales' => [
+            // Offers sent to landlords, client companies and prospects, tracked until they decide.
+            'quotations' => [
+                'view' => ['quotations.index', 'quotations.show'],
+                'create' => ['quotations.create'],
             ],
         ],
 
@@ -197,10 +208,11 @@ return [
                 'void' => ['rental-payments.void'],
             ],
             'cheques' => [
-                'view' => ['cheques.index', 'cheques.image', 'landlord-payments.index'],
+                'view' => ['cheques.index', 'cheques.image', 'cheques.settlement-proof', 'landlord-payments.index'],
                 'schedule' => ['contracts.cheques.store', 'head-leases.cheques.store', 'amcs.cheques.store'],
                 'edit' => ['cheques.update'],
-                'status' => ['cheques.status', 'cheques.bulk-status', 'cheques.settle', 'cheques.replace'],
+                // Including settling a client contract cheque by cash or transfer, and handing it back.
+                'status' => ['cheques.status', 'cheques.bulk-status', 'cheques.settle', 'cheques.reopen', 'cheques.replace', 'cheques.settle-otherwise', 'cheques.hand-back'],
             ],
             'maintenance_bills' => [
                 'view' => ['maintenance-bills.index', 'maintenance-bills.voucher', 'maintenance.invoice', 'maintenance.proof'],
@@ -209,16 +221,43 @@ return [
             'salaries' => [
                 'view' => ['salaries.index'],
             ],
+            // Each meter's monthly electricity and water bill, on its own page and on a property's payments page.
+            'utility_bills' => [
+                'view' => ['utility-bills.index'],
+                'pay' => ['utility-bills.store', 'utility-bills.pay', 'utility-bills.undo'],
+            ],
             // Each property's money in and out, and the cash its camp boss hands over.
             'property_payments' => [
-                'view' => ['properties.payments'],
+                // With the side menu's payments in pages, each property's section on a page of its own.
+                'view' => ['properties.payments', 'property-payments.contract-cheques', 'property-payments.short-term-bank', 'property-payments.rent-and-cash', 'property-payments.property-income'],
+                // Confirming the cash a camp boss hands over.
                 'confirm_cash' => ['properties.cash-handover.store'],
+                // Section 1: collecting, submitting, approving or cancelling the contract cheques; without it they are only shown.
+                'contract_cheques' => [],
+                // Section 2: approving or sending back short-term bank transfers, and approving or bouncing short-term cheques.
+                'short_term_bank' => ['rental-payments.verify', 'rental-payments.send-back'],
+                // Section 3: recording rent and extra payments due and submitting the short-term cheques collected.
+                'unpaid_cash' => [],
             ],
-            // One-off payments such as a permit fee, added from a property's payments page.
+            // The payments out tab of a property's payments page, one page per section: "view" shows the
+            // section, "edit" lets the user work in it too; without "view" the section is left out.
+            // Each also opens its page in the side menu, with that section for every property.
+            'out_contract_cheques' => ['view' => ['property-payments.landlord-cheques'], 'edit' => []],
+            'out_utilities' => ['view' => [], 'edit' => []],
+            'out_bank' => ['view' => ['property-payments.bills-by-bank'], 'edit' => []],
+            'out_cash' => ['view' => ['property-payments.bills-and-cash'], 'edit' => []],
+            'out_expenses' => ['view' => ['property-payments.expenses'], 'edit' => []],
+            // A property's expenses, such as electricity and water, added from its payments page.
             'other_payments' => [
                 'view' => ['other-payments.receipt'],
                 'create' => ['other-payments.create', 'other-payments.store'],
                 'edit' => ['other-payments.edit', 'other-payments.update', 'other-payments.status'],
+            ],
+            // Money a property earns besides rent that counts as revenue, such as parking, added from its payments page.
+            'property_income' => [
+                'view' => ['property-incomes.receipt'],
+                'create' => ['property-incomes.create', 'property-incomes.store'],
+                'edit' => ['property-incomes.edit', 'property-incomes.update', 'property-incomes.status'],
             ],
         ],
 
@@ -297,7 +336,7 @@ return [
         UserRole::AREA_MANAGER => [
             ...$campWork,
             'rooms.create', 'shops.create', 'apartments.create', 'contracts.terminate',
-            'cheques.schedule', 'report_receivables.view',
+            'cheques.schedule', 'report_receivables.view', 'property_payments.contract_cheques',
         ],
 
         UserRole::CAMP_BOSS => $campWork,
@@ -315,11 +354,19 @@ return [
     ],
 
     /*
+    | What a role never gets, whatever is ticked for the user: a camp boss
+    | hands the cash over, so never confirms receiving it.
+    */
+    'never_for_role' => [
+        UserRole::CAMP_BOSS => ['property_payments.confirm_cash'],
+    ],
+
+    /*
     | Company accounts without a role (made before roles existed) keep the
     | access they always had: everything but confirming cash handovers and
     | giving out access, which were always the super admin's.
     */
-    'without_role' => ['*', '!property_payments.confirm_cash', '!users.*'],
+    'without_role' => ['*', '!property_payments.confirm_cash', '!property_payments.short_term_bank', '!users.*'],
 
     /*
     | A staff member's sign-in: its access level decides the staff pages, and
@@ -334,7 +381,7 @@ return [
     'app_access' => [
         '*',
         '!staff.*', '!attendance.*', '!leave.*', '!payroll.*', '!salaries.*', '!report_staff.*', '!regional_offices.manage',
-        '!property_payments.confirm_cash', '!users.*',
+        '!property_payments.confirm_cash', '!property_payments.short_term_bank', '!users.*',
     ],
 
 ];

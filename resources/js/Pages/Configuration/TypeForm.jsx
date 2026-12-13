@@ -10,11 +10,12 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
 import { blankType, KINDS, typeValues } from './Partials/typeKinds';
+import { FileTextIcon, ListIcon, ShieldCheckIcon, TagIcon } from 'lucide-react';
 
 const STAGES = ['open', 'in_progress', 'completed', 'cancelled'];
 
-// What a cheque status can mean, in the order a cheque meets them.
-const CHEQUE_STAGES = ['pending', 'received', 'issued', 'deposited', 'cleared', 'bounced', 'returned', 'cancelled'];
+// What a cheque status can mean: pending, approved, bounced or cancelled.
+const CHEQUE_STAGES = ['pending', 'received', 'deposited', 'cleared', 'bounced', 'cancelled'];
 
 const LEVELS = ['head_office', 'regional', 'site'];
 
@@ -58,7 +59,7 @@ export default function TypeForm({ kind, type, nextOrder }) {
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('configuration.types.sections.details')} description={t('configuration.types.sections.detailsDescription')}>
+                <FormSection title={t('configuration.types.sections.details')} icon={FileTextIcon} description={t('configuration.types.sections.detailsDescription')}>
                     <FieldGroup className="gap-4">
                         <TextField id="type-name" label={t('configuration.types.fields.name')} value={data.name} onChange={(value) => setData('name', value)} error={errors.name} dir="auto" />
                         <TextareaField
@@ -75,7 +76,7 @@ export default function TypeForm({ kind, type, nextOrder }) {
 
                 {isStatus && (
                     <FormSection
-                        title={t('configuration.types.sections.meaning')}
+                        title={t('configuration.types.sections.meaning')} icon={TagIcon}
                         description={t('configuration.types.sections.meaningDescription')}
                         action={<StatusBadge status={{ ...data, name: data.name || t('configuration.types.fields.name') }} />}
                     >
@@ -102,7 +103,7 @@ export default function TypeForm({ kind, type, nextOrder }) {
                 )}
 
                 {kind === 'staffRole' && (
-                    <FormSection title={t('configuration.types.sections.access')} description={t('configuration.types.sections.accessDescription')}>
+                    <FormSection title={t('configuration.types.sections.access')} icon={ShieldCheckIcon} description={t('configuration.types.sections.accessDescription')}>
                         <FieldGroup className="gap-4">
                             <ChoiceField
                                 id="type-level"
@@ -132,7 +133,7 @@ export default function TypeForm({ kind, type, nextOrder }) {
                     </FormSection>
                 )}
 
-                <FormSection title={t('configuration.types.sections.listing')} description={t('configuration.types.sections.listingDescription')}>
+                <FormSection title={t('configuration.types.sections.listing')} icon={ListIcon} description={t('configuration.types.sections.listingDescription')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-[10rem_1fr] sm:items-start">
                         <TextField
                             id="type-order"

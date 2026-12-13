@@ -6,6 +6,7 @@ use App\Http\Controllers\PropertyController;
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
 use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
 use App\Http\Requests\Concerns\ValidatesNewLandlord;
+use App\Http\Requests\Concerns\ValidatesRentFreeMonths;
 use App\Http\Requests\Concerns\ValidatesUnitEdits;
 use App\Models\Apartment;
 use App\Models\HeadLease;
@@ -13,6 +14,7 @@ use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\PropertyType;
 use App\Models\Shop;
+use App\Models\UtilityMeter;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -23,7 +25,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PropertyRequest extends FormRequest
 {
-    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesUnitEdits;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesRentFreeMonths, ValidatesUnitEdits;
 
     /**
      * How the required documents are named in error messages.
@@ -55,7 +57,7 @@ class PropertyRequest extends FormRequest
     /**
      * The head lease terms entered with a leased property.
      */
-    public const LEASE_TERMS = ['ejari_number', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days'];
+    public const LEASE_TERMS = ['ejari_number', 'rent_free_months', 'rent_free_at', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days'];
 
     /**
      * The shared rooms counted with a property. They are numbers only, not
@@ -106,8 +108,10 @@ class PropertyRequest extends FormRequest
         } elseif ($this->input('landlord_mode') === 'new') {
             $this->merge(['landlord_id' => null]);
             $this->normalizeNewLandlordIban();
+            $this->normalizeRentFree();
         } else {
             $this->merge(['new_landlord' => null]);
+            $this->normalizeRentFree();
         }
 
         if ($this->filled('country_code')) {
@@ -117,6 +121,7 @@ class PropertyRequest extends FormRequest
         $this->merge(array_fill_keys(self::ADDRESS_PARTS, null));
 
         $this->dropEmptyBatches();
+        $this->dropEmptyMeters();
         $this->prepareUnitEdits($property instanceof Property ? $property : null);
     }
 
@@ -141,6 +146,23 @@ class PropertyRequest extends FormRequest
         }
 
         $this->merge(['units' => $units]);
+    }
+
+    /**
+     * The form starts with an empty electricity and water meter row; a row
+     * left without any detail adds no meter and is dropped.
+     */
+    private function dropEmptyMeters(): void
+    {
+        $meters = $this->input('meters');
+
+        if (! is_array($meters)) {
+            return;
+        }
+
+        $this->merge(['meters' => array_filter($meters, fn (mixed $meter) => ! is_array($meter)
+            || isset($meter['id'])
+            || collect(['meter_number', 'account_number', 'provider', 'location'])->contains(fn (string $field) => trim((string) ($meter[$field] ?? '')) !== ''))]);
     }
 
     /**
@@ -194,6 +216,7 @@ class PropertyRequest extends FormRequest
             ...$this->newLandlordRules(),
             'lease_start_date' => ['nullable', 'required_if:ownership_type,leased', 'date'],
             'lease_end_date' => ['nullable', 'required_if:ownership_type,leased', 'date', 'after:lease_start_date'],
+            ...$this->rentFreeRules(),
             'ejari_number' => ['nullable', 'string', 'max:50'],
             'annual_rent' => ['nullable', 'required_if:ownership_type,leased', 'numeric', 'min:0', 'max:100000000'],
             'payments_per_year' => ['nullable', 'required_if:ownership_type,leased', 'integer', Rule::in(HeadLease::PAYMENTS_PER_YEAR)],
@@ -217,6 +240,14 @@ class PropertyRequest extends FormRequest
             'documents.*.issued_on' => ['nullable', 'date'],
             'documents.*.expires_on' => ['nullable', 'date', 'after_or_equal:documents.*.issued_on'],
             'documents.*.notes' => ['nullable', 'string', 'max:2000'],
+
+            'meters' => ['array', 'max:50'],
+            'meters.*.id' => ['nullable', 'integer'],
+            'meters.*.kind' => ['required', Rule::in(UtilityMeter::KINDS)],
+            'meters.*.meter_number' => ['required', 'string', 'max:60', 'distinct:ignore_case'],
+            'meters.*.account_number' => ['nullable', 'string', 'max:60'],
+            'meters.*.provider' => ['nullable', 'string', 'max:100'],
+            'meters.*.location' => ['nullable', 'string', 'max:100'],
 
             ...$this->unitRules(),
             ...$this->unitEditRules($property instanceof Property ? $property : null),
@@ -303,15 +334,16 @@ class PropertyRequest extends FormRequest
                 }
 
                 $current = $property->currentLease();
+                [$from, $until] = $this->possessionFromInput('lease_start_date', 'lease_end_date');
                 $overlapping = $property->headLeases()
                     ->when($current, fn ($query) => $query->whereKeyNot($current->id))
                     ->whereNot('status', 'terminated')
-                    ->whereDate('start_date', '<=', $this->date('lease_end_date'))
-                    ->whereDate('end_date', '>=', $this->date('lease_start_date'))
+                    ->whereDate('possession_start_date', '<=', $until)
+                    ->whereDate('possession_end_date', '>=', $from)
                     ->first();
 
                 if ($overlapping) {
-                    $validator->errors()->add('lease_start_date', "These dates overlap lease {$overlapping->lease_number} from {$overlapping->start_date->format('j M Y')} to {$overlapping->end_date->format('j M Y')}.");
+                    $validator->errors()->add('lease_start_date', "These dates overlap lease {$overlapping->lease_number} from {$overlapping->possession_start_date->format('j M Y')} to {$overlapping->possession_end_date->format('j M Y')}.");
                 }
             },
             function (Validator $validator) {
@@ -387,6 +419,7 @@ class PropertyRequest extends FormRequest
             'documents.*.expires_on' => 'expiry date',
             'documents.*.issued_on' => 'issue date',
             'annual_rent' => 'annual rent',
+            ...$this->rentFreeAttributes(),
             'payments_per_year' => 'payments a year',
             'notice_period_days' => 'notice period',
             'total_floors' => 'number of floors',
@@ -401,6 +434,8 @@ class PropertyRequest extends FormRequest
             'units.*.*.block' => 'block',
             'units.*.*.area_sqm' => 'area',
             'units.rooms.*.capacity' => 'people per room',
+            'meters.*.meter_number' => 'meter number',
+            'meters.*.account_number' => 'account number',
             ...$this->unitEditAttributes(),
             ...$this->chequeAttributes(),
             ...$this->depositAttributes(),

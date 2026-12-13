@@ -6,6 +6,7 @@ use App\Http\Requests\LookupTypeRequest;
 use App\Models\Cheque;
 use App\Models\ChequeStatus;
 use App\Models\ChequeUpdate;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +26,16 @@ class ChequeStatusController extends LookupTypeController
     protected function listedFields(): array
     {
         return [...parent::listedFields(), 'stage', 'color'];
+    }
+
+    /**
+     * Only the statuses of what a cheque is shown as: pending, approved,
+     * bounced and cancelled. Those of the steps in between are kept for
+     * the cheques in them but not listed.
+     */
+    protected function listed(Builder $types): Builder
+    {
+        return $types->whereIn('stage', Cheque::SHOWN_STATUSES);
     }
 
     protected function usageInCompany(Model $type, int $companyId): int

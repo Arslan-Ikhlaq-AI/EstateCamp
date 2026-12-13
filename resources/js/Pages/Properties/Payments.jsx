@@ -1,5 +1,4 @@
 import FlashMessages from '@/Components/FlashMessages';
-import PageHeader from '@/Components/PageHeader';
 import PeriodFilter, { usePeriodLabel } from '@/Components/PeriodFilter';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -9,33 +8,32 @@ import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, router } from '@inertiajs/react';
 import {
     BanknoteIcon,
-    CalendarClockIcon,
-    CircleAlertIcon,
-    CircleCheckIcon,
-    ClockIcon,
-    EyeIcon,
-    FileSignatureIcon,
+    CoinsIcon,
     FileStackIcon,
-    HandCoinsIcon,
     LandmarkIcon,
-    LayoutPanelLeftIcon,
     ReceiptIcon,
     ScrollTextIcon,
-    Undo2Icon,
-    WalletIcon,
-    WrenchIcon,
+    ZapIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { CashHandoverButton } from './Partials/CashHandover';
-import IncomingCheques from './Partials/IncomingCheques';
-import MaintenanceBillsPanel from './Partials/MaintenanceBillsPanel';
-import OtherPaymentsPanel from './Partials/OtherPaymentsPanel';
-import OutgoingAgreements from './Partials/OutgoingAgreements';
-import PaymentSection, { SectionEmpty, SectionPart } from './Partials/PaymentSection';
+import PaymentSection, { InfoTip, SectionEmpty, SectionPart } from './Partials/PaymentSection';
+import {
+    AgreementsBody,
+    ContractChequesBody,
+    ExpensesBody,
+    IncomesBody,
+    OutBankBody,
+    OutCashBody,
+    pageMethods,
+    sectionFigures,
+    ShortTermBankBody,
+    UnpaidCashBody,
+} from './Partials/PaymentSectionBodies';
 import PaymentSideTabs from './Partials/PaymentSideTabs';
+import PaymentsHeader from './Partials/PaymentsHeader';
 import PeriodSummary from './Partials/PeriodSummary';
-import RentalReceipts from './Partials/RentalReceipts';
-import ShortTermCollect from './Partials/ShortTermCollect';
+import UtilityMetersPanel from './Partials/UtilityMetersPanel';
 
 /**
  * Named periods the filter offers, looking both back and ahead; any month
@@ -44,10 +42,9 @@ import ShortTermCollect from './Partials/ShortTermCollect';
 const PERIOD_PRESETS = ['this_month', 'next_month', 'last_month', 'this_quarter', 'next_quarter', 'last_quarter', 'this_year', 'last_year'];
 
 /**
- * How money is taken or paid on this page: cash stays with the camp boss,
- * a transfer or a cheque goes through the bank.
+ * The payments out sections in page order, each with its own view and edit permission.
  */
-const PAGE_METHODS = ['cash', 'bank_transfer', 'cheque'];
+const OUT_SECTIONS = ['agreements', 'utilities', 'bank', 'cash', 'expenses'];
 
 /**
  * A property's payments over a period, in and out, switched by two
@@ -57,11 +54,18 @@ const PAGE_METHODS = ['cash', 'bank_transfer', 'cheque'];
  * submitted); and what they still owe, where a payment is recorded as
  * cash, a transfer or a cheque. Cash stays there with the camp boss until
  * an admin confirms receiving it; the rest moves to the bank section.
- * Payments out the same way round: the cheques to the landlord and the
- * maintenance contractors; bills paid by cheque or bank transfer; and
- * bills still to pay or paid in cash by the camp boss. Below both, the
- * period in short: the camp boss's cash to hand over, and the income,
- * expenses and profit.
+ * Then the property's own income, such as parking, which counts in the
+ * revenue. Payments out the same way round: the cheques to the landlord
+ * and the maintenance contractors; bills paid by cheque or bank
+ * transfer; those still to pay or paid in cash by the camp boss; then the
+ * property's own expenses, such as electricity, mirroring its income.
+ * Out section 2 holds the property's electricity and water meters: each
+ * meter has a row for every month, empty until its bill is entered and
+ * paid. Below both, the period in short: the camp boss's cash to hand over, and
+ * the income, expenses and profit. The header holds it together like a
+ * spreadsheet's title bar and toolbar: the two buttons that add an expense
+ * or an income, then the switch between in and out and the period, with
+ * what the period lists behind the info button.
  */
 export default function Payments({
     property,
@@ -77,6 +81,7 @@ export default function Payments({
     billPaymentMethods,
     otherPaymentMethods,
     currency,
+    today,
 }) {
     const { t, tOr, formatDate } = useTranslation();
     // `can` holds what the server decided for this page, such as confirming cash.
@@ -92,92 +97,83 @@ export default function Payments({
             { ...(value ? { period: value } : {}), ...(tab === 'out' ? { tab } : {}) },
             { preserveScroll: true, preserveState: true },
         );
-    const { cheques, bank, cash, outBank, outCash } = summary;
-    const chequeCount = (figure) => t('propertyPayments.figures.cheques', { count: figure.count });
-    const receiptCount = (figure) => t('propertyPayments.figures.receipts', { count: figure.count });
-    const pageMethods = (allowed) => PAGE_METHODS.filter((method) => allowed.includes(method));
-    const outLists = ['bankBills', 'bankOthers', 'billsToPay', 'othersToPay', 'cashBills', 'cashOthers'];
+    const { utilities } = summary;
+    const hasMeters = outgoing.hasMeters;
+    const outLists = ['meters', 'bankBills', 'billsToPay', 'cashBills', 'expenses'];
     const counts = {
         in:
             incoming.contractCheques.length +
+            incoming.settledCheques.length +
             incoming.rentalCheques.length +
             incoming.bankReceipts.length +
-            incoming.cashReceipts.length,
+            incoming.cashReceipts.length +
+            incoming.incomes.length,
         out: outLists.reduce((count, list) => count + outgoing[list].length, outgoing.agreements.length),
     };
-    const collectProps = { rentals: incoming.rentals, currency, propertyId: property.id, period, periodLabel };
     const handoverButton = (size) =>
         can.confirmCash && (
             <CashHandoverButton
                 receipts={incoming.cashReceipts}
+                incomes={incoming.incomes}
                 bills={outgoing.cashBills}
-                others={outgoing.cashOthers}
+                others={[...outgoing.expenses, ...outgoing.utilityBills].filter((payment) => payment.status === 'paid' && payment.method === 'cash')}
                 currency={currency}
                 propertyId={property.id}
                 size={size}
             />
         );
-    const billLists = (bills, others, showHandover = false) => (
-        <>
-            <MaintenanceBillsPanel bills={bills} currency={currency} methods={pageMethods(billPaymentMethods)} showHandover={showHandover} />
-            <OtherPaymentsPanel payments={others} currency={currency} methods={pageMethods(otherPaymentMethods)} showHandover={showHandover} />
-        </>
-    );
+    // Each payments out section has its own view and edit permission; those the user may not view are left out and the rest numbered in order.
+    const out = can.out;
+    const outNumber = (section) => OUT_SECTIONS.filter((key) => out[key].view).indexOf(section) + 1;
+    const workUtilities = out.utilities.edit && hasPermission('utility_bills.pay');
 
     return (
         <DashboardLayout>
             <Head title={`${t('propertyPayments.title')} · ${property.name}`} />
 
-            <PageHeader
-                breadcrumbs={[
-                    { label: t('properties.title'), href: route('properties.index') },
-                    { label: property.name, href: route('properties.show', property.id) },
-                    { label: t('propertyPayments.title') },
-                ]}
-                title={t('propertyPayments.title')}
-                description={[property.name, property.code, type, place].filter(Boolean).join(' · ')}
-                actions={
-                    <>
-                        <Button variant="outline" nativeButton={false} render={<Link href={route('properties.show', property.id)} />}>
-                            <EyeIcon data-icon="inline-start" />
-                            {t('propertyAllocation.viewProperty')}
-                        </Button>
-                        <Button variant="outline" nativeButton={false} render={<Link href={route('properties.allocation', property.id)} />}>
-                            <LayoutPanelLeftIcon data-icon="inline-start" />
-                            {t('properties.actions.allocation')}
-                        </Button>
-                        {hasPermission('contracts.view') && (
-                            <Button variant="outline" nativeButton={false} render={<Link href={route('properties.tenant-contracts', property.id)} />}>
-                                <FileSignatureIcon data-icon="inline-start" />
-                                {t('properties.actions.tenantContracts')}
-                            </Button>
-                        )}
-                        {hasPermission('maintenance.create') && (
-                            <Button variant="brand" nativeButton={false} render={<Link href={route('maintenance.create', { property: property.id, from: 'payments' })} />}>
-                                <WrenchIcon data-icon="inline-start" />
-                                {t('propertyPayments.addMaintenance')}
-                            </Button>
-                        )}
-                        {hasPermission('other_payments.create') && (
-                            <Button variant="brand" nativeButton={false} render={<Link href={route('other-payments.create', { property: property.id })} />}>
-                                <ReceiptIcon data-icon="inline-start" />
-                                {t('propertyPayments.addOtherPayment')}
-                            </Button>
-                        )}
-                    </>
-                }
-            />
-
-            <FlashMessages />
-
             <Tabs value={tab} onValueChange={setTab} className="flex-col gap-6">
-                <div className="flex flex-col gap-3">
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                        <PaymentSideTabs counts={counts} />
-                        <PeriodFilter period={period} onChange={changePeriod} presets={PERIOD_PRESETS} allowsAll={false} />
+                <PaymentsHeader
+                    breadcrumbs={[
+                        { label: t('properties.title'), href: route('properties.index') },
+                        { label: property.name, href: route('properties.show', property.id) },
+                        { label: t('propertyPayments.title') },
+                    ]}
+                    title={t('propertyPayments.title')}
+                    property={property}
+                    details={[type]}
+                    place={place}
+                    actions={
+                        <>
+                            {hasPermission('other_payments.create') && out.expenses.edit && (
+                                <Button variant="outline" nativeButton={false} className="h-9 rounded-full px-4" render={<Link href={route('other-payments.create', { property: property.id })} />}>
+                                    <ReceiptIcon data-icon="inline-start" className="text-gold-ink" />
+                                    {t('propertyPayments.addExpense')}
+                                </Button>
+                            )}
+                            {hasPermission('property_income.create') && (
+                                <Button nativeButton={false} className="h-9 rounded-full px-4 font-semibold" render={<Link href={route('property-incomes.create', { property: property.id })} />}>
+                                    <CoinsIcon data-icon="inline-start" />
+                                    {t('propertyPayments.addIncome')}
+                                </Button>
+                            )}
+                        </>
+                    }
+                >
+                    <PaymentSideTabs counts={counts} />
+                    <div className="flex items-center gap-1.5 self-end sm:self-auto">
+                        <InfoTip text={t('propertyPayments.periodHint', { period: periodLabel })} label={t('propertyPayments.periodHintLabel')} side="bottom" />
+                        <PeriodFilter
+                            period={period}
+                            onChange={changePeriod}
+                            presets={PERIOD_PRESETS}
+                            allowsAll={false}
+                            compact
+                            className="h-[3.25rem] rounded-xl bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-1 shadow-none ring-0 [&_[data-slot=button]]:h-11 [&_[data-slot=button]]:rounded-[0.625rem] [&_[data-slot=button]]:hover:bg-card"
+                        />
                     </div>
-                    <p className="text-[0.875rem] text-pretty text-muted-foreground">{t('propertyPayments.periodHint', { period: periodLabel })}</p>
-                </div>
+                </PaymentsHeader>
+
+                <FlashMessages />
 
                 <TabsContent value="in" className="flex flex-col gap-6">
                     <PaymentSection
@@ -186,52 +182,18 @@ export default function Payments({
                         icon={ScrollTextIcon}
                         title={t('propertyPayments.sections.cheques.title')}
                         owner={t('propertyPayments.owners.admin')}
-                        description={t('propertyPayments.sections.cheques.description')}
                         currency={currency}
-                        figures={[
-                            {
-                                icon: ScrollTextIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.expected'),
-                                amount: cheques.expected.amount,
-                                detail: chequeCount(cheques.expected),
-                            },
-                            {
-                                icon: CircleCheckIcon,
-                                tone: 'success',
-                                label: t('propertyPayments.figures.received'),
-                                amount: cheques.received.amount,
-                                detail: chequeCount(cheques.received),
-                            },
-                            {
-                                icon: ClockIcon,
-                                tone: 'gold',
-                                label: t('propertyPayments.figures.pending'),
-                                amount: cheques.waiting.amount,
-                                detail: t('propertyPayments.figures.pendingDetail', { count: cheques.waiting.count, inHand: cheques.inHand.count }),
-                            },
-                            {
-                                icon: Undo2Icon,
-                                tone: 'danger',
-                                label: t('propertyPayments.figures.failed'),
-                                amount: cheques.failed.amount,
-                                detail: chequeCount(cheques.failed),
-                            },
-                        ]}
+                        summary={sectionFigures.cheques(t, summary.cheques)}
                     >
-                        <SectionPart title={t('propertyPayments.sections.cheques.list')} count={incoming.contractCheques.length}>
-                            <IncomingCheques
-                                cheques={incoming.contractCheques}
-                                statuses={chequeStatuses}
-                                banks={banks}
-                                currency={currency}
-                                searchId="contract-cheques-search"
-                                empty={{
-                                    title: t('propertyPayments.sections.cheques.empty.title', { period: periodLabel }),
-                                    description: t('propertyPayments.sections.cheques.empty.description'),
-                                }}
-                            />
-                        </SectionPart>
+                        <ContractChequesBody
+                            contractCheques={incoming.contractCheques}
+                            settledCheques={incoming.settledCheques}
+                            statuses={chequeStatuses}
+                            banks={banks}
+                            currency={currency}
+                            periodLabel={periodLabel}
+                            readOnly={!can.manageContractCheques}
+                        />
                     </PaymentSection>
 
                     <PaymentSection
@@ -239,74 +201,20 @@ export default function Payments({
                         tone="violet"
                         icon={LandmarkIcon}
                         title={t('propertyPayments.sections.bank.title')}
-                        owner={t('propertyPayments.owners.campBoss')}
-                        description={t('propertyPayments.sections.bank.description')}
+                        owner={t('propertyPayments.owners.admin')}
+                        info={t('propertyPayments.sections.bank.description')}
                         currency={currency}
-                        figures={[
-                            {
-                                icon: LandmarkIcon,
-                                tone: 'success',
-                                label: t('propertyPayments.figures.inBank'),
-                                amount: bank.received,
-                                detail: periodLabel,
-                            },
-                            {
-                                icon: WalletIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.transfers'),
-                                amount: bank.transfers.amount,
-                                detail: receiptCount(bank.transfers),
-                            },
-                            {
-                                icon: CircleCheckIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.chequesSubmitted'),
-                                amount: bank.chequesCashed.amount,
-                                detail: chequeCount(bank.chequesCashed),
-                            },
-                            {
-                                icon: ClockIcon,
-                                tone: 'gold',
-                                label: t('propertyPayments.figures.chequesNotSubmitted'),
-                                amount: bank.chequesWaiting.amount,
-                                detail: [
-                                    chequeCount(bank.chequesWaiting),
-                                    bank.chequesFailed.count > 0 && t('propertyPayments.figures.bounced', { count: bank.chequesFailed.count }),
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · '),
-                            },
-                        ]}
+                        summary={sectionFigures.bank(t, summary.bank)}
                     >
-                        <SectionPart
-                            title={t('propertyPayments.sections.bank.cheques')}
-                            count={incoming.rentalCheques.length}
-                            hint={t('propertyPayments.sections.bank.chequesHint')}
-                        >
-                            <IncomingCheques
-                                cheques={incoming.rentalCheques}
-                                statuses={chequeStatuses}
-                                banks={banks}
-                                currency={currency}
-                                searchId="rental-cheques-search"
-                                settleAs="submitted"
-                                groupNames={{
-                                    in_hand: t('propertyPayments.sections.bank.groups.notSubmitted'),
-                                    cleared: t('propertyPayments.sections.bank.groups.submitted'),
-                                }}
-                                empty={{
-                                    title: t('propertyPayments.sections.bank.chequesEmpty.title', { period: periodLabel }),
-                                    description: t('propertyPayments.sections.bank.chequesEmpty.description'),
-                                }}
-                            />
-                        </SectionPart>
-                        <SectionPart title={t('propertyPayments.sections.bank.receipts')} count={incoming.bankReceipts.length}>
-                            <RentalReceipts
-                                receipts={incoming.bankReceipts}
-                                currency={currency}
-                                empty={t('propertyPayments.sections.bank.receiptsEmpty', { period: periodLabel })}
-                            />
-                        </SectionPart>
+                        <ShortTermBankBody
+                            rentalCheques={incoming.rentalCheques}
+                            bankReceipts={incoming.bankReceipts}
+                            statuses={chequeStatuses}
+                            banks={banks}
+                            currency={currency}
+                            periodLabel={periodLabel}
+                            canVerify={can.verifyBank}
+                        />
                     </PaymentSection>
 
                     <PaymentSection
@@ -315,216 +223,159 @@ export default function Payments({
                         icon={BanknoteIcon}
                         title={t('propertyPayments.sections.unpaid.title')}
                         owner={t('propertyPayments.owners.handover')}
-                        description={t('propertyPayments.sections.unpaid.description')}
+                        info={t('propertyPayments.sections.unpaid.description')}
                         currency={currency}
-                        actions={handoverButton()}
-                        figures={[
-                            {
-                                icon: CircleAlertIcon,
-                                tone: 'danger',
-                                label: t('propertyPayments.figures.toCollect'),
-                                amount: cash.toCollect,
-                                detail: t('propertyPayments.figures.toCollectDetail', { count: cash.owing }),
-                            },
-                            {
-                                icon: BanknoteIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.collected'),
-                                amount: cash.collected.amount,
-                                detail: receiptCount(cash.collected),
-                            },
-                            {
-                                icon: HandCoinsIcon,
-                                tone: 'gold',
-                                label: t('propertyPayments.figures.withCampBoss'),
-                                amount: cash.withCampBoss.amount,
-                                detail: t('propertyPayments.figures.withCampBossDetail', { count: cash.withCampBoss.count }),
-                            },
-                            {
-                                icon: CircleCheckIcon,
-                                tone: 'success',
-                                label: t('propertyPayments.figures.handedOver'),
-                                amount: cash.handedOver.amount,
-                                detail: t('propertyPayments.figures.handedOverDetail'),
-                            },
-                        ]}
+                        actions={handoverButton('sm')}
+                        summary={sectionFigures.cash(t, summary.cash)}
                     >
-                        {hasPermission('rent_collections.create') && (
-                            <SectionPart title={t('propertyPayments.sections.unpaid.collect')} count={cash.owing} hint={t('propertyPayments.sections.unpaid.collectHint')}>
-                                <ShortTermCollect {...collectProps} methods={pageMethods(collectionMethods)} banks={banks} />
-                            </SectionPart>
-                        )}
-                        <SectionPart
-                            title={t('propertyPayments.sections.unpaid.receipts')}
-                            count={incoming.cashReceipts.length}
-                            hint={!can.confirmCash && cash.withCampBoss.count > 0 ? t('propertyPayments.sections.unpaid.awaitingAdmin') : null}
-                        >
-                            <RentalReceipts
-                                receipts={incoming.cashReceipts}
-                                currency={currency}
-                                showHandover
-                                empty={t('propertyPayments.sections.unpaid.receiptsEmpty', { period: periodLabel })}
-                            />
-                        </SectionPart>
-                    </PaymentSection>
-                </TabsContent>
-
-                <TabsContent value="out" className="flex flex-col gap-6">
-                    <PaymentSection
-                        number={1}
-                        tone="gold"
-                        icon={FileStackIcon}
-                        title={t('propertyPayments.sections.agreements.title')}
-                        owner={t('propertyPayments.owners.admin')}
-                        description={t('propertyPayments.out.description')}
-                        currency={currency}
-                        figures={[
-                            {
-                                icon: CalendarClockIcon,
-                                tone: 'gold',
-                                label: t('propertyPayments.figures.dueBy', { date: formatDate(period.to) }),
-                                amount: summary.agreements.due,
-                                detail: t('propertyPayments.figures.dueByDetail'),
-                            },
-                            {
-                                icon: CircleCheckIcon,
-                                tone: 'success',
-                                label: t('propertyPayments.figures.paid'),
-                                amount: summary.agreements.paid,
-                                detail: periodLabel,
-                            },
-                            {
-                                icon: WalletIcon,
-                                tone: 'muted',
-                                label: t('propertyPayments.figures.leftOnAgreements'),
-                                amount: summary.agreements.left,
-                                detail: t('propertyPayments.figures.leftDetail'),
-                            },
-                        ]}
-                    >
-                        <OutgoingAgreements
-                            agreements={outgoing.agreements}
-                            currency={currency}
-                            statuses={chequeStatuses}
-                            banks={banks}
+                        <UnpaidCashBody
+                            rentals={incoming.rentals}
+                            cashReceipts={incoming.cashReceipts}
+                            summary={summary.cash}
+                            propertyId={property.id}
                             period={period}
                             periodLabel={periodLabel}
+                            currency={currency}
+                            methods={collectionMethods}
+                            banks={banks}
+                            canCollect={can.workUnpaidCash}
+                            canConfirm={can.confirmCash}
                         />
                     </PaymentSection>
 
                     <PaymentSection
-                        number={2}
-                        tone="violet"
-                        icon={LandmarkIcon}
-                        title={t('propertyPayments.sections.outBank.title')}
-                        owner={t('propertyPayments.owners.admin')}
-                        description={t('propertyPayments.sections.outBank.description')}
-                        currency={currency}
-                        figures={[
-                            {
-                                icon: LandmarkIcon,
-                                tone: 'success',
-                                label: t('propertyPayments.figures.paidFromBank'),
-                                amount: outBank.paid.amount,
-                                detail: t('propertyPayments.figures.payments', { count: outBank.paid.count }),
-                            },
-                            {
-                                icon: WrenchIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.maintenanceBills'),
-                                amount: outBank.bills.amount,
-                                detail: t('propertyPayments.figures.bills', { count: outBank.bills.count }),
-                            },
-                            {
-                                icon: ReceiptIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.otherPayments'),
-                                amount: outBank.others.amount,
-                                detail: t('propertyPayments.figures.payments', { count: outBank.others.count }),
-                            },
-                            {
-                                icon: ScrollTextIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.byCheque'),
-                                amount: outBank.byCheque.amount,
-                                detail: chequeCount(outBank.byCheque),
-                            },
-                        ]}
-                    >
-                        <SectionPart title={t('propertyPayments.sections.outBank.bills')} count={outgoing.bankBills.length}>
-                            {outgoing.bankBills.length === 0 ? (
-                                <SectionEmpty>{t('propertyPayments.sections.outBank.billsEmpty', { period: periodLabel })}</SectionEmpty>
-                            ) : (
-                                billLists(outgoing.bankBills, [])
-                            )}
-                        </SectionPart>
-                        <SectionPart title={t('propertyPayments.sections.outBank.others')} count={outgoing.bankOthers.length}>
-                            {outgoing.bankOthers.length === 0 ? (
-                                <SectionEmpty>{t('propertyPayments.sections.outBank.othersEmpty', { period: periodLabel })}</SectionEmpty>
-                            ) : (
-                                billLists([], outgoing.bankOthers)
-                            )}
-                        </SectionPart>
-                    </PaymentSection>
-
-                    <PaymentSection
-                        number={3}
-                        tone="emerald"
-                        icon={BanknoteIcon}
-                        title={t('propertyPayments.sections.outCash.title')}
+                        number={4}
+                        tone="brand"
+                        icon={CoinsIcon}
+                        title={t('propertyPayments.sections.incomes.title')}
                         owner={t('propertyPayments.owners.campBoss')}
-                        description={t('propertyPayments.sections.outCash.description')}
+                        info={t('propertyPayments.sections.incomes.description')}
                         currency={currency}
-                        figures={[
-                            {
-                                icon: CircleAlertIcon,
-                                tone: 'danger',
-                                label: t('propertyPayments.figures.stillToPay'),
-                                amount: outCash.toPay.amount,
-                                detail: t('propertyPayments.figures.bills', { count: outCash.toPay.count }),
-                            },
-                            {
-                                icon: BanknoteIcon,
-                                tone: 'brand',
-                                label: t('propertyPayments.figures.paidInCash'),
-                                amount: outCash.spent.amount,
-                                detail: t('propertyPayments.figures.payments', { count: outCash.spent.count }),
-                            },
-                            {
-                                icon: HandCoinsIcon,
-                                tone: 'gold',
-                                label: t('propertyPayments.figures.toSettle'),
-                                amount: outCash.toSettle.amount,
-                                detail: t('propertyPayments.figures.toSettleDetail'),
-                            },
-                            {
-                                icon: ClockIcon,
-                                tone: 'muted',
-                                label: t('propertyPayments.figures.toCost'),
-                                number: outCash.toCost,
-                                detail: t('propertyPayments.figures.toCostDetail'),
-                            },
-                        ]}
+                        summary={sectionFigures.incomes(t, summary.incomes)}
                     >
-                        <SectionPart
-                            title={t('propertyPayments.sections.outCash.toPay')}
-                            count={outgoing.billsToPay.length + outgoing.othersToPay.filter((payment) => payment.status === 'pending').length}
-                            hint={t('propertyPayments.sections.outCash.toPayHint')}
-                        >
-                            {outgoing.billsToPay.length + outgoing.othersToPay.length === 0 ? (
-                                <SectionEmpty>{t('propertyPayments.sections.outCash.toPayEmpty')}</SectionEmpty>
-                            ) : (
-                                billLists(outgoing.billsToPay, outgoing.othersToPay)
-                            )}
-                        </SectionPart>
-                        <SectionPart title={t('propertyPayments.sections.outCash.paid')} count={outgoing.cashBills.length + outgoing.cashOthers.length}>
-                            {outgoing.cashBills.length + outgoing.cashOthers.length === 0 ? (
-                                <SectionEmpty>{t('propertyPayments.sections.outCash.paidEmpty', { period: periodLabel })}</SectionEmpty>
-                            ) : (
-                                billLists(outgoing.cashBills, outgoing.cashOthers, true)
-                            )}
-                        </SectionPart>
+                        <IncomesBody incomes={incoming.incomes} currency={currency} periodLabel={periodLabel} />
                     </PaymentSection>
+                </TabsContent>
+
+                <TabsContent value="out" className="flex flex-col gap-6">
+                    {!OUT_SECTIONS.some((section) => out[section].view) && (
+                        <p className="rounded-2xl bg-muted/50 px-5 py-10 text-center text-sm text-muted-foreground">{t('propertyPayments.out.noAccess')}</p>
+                    )}
+                    {out.agreements.view && (
+                        <PaymentSection
+                            number={outNumber('agreements')}
+                            tone="gold"
+                            icon={FileStackIcon}
+                            title={t('propertyPayments.sections.agreements.title')}
+                            info={t('propertyPayments.out.description')}
+                            currency={currency}
+                            summary={sectionFigures.agreements(t, summary.agreements, formatDate(period.to))}
+                        >
+                            <AgreementsBody
+                                agreements={outgoing.agreements}
+                                currency={currency}
+                                statuses={chequeStatuses}
+                                banks={banks}
+                                period={period}
+                                periodLabel={periodLabel}
+                                showLandlords={can.seeLandlordCheques}
+                                readOnly={!out.agreements.edit}
+                            />
+                        </PaymentSection>
+                    )}
+
+                    {out.utilities.view && (
+                        <PaymentSection
+                            number={outNumber('utilities')}
+                            tone="gold"
+                            icon={ZapIcon}
+                            title={t('propertyPayments.sections.utilities.title')}
+                            info={t('propertyPayments.sections.utilities.description')}
+                            currency={currency}
+                            summary={[
+                                { tone: 'success', label: t('propertyPayments.figures.utilitiesPaid'), amount: utilities.paid.amount },
+                                { tone: 'danger', label: t('propertyPayments.figures.metersToPay'), number: utilities.toPay },
+                                { tone: 'gold', label: t('propertyPayments.figures.toSettle'), amount: utilities.withCampBoss.amount },
+                            ]}
+                        >
+                            <SectionPart
+                                title={t('propertyPayments.sections.utilities.list')}
+                                count={outgoing.meters.length}
+                                hint={outgoing.meters.length > 0 && workUtilities ? t('propertyPayments.sections.utilities.hint') : null}
+                            >
+                                {outgoing.meters.length === 0 ? (
+                                    <SectionEmpty>
+                                        {t(`propertyPayments.sections.utilities.${hasMeters ? 'noMonths' : 'empty'}`, { period: periodLabel })}
+                                        {!hasMeters && hasPermission('properties.edit') && (
+                                            <>
+                                                {' '}
+                                                <Link href={`${route('properties.edit', property.id)}#step-meters`} className="font-medium text-brand-ink underline-offset-4 hover:underline">
+                                                    {t('propertyPayments.sections.utilities.addMeters')}
+                                                </Link>
+                                            </>
+                                        )}
+                                    </SectionEmpty>
+                                ) : (
+                                    <UtilityMetersPanel
+                                        rows={outgoing.meters}
+                                        currency={currency}
+                                        methods={pageMethods(otherPaymentMethods)}
+                                        today={today}
+                                        readOnly={!workUtilities}
+                                    />
+                                )}
+                            </SectionPart>
+                        </PaymentSection>
+                    )}
+
+                    {out.bank.view && (
+                        <PaymentSection
+                            number={outNumber('bank')}
+                            tone="violet"
+                            icon={LandmarkIcon}
+                            title={t('propertyPayments.sections.outBank.title')}
+                            info={t('propertyPayments.sections.outBank.description')}
+                            currency={currency}
+                            summary={sectionFigures.outBank(t, summary.outBank)}
+                        >
+                            <OutBankBody bankBills={outgoing.bankBills} currency={currency} methods={billPaymentMethods} periodLabel={periodLabel} readOnly={!out.bank.edit} />
+                        </PaymentSection>
+                    )}
+
+                    {out.cash.view && (
+                        <PaymentSection
+                            number={outNumber('cash')}
+                            tone="emerald"
+                            icon={BanknoteIcon}
+                            title={t('propertyPayments.sections.outCash.title')}
+                            info={t('propertyPayments.sections.outCash.description')}
+                            currency={currency}
+                            summary={sectionFigures.outCash(t, summary.outCash)}
+                        >
+                            <OutCashBody
+                                billsToPay={outgoing.billsToPay}
+                                cashBills={outgoing.cashBills}
+                                currency={currency}
+                                methods={billPaymentMethods}
+                                periodLabel={periodLabel}
+                                readOnly={!out.cash.edit}
+                            />
+                        </PaymentSection>
+                    )}
+
+                    {out.expenses.view && (
+                        <PaymentSection
+                            number={outNumber('expenses')}
+                            tone="orange"
+                            icon={ReceiptIcon}
+                            title={t('propertyPayments.sections.expenses.title')}
+                            info={t('propertyPayments.sections.expenses.description')}
+                            currency={currency}
+                            summary={sectionFigures.expenses(t, summary.propertyExpenses)}
+                        >
+                            <ExpensesBody expenses={outgoing.expenses} currency={currency} methods={otherPaymentMethods} periodLabel={periodLabel} readOnly={!out.expenses.edit} />
+                        </PaymentSection>
+                    )}
                 </TabsContent>
 
                 <PeriodSummary summary={summary} periodLabel={periodLabel} currency={currency} handover={handoverButton('sm')} />

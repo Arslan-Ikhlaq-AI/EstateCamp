@@ -16,14 +16,15 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * One-off payments the company makes for a property that are neither rent,
- * a maintenance contract nor a maintenance job, added from the property's
- * payments page and listed there with the other money going out.
+ * A property's expenses that are neither rent, a maintenance contract nor
+ * a maintenance job, such as electricity and water or cleaning, each of a
+ * type: added from the property's payments page and listed there with the
+ * other money going out.
  */
 class OtherPaymentController extends Controller
 {
     /**
-     * Show the form for a new payment, for the property it was opened from.
+     * Show the form for a new expense, for the property it was opened from.
      */
     public function create(Request $request): Response
     {
@@ -79,7 +80,7 @@ class OtherPaymentController extends Controller
                 'id' => $otherPayment->id,
                 'number' => $otherPayment->payment_number,
                 'status' => $otherPayment->status,
-                ...$otherPayment->only(['property_id', 'title', 'paid_to', 'method', 'reference', 'notes', 'receipt_name']),
+                ...$otherPayment->only(['property_id', 'type', 'title', 'paid_to', 'method', 'reference', 'notes', 'receipt_name']),
                 'amount' => (float) $otherPayment->amount,
                 'payment_date' => $otherPayment->payment_date->toDateString(),
                 'receipt_url' => self::receiptUrl($otherPayment),
@@ -89,13 +90,16 @@ class OtherPaymentController extends Controller
         ]);
     }
 
+    /**
+     * Save corrections to a payment. It stays at its own property, whatever
+     * the form sends.
+     */
     public function update(OtherPaymentRequest $request, OtherPayment $otherPayment): RedirectResponse
     {
-        $property = $otherPayment->company->properties()->findOrFail($request->validated('property_id'));
+        $property = $otherPayment->property;
 
-        DB::transaction(function () use ($request, $otherPayment, $property) {
+        DB::transaction(function () use ($request, $otherPayment) {
             $otherPayment->fill($request->details());
-            $otherPayment->property_id = $property->id;
             $otherPayment->save();
             $this->syncReceipt($otherPayment, $request);
         });
@@ -151,6 +155,7 @@ class OtherPaymentController extends Controller
         return [
             'id' => $payment->id,
             'number' => $payment->payment_number,
+            'type' => $payment->type,
             'title' => $payment->title,
             'paidTo' => $payment->paid_to,
             'amount' => (float) $payment->amount,
@@ -187,7 +192,7 @@ class OtherPaymentController extends Controller
     }
 
     /**
-     * What the form offers: the company's properties and how a payment can be made.
+     * What the form offers: the company's properties, the types of expense and how one can be paid.
      *
      * @return array<string, mixed>
      */
@@ -196,7 +201,8 @@ class OtherPaymentController extends Controller
         return [
             'currency' => $company->default_currency,
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
-            'methods' => OtherPayment::METHODS,
+            'methods' => request()->user()->outgoingMethods(OtherPayment::METHODS),
+            'types' => OtherPayment::TYPES,
         ];
     }
 }

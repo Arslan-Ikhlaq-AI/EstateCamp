@@ -23,8 +23,9 @@ use Illuminate\Validation\Validator;
  * and its cheque schedule. Besides the field rules, after() checks that
  * every unit is in the line's property and is not already let to another
  * live contract or short-term rental for the same days. Units are rented
- * whole: rooms, apartments or shops. Cheques are optional: they are
- * collected on the contract page as the client hands them over.
+ * whole: rooms, apartments or shops. Each cheque is marked collected or
+ * not: a collected one needs its number, bank, amount and photos of both
+ * sides; one not collected is saved with its date and nothing else needed.
  */
 class ContractRequest extends CompanyScopedRequest
 {
@@ -51,7 +52,7 @@ class ContractRequest extends CompanyScopedRequest
             'payment_terms_days' => ['required', 'integer', 'between:0,120'],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'monthly_rent' => ['required', 'numeric', 'min:0', 'max:100000000'],
-            'signed_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'signed_on' => ['nullable', 'date', 'before_or_equal:'.$this->companyToday()],
             'notes' => ['nullable', 'string', 'max:5000'],
             'lines' => ['required', 'array', 'min:1', 'max:500'],
             'lines.*.id' => ['nullable', 'integer'],
@@ -185,6 +186,7 @@ class ContractRequest extends CompanyScopedRequest
                     }
                 }
             },
+            fn (Validator $validator) => $this->checkCollectedCheques($validator, $this->route('contract')),
         ];
     }
 

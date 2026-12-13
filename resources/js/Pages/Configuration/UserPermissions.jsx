@@ -15,7 +15,7 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Building2Icon, CalendarIcon, ChevronDownIcon, ExternalLinkIcon, InfoIcon, PowerOffIcon, RotateCcwIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { Building2Icon, CalendarIcon, ChevronDownIcon, ExternalLinkIcon, InfoIcon, PowerOffIcon, RotateCcwIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ModuleCard, setModulePermissions, togglePermission, usePermissionPages } from './Partials/PermissionMatrix';
 import PropertyMultiSelect from './Partials/PropertyMultiSelect';
@@ -273,7 +273,7 @@ export default function UserPermissions({ user, modules, roles, givable, company
 
                 <div className="grid items-start gap-6 xl:grid-cols-3">
                     <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
-                        <FormSection title={t('permissions.addUser.details.title')} description={t('permissions.user.details.description')}>
+                        <FormSection title={t('permissions.addUser.details.title')} icon={UserRoundIcon} description={t('permissions.user.details.description')}>
                             <FieldGroup className="grid gap-4 sm:grid-cols-2">
                                 <TextField {...bind('first_name')} label={t('permissions.users.fields.firstName')} autoComplete="off" dir="auto" />
                                 <TextField {...bind('last_name')} label={t('permissions.users.fields.lastName')} autoComplete="off" dir="auto" />
@@ -287,7 +287,7 @@ export default function UserPermissions({ user, modules, roles, givable, company
                         <Status user={user} />
 
                         {user.kind !== 'platform_admin' && (
-                            <FormSection title={t('permissions.user.roleSection')} description={t('permissions.user.roleDescription')}>
+                            <FormSection title={t('permissions.user.roleSection')} icon={ShieldCheckIcon} description={t('permissions.user.roleDescription')}>
                                 <RolePicker
                                     roles={roles}
                                     value={data.role}
@@ -303,7 +303,7 @@ export default function UserPermissions({ user, modules, roles, givable, company
 
                         {isCampRole && (
                             <FormSection
-                                title={t('permissions.addUser.properties')}
+                                title={t('permissions.addUser.properties')} icon={Building2Icon}
                                 description={t(role.value === 'camp_boss' ? 'permissions.addUser.propertiesCampBoss' : 'permissions.addUser.propertiesAreaManager')}
                             >
                                 <PropertyMultiSelect

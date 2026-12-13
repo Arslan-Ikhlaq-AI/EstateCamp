@@ -3,16 +3,18 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Company;
+use App\Models\RentalPayment;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Every movement of the company's money in one list, for the payments
- * overview and the reports: what came in (client payments that cleared and
- * receipts from individuals renting rooms) and what went out (landlord and
- * maintenance contractor cheques that cleared, maintenance bills paid,
- * one-off payments for a property and salaries paid). Money still on its
+ * overview and the reports: what came in (client payments that cleared,
+ * receipts from individuals renting rooms and property income such as
+ * parking) and what went out (landlord and maintenance contractor cheques
+ * that cleared, maintenance bills paid, property expenses and salaries
+ * paid). Money still on its
  * way, such as a cheque not yet cleared, is left out until it moves. The
  * extra payments (commissions, deposits and extra income) and their
  * settlements are kept out altogether.
@@ -35,7 +37,7 @@ trait ReadsCashFlow
      * The kinds of money movement, by direction.
      */
     public const CASH_CATEGORIES = [
-        'in' => ['client_payment', 'rental_payment'],
+        'in' => ['client_payment', 'rental_payment', 'property_income'],
         'out' => ['landlord_rent', 'maintenance', 'salary', 'maintenance_contract', 'other_payment'],
     ];
 
@@ -76,6 +78,7 @@ trait ReadsCashFlow
                 ->join('clients', 'clients.id', '=', 'room_rentals.client_id')
                 ->where('rental_payments.company_id', $id)
                 ->where('rental_payments.status', 'cleared')
+                ->tap(fn (QueryBuilder $receipts) => RentalPayment::whereCountsAsRevenue($receipts))
                 ->tap($atProperty('room_rentals.property_id'))
                 ->select([
                     DB::raw("'rental_payment'"),
@@ -88,6 +91,22 @@ trait ReadsCashFlow
                     'room_rentals.rental_number',
                     'rental_payments.method',
                     'rental_payments.amount',
+                ]))
+            ->unionAll(DB::table('property_incomes')
+                ->where('property_incomes.company_id', $id)
+                ->where('property_incomes.status', 'received')
+                ->tap($atProperty('property_incomes.property_id'))
+                ->select([
+                    DB::raw("'property_income'"),
+                    DB::raw("'in'"),
+                    'property_incomes.id',
+                    'property_incomes.property_id',
+                    'property_incomes.received_on',
+                    'property_incomes.received_from',
+                    'property_incomes.income_number',
+                    'property_incomes.title',
+                    'property_incomes.method',
+                    'property_incomes.amount',
                 ]))
             ->unionAll(DB::table('cheques')
                 ->join('head_leases', fn ($join) => $join->on('head_leases.id', '=', 'cheques.chequeable_id')->where('cheques.chequeable_type', 'head_lease'))

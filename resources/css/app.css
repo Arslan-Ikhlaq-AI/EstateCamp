@@ -23,13 +23,13 @@
   --color-brand-navy: #000851;
   /* Warm accent for highlighted copy; pairs with the navy as its complement. */
   --color-brand-sun: #f8e1a0;
+  /* The website's blues (estatecamp.com): royal for buttons and bands, blue for the bright end of gradients. */
+  --color-brand-royal: #1e40af;
+  --color-brand-blue: #2554c7;
+  --color-brand-mist: #eef9fe;
 
   --animate-twinkle: brand-twinkle 4s ease-in-out infinite;
   --animate-ping-soft: brand-ping 2.8s ease-out infinite;
-  --animate-drift: brand-drift 28s ease-in-out infinite alternate;
-  --animate-shooting-star: brand-shooting-star 11s ease-in infinite;
-  /* Duration is set inline so it always matches the slideshow interval. */
-  --animate-slide-progress: brand-slide-progress linear forwards;
   --animate-mark-rise: brand-mark-rise 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-mark-pop: brand-mark-pop 0.6s 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   /* App-wide motion: content settles in with a short rise; kept subtle and gated by motion-safe. */
@@ -37,6 +37,59 @@
   --animate-fade: app-fade 0.25s ease-out backwards;
   /* Alerts that must be acted on (a contractor's visit due): a red ring that blinks on and off. */
   --animate-alert-blink: alert-blink 1.2s ease-in-out infinite;
+  /* From the website: colour drifting slowly, light running along lines, words rising out of a blur, a line drawing itself. */
+  --animate-glow-drift: glow-drift 22s ease-in-out infinite alternate;
+  --animate-glow-drift-slow: glow-drift 30s ease-in-out -8s infinite alternate-reverse;
+  --animate-line-flow: line-flow 9s linear infinite;
+  --animate-word-in: word-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-draw: draw 1.1s 0.5s cubic-bezier(0.65, 0, 0.35, 1) both;
+
+
+  @keyframes glow-drift {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(6%, 4%, 0) scale(1.08);
+    }
+    100% {
+      transform: translate3d(-4%, 7%, 0) scale(0.95);
+    }
+  }
+
+  @keyframes line-flow {
+    from {
+      stroke-dashoffset: 1000;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes word-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.35em);
+      filter: blur(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+
+  @keyframes draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+
+
 
   @keyframes alert-blink {
     0%,
@@ -89,38 +142,8 @@
     }
   }
 
-  @keyframes brand-drift {
-    from {
-      translate: -28px 0;
-    }
-    to {
-      translate: 28px 0;
-    }
-  }
 
-  @keyframes brand-shooting-star {
-    0% {
-      translate: 0 0;
-      opacity: 0;
-    }
-    2% {
-      opacity: 1;
-    }
-    8%,
-    100% {
-      translate: 260px 130px;
-      opacity: 0;
-    }
-  }
 
-  @keyframes brand-slide-progress {
-    from {
-      scale: 0 1;
-    }
-    to {
-      scale: 1 1;
-    }
-  }
 
   @keyframes brand-mark-rise {
     from {
@@ -143,11 +166,39 @@
   }
 }
 
+/* Ink to bright blue, as on the website: white text reads across all of it. */
 @utility bg-brand-gradient {
-  background-image: linear-gradient(90deg, var(--color-brand-cyan) 0%, var(--color-brand-navy) 100%);
+  background-image: linear-gradient(90deg, var(--color-brand-ink) 0%, var(--color-brand-blue) 100%);
+}
+
+/* The website's deep band: royal blue running to a brighter blue, for banners on the app's pages. */
+@utility bg-brand-band {
+  background-image: linear-gradient(135deg, #16399c 0%, var(--color-brand-royal) 50%, #1d6fc8 100%);
 }
 
 /* Fine film grain: adds texture to the illustrations and hides gradient banding. */
+/* The website's eyebrow above a title: small, spaced capitals in ink blue. */
+@utility eyebrow {
+  font-size: var(--text-xs);
+  line-height: var(--text-xs--line-height);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-brand-ink);
+}
+
+/*
+ * The add and edit pages of properties, rooms, shops and apartments: the
+ * sub-headings inside their sections (caretaker contact, deposit,
+ * documents...) in the website's navy display font. Fields, cards, chips and
+ * buttons take the theme from the shared components.
+ */
+@utility form-theme {
+  & :is(h3, h4) {
+    @apply font-display text-heading;
+  }
+}
+
 @utility bg-grain {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
 }
@@ -161,6 +212,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-heading: var(--heading);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
@@ -196,6 +248,7 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-active: var(--sidebar-active);
   --color-surface: var(--surface);
+  --color-canvas: var(--canvas);
   --color-brand-ink: var(--brand-ink);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -210,12 +263,16 @@
   :root {
     --background: #ffffff;
     --foreground: #070d33;
+    /* Titles in the website's navy, as on estatecamp.com. */
+    --heading: #000851;
     --surface: #ffffff;
+    /* Behind the app's pages: the website's misty sky, so the white cards stand out. */
+    --canvas: #f5f8fe;
     --card: #ffffff;
     --card-foreground: #070d33;
     --popover: #ffffff;
     --popover-foreground: #070d33;
-    --primary: #000851;
+    --primary: #1e40af;
     --primary-foreground: #ffffff;
     --secondary: #eef2f8;
     --secondary-foreground: #070d33;
@@ -229,7 +286,8 @@
     --highlight: #f8e1a0;
     --border: #e0e4ed;
     --input: #d6dbe6;
-    --ring: #1cb5e0;
+    /* Focus rings in the website's royal blue. */
+    --ring: #2554c7;
     /* Brand cyan dark enough for text and icons on white (5.3:1). */
     --brand-ink: #0b72a8;
     /* Validated with the dataviz palette check: 1 occupied, 2 available (same-hue track), 3 out of service. */
@@ -253,6 +311,8 @@
     --cash-salaries: #e87ba4;
     /* One-off payments read as the "other" bucket: the chart-3 neutral, never a new hue. */
     --cash-other: #8e95a8;
+    /* Electricity and water bills of the meters. */
+    --cash-utilities: #d9622b;
     /* Categorical series: cyan, yellow, aqua, validated all-pairs in both themes; a fourth+ series folds into chart-3 grey. */
     --cat-1: #1a9fd9;
     --cat-2: #eda100;
@@ -261,26 +321,37 @@
     --gold: #f5b415;
     --gold-ink: #8a5a00;
     --radius: 0.625rem;
-    /* The brand navy frames the white content panel; the current link is lit with a cyan edge. */
-    --sidebar: #000851;
-    --sidebar-image: radial-gradient(120% 50% at 0% 0%, rgb(28 181 224 / 0.22) 0%, transparent 60%), linear-gradient(180deg, #00105c 0%, #000851 45%, #000640 100%);
-    --sidebar-foreground: rgb(255 255 255 / 0.72);
-    --sidebar-primary: #1cb5e0;
-    --sidebar-primary-foreground: #000851;
-    --sidebar-accent: rgb(255 255 255 / 0.07);
+    /*
+     * The website's royal-blue band down the side: cyan light at the top, a
+     * warm glow at the foot. The current page sits on a plain white pill.
+     */
+    --sidebar: #163a9e;
+    --sidebar-image: radial-gradient(110% 32% at 0% 0%, rgb(28 181 224 / 0.42) 0%, transparent 70%), radial-gradient(90% 26% at 100% 100%, rgb(245 180 21 / 0.18) 0%, transparent 70%), linear-gradient(180deg, #1b45b6 0%, #16399c 48%, #10297c 100%);
+    --sidebar-foreground: rgb(255 255 255 / 0.8);
+    --sidebar-primary: #8be3ff;
+    --sidebar-primary-foreground: #0b1238;
+    --sidebar-accent: rgb(255 255 255 / 0.1);
     --sidebar-accent-foreground: #ffffff;
-    --sidebar-active: rgb(255 255 255 / 0.13);
-    --sidebar-active-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
-    --sidebar-border: rgb(255 255 255 / 0.1);
-    --sidebar-ring: #1cb5e0;
-    --card-shadow: 0 1px 2px 0 rgb(11 18 56 / 0.06), 0 6px 16px -8px rgb(11 18 56 / 0.1);
+    --sidebar-active: #ffffff;
+    --sidebar-active-foreground: #0b1a5c;
+    --sidebar-active-icon: #2554c7;
+    --sidebar-active-shadow: 0 10px 22px -10px rgb(3 12 60 / 0.6), 0 1px 2px rgb(3 12 60 / 0.18);
+    --sidebar-sub-active: rgb(255 255 255 / 0.15);
+    --sidebar-border: rgb(255 255 255 / 0.13);
+    --sidebar-ring: #8be3ff;
+    /* Every card sits on the website's soft lifted shadow. */
+    --card-shadow: var(--elevated-shadow);
     --raised-shadow: 0 1px 2px 0 rgb(11 18 56 / 0.07), 0 0 0 1px rgb(11 18 56 / 0.06);
     --overlay-shadow: 0 16px 36px -12px rgb(11 18 56 / 0.2), 0 4px 12px -4px rgb(11 18 56 / 0.08);
+    --elevated-shadow: 0 1px 2px rgb(11 26 92 / 0.05), 0 4px 10px -4px rgb(11 26 92 / 0.07), 0 18px 40px -18px rgb(30 64 175 / 0.2);
+    --elevated-shadow-hover: 0 1px 2px rgb(11 26 92 / 0.06), 0 8px 16px -6px rgb(11 26 92 / 0.1), 0 26px 48px -20px rgb(30 64 175 / 0.32);
   }
   .dark {
     --background: #070b24;
     --foreground: #e8ecf8;
+    --heading: #f4f6fd;
     --surface: #0b1130;
+    --canvas: #070b24;
     --card: #0b1130;
     --card-foreground: #e8ecf8;
     --popover: #0e1436;
@@ -317,25 +388,31 @@
     --cash-contracts: #9c5010;
     --cash-salaries: #d55181;
     --cash-other: #6b7390;
+    --cash-utilities: #e27a46;
     --cat-1: #2196d1;
     --cat-2: #c98500;
     --cat-3: #199e70;
     --gold: #f5c542;
     --gold-ink: #f8d77a;
-    --sidebar: #03061c;
-    --sidebar-image: radial-gradient(120% 50% at 0% 0%, rgb(28 181 224 / 0.14) 0%, transparent 60%), linear-gradient(180deg, #050a2a 0%, #03061c 100%);
-    --sidebar-foreground: rgb(232 236 248 / 0.7);
-    --sidebar-primary: #1cb5e0;
+    --sidebar: #071245;
+    --sidebar-image: radial-gradient(110% 32% at 0% 0%, rgb(28 181 224 / 0.2) 0%, transparent 70%), radial-gradient(90% 26% at 100% 100%, rgb(245 180 21 / 0.08) 0%, transparent 70%), linear-gradient(180deg, #0c1c5e 0%, #071245 50%, #040b2e 100%);
+    --sidebar-foreground: rgb(232 236 248 / 0.72);
+    --sidebar-primary: #5cd3f5;
     --sidebar-primary-foreground: #00062e;
-    --sidebar-accent: rgb(255 255 255 / 0.06);
+    --sidebar-accent: rgb(255 255 255 / 0.07);
     --sidebar-accent-foreground: #ffffff;
-    --sidebar-active: rgb(255 255 255 / 0.09);
-    --sidebar-active-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+    --sidebar-active: rgb(255 255 255 / 0.13);
+    --sidebar-active-foreground: #ffffff;
+    --sidebar-active-icon: #5cd3f5;
+    --sidebar-active-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    --sidebar-sub-active: rgb(255 255 255 / 0.09);
     --sidebar-border: rgb(255 255 255 / 0.08);
     --sidebar-ring: #1cb5e0;
-    --card-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.25);
+    --card-shadow: var(--elevated-shadow);
     --raised-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.35), 0 0 0 1px rgb(255 255 255 / 0.06);
     --overlay-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06);
+    --elevated-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 32px -14px rgb(0 0 0 / 0.6);
+    --elevated-shadow-hover: 0 1px 2px rgb(0 0 0 / 0.35), 0 20px 40px -16px rgb(0 0 0 / 0.7);
   }
   /* Scoped to the auth screens: navy ink and actions, cyan focus rings. */
   .auth-theme {
@@ -343,7 +420,7 @@
     --foreground: #0b1238;
     --card-foreground: #0b1238;
     --muted-foreground: #5b6482;
-    --primary: #000851;
+    --primary: #1e40af;
     --primary-foreground: #ffffff;
     --border: #e4e8f0;
     --input: #d3d9e5;
@@ -371,10 +448,21 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent) transparent;
   }
+  /* The website's titles: Plus Jakarta Sans drawn tight, numbers lined up in tables. */
   h1,
   h2,
   h3 {
     text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-optical-sizing: auto;
+  }
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
   }
 }
 /*

@@ -9,7 +9,7 @@ import { addMonths } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { BanknoteIcon, BanknoteXIcon } from 'lucide-react';
+import { BanknoteIcon, BanknoteXIcon, CalendarDaysIcon } from 'lucide-react';
 import { addDays, daysBetween, LEAVE_TYPE_ICONS, leaveMonths } from './Partials/LeaveParts';
 
 // Quick lengths from the first day: a number of weeks or months.
@@ -148,7 +148,7 @@ export default function LeaveForm({ mode, staff, types, defaults, currency, toda
                     </FormSection>
                 )}
 
-                <FormSection title={t('staff.leaveForm.when.title')} description={t('staff.leaveForm.when.description')}>
+                <FormSection title={t('staff.leaveForm.when.title')} icon={CalendarDaysIcon} description={t('staff.leaveForm.when.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <ChoiceField
                             id="type"
@@ -210,7 +210,7 @@ export default function LeaveForm({ mode, staff, types, defaults, currency, toda
                 </FormSection>
 
                 {isGiving && (
-                    <FormSection title={t('staff.leaveForm.pay.title')} description={t('staff.leaveForm.pay.description')}>
+                    <FormSection title={t('staff.leaveForm.pay.title')} icon={BanknoteIcon} description={t('staff.leaveForm.pay.description')}>
                         <ChoiceField
                             id="is_paid"
                             label={t('staff.leaveForm.fields.pay')}

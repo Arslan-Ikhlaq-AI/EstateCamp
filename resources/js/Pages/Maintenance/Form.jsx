@@ -5,7 +5,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
-import { ArrowDownIcon, ArrowUpIcon, Building2Icon, CircleAlertIcon, DoorOpenIcon, HouseIcon, SirenIcon, StoreIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, BanknoteIcon, Building2Icon, CircleAlertIcon, DoorOpenIcon, HouseIcon, MapPinIcon, NotebookPenIcon, SirenIcon, StoreIcon, TriangleAlertIcon, WrenchIcon } from 'lucide-react';
 import CostFields, { costValues } from './Partials/CostFields';
 import { MaintenanceStatusBadge, useLookupNames } from '@/Components/MaintenanceBadges';
 
@@ -111,7 +111,7 @@ export default function Form({ job, defaults, properties, categories, statuses, 
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('maintenance.form.where.title')} description={t('maintenance.form.where.description')}>
+                <FormSection title={t('maintenance.form.where.title')} icon={MapPinIcon} description={t('maintenance.form.where.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             id="property_id"
@@ -158,7 +158,7 @@ export default function Form({ job, defaults, properties, categories, statuses, 
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('maintenance.form.problem.title')} description={t('maintenance.form.problem.description')}>
+                <FormSection title={t('maintenance.form.problem.title')} icon={TriangleAlertIcon} description={t('maintenance.form.problem.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             {...bind('maintenance_category_id')}
@@ -210,7 +210,7 @@ export default function Form({ job, defaults, properties, categories, statuses, 
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('maintenance.form.work.title')} description={t('maintenance.form.work.description')}>
+                <FormSection title={t('maintenance.form.work.title')} icon={WrenchIcon} description={t('maintenance.form.work.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField
                             {...bind('vendor_name')}
@@ -233,7 +233,7 @@ export default function Form({ job, defaults, properties, categories, statuses, 
                 </FormSection>
 
                 <FormSection
-                    title={t(isPaidNow ? 'maintenance.form.payment.title' : 'maintenance.form.cost.title')}
+                    title={t(isPaidNow ? 'maintenance.form.payment.title' : 'maintenance.form.cost.title')} icon={BanknoteIcon}
                     description={t(isPaidNow ? 'maintenance.form.payment.description' : 'maintenance.form.cost.description')}
                 >
                     <div className="flex flex-col gap-4">
@@ -258,7 +258,7 @@ export default function Form({ job, defaults, properties, categories, statuses, 
                     </div>
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>

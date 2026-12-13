@@ -91,6 +91,7 @@ trait ReadsUnitHoldings
             ->map(fn (string $key) => (int) substr($key, strlen($kind) + 1))
             ->values();
         $inHand = fn (Builder $cheques) => $cheques->whereIn('status', self::CHEQUES_IN_HAND)->whereDate('cheque_date', '<=', $to);
+        $rentalInHand = fn (Builder $cheques) => $cheques->where('status', 'received')->whereDate('cheque_date', '<=', $to);
 
         $contracts = Contract::query()
             ->where('company_id', $property->company_id)
@@ -120,9 +121,10 @@ trait ReadsUnitHoldings
         $rentals = RoomRental::query()
             ->where('property_id', $property->id)
             ->whereDate('start_date', '<=', $to)
-            ->with(['client:id,name', 'payments'])
-            ->withCount(['cheques as cheques_in_hand_count' => $inHand])
-            ->withSum(['cheques as cheques_in_hand_amount' => $inHand], 'amount')
+            ->with(['client:id,name', 'payments', 'cheques'])
+            // A submitted short-term cheque already counts as paid, so only those not yet submitted are in hand.
+            ->withCount(['cheques as cheques_in_hand_count' => $rentalInHand])
+            ->withSum(['cheques as cheques_in_hand_amount' => $rentalInHand], 'amount')
             ->get()
             ->map(fn (RoomRental $rental) => $this->account($rental, $units["rental:{$rental->id}"] ?? [], $from, $to, [
                 'paymentsPerYear' => 12,
@@ -234,6 +236,7 @@ trait ReadsUnitHoldings
                 'startsOn' => $rental->start_date->toDateString(),
                 'endsOn' => $rental->lastDay()?->toDateString(),
                 'monthly' => round((float) $rental->monthly_rent / max(1, $rental->rooms->count()), 2),
+                'isMovable' => $rental->status === 'active',
             ]])));
 
         $byRoom = $holdings->groupBy(0, preserveKeys: false);
@@ -248,7 +251,7 @@ trait ReadsUnitHoldings
             $byRoom->get($room->id, collect())->pluck(1),
             $room->monthly_rent === null ? null : (float) $room->monthly_rent,
             $to,
-            ['type' => $room->roomType ? ['name' => $room->roomType->name, 'slug' => $room->roomType->slug] : null],
+            ['type' => $room->roomType ? ['name' => $room->roomType->name, 'slug' => $room->roomType->slug] : null, 'capacity' => (int) $room->capacity],
         )));
     }
 
@@ -294,8 +297,10 @@ trait ReadsUnitHoldings
 
     /**
      * A contract line's hold on a unit, at its rate, until its last day.
+     * Draft and running contracts whose line has not ended can move to
+     * another unit (`isMovable`).
      *
-     * @return array{category: string, client: array{id: int, name: string}, reference: array{kind: string, id: int, number: string, status: string}, startsOn: string, endsOn: string, monthly: float}
+     * @return array{category: string, client: array{id: int, name: string}, reference: array{kind: string, id: int, number: string, status: string}, startsOn: string, endsOn: string, monthly: float, isMovable: bool}
      */
     private function contractHolding(ContractLine $line): array
     {
@@ -308,6 +313,7 @@ trait ReadsUnitHoldings
             'startsOn' => $line->start_date->toDateString(),
             'endsOn' => $this->lastDay($line)->toDateString(),
             'monthly' => round((float) $line->monthly_rate, 2),
+            'isMovable' => in_array($contract->status, ['draft', 'active'], true) && ! $line->end_date->lt(today()),
         ];
     }
 

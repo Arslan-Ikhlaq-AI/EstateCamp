@@ -44,6 +44,7 @@ describe('the overview', function () {
                 ->where('totals', [
                     'client_payment' => ['count' => 6, 'amount' => 32380],
                     'rental_payment' => ['count' => 1, 'amount' => 1500],
+                    'property_income' => ['count' => 0, 'amount' => 0],
                     'landlord_rent' => ['count' => 0, 'amount' => 0],
                     'maintenance' => ['count' => 1, 'amount' => 2400],
                     'salary' => ['count' => 0, 'amount' => 0],

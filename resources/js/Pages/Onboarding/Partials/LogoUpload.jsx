@@ -24,7 +24,7 @@ export default function LogoUpload({ preview, info, error, onChoose, onRemove })
 
     return (
         <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="logo" className="text-[0.9rem] font-semibold">
+            <FieldLabel htmlFor="logo" className="text-[0.875rem] font-semibold text-heading">
                 Company logo
             </FieldLabel>
 
@@ -37,10 +37,10 @@ export default function LogoUpload({ preview, info, error, onChoose, onRemove })
                 onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget) && setIsDragging(false)}
                 onDrop={drop}
                 className={cn(
-                    'group/logo relative flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed bg-white p-4 text-center transition-[border-color,background-color,box-shadow] duration-200 sm:flex-row sm:text-start',
-                    !preview && 'cursor-pointer hover:border-brand-cyan/60 hover:bg-brand-cyan/[0.025]',
+                    'group/logo relative flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/60 p-4 text-center transition-[border-color,background-color,box-shadow] duration-200 sm:flex-row sm:text-start',
+                    !preview && 'cursor-pointer hover:border-brand-blue/40 hover:bg-blue-50/50',
                     preview && 'border border-solid border-border bg-white',
-                    isDragging && 'border-brand-cyan bg-brand-cyan/[0.05] ring-4 ring-brand-cyan/10',
+                    isDragging && 'border-brand-blue bg-blue-50 ring-4 ring-brand-blue/10',
                     error && !isDragging && 'border-destructive/60 bg-destructive/[0.02]',
                 )}
             >
@@ -49,7 +49,7 @@ export default function LogoUpload({ preview, info, error, onChoose, onRemove })
                         'relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl ring-1 ring-border',
                         preview
                             ? 'bg-[conic-gradient(#eef1f6_25%,#fff_0_50%,#eef1f6_0_75%,#fff_0)] bg-size-[14px_14px] motion-safe:animate-in motion-safe:zoom-in-95'
-                            : 'bg-linear-to-br from-brand-cyan/10 to-brand-navy/5 text-brand-ink transition-transform duration-300 group-hover/logo:scale-105',
+                            : 'bg-white text-brand-blue shadow-xs transition-transform duration-300 group-hover/logo:scale-105',
                     )}
                 >
                     {preview ? <img src={preview} alt="Your company logo" className="size-full object-contain p-1.5" /> : <ImageUpIcon className="size-6" aria-hidden="true" />}
@@ -65,12 +65,12 @@ export default function LogoUpload({ preview, info, error, onChoose, onRemove })
                         </>
                     ) : (
                         <>
-                            <p className="font-bold text-foreground">
+                            <p className="font-bold text-heading">
                                 {isDragging ? (
                                     'Drop to upload'
                                 ) : (
                                     <>
-                                        Drop your logo here, or <span className="text-brand-ink underline decoration-brand-cyan/40 underline-offset-4">browse</span>
+                                        Drop your logo here, or <span className="text-brand-royal underline decoration-brand-blue/30 underline-offset-4">browse</span>
                                     </>
                                 )}
                             </p>

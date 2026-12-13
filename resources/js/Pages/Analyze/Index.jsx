@@ -13,7 +13,7 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
-import { Building2Icon, ChartNoAxesCombinedIcon, CoinsIcon, InfoIcon, PlusIcon, ReceiptIcon, ScaleIcon, TrophyIcon } from 'lucide-react';
+import { Building2Icon, ChartNoAxesCombinedIcon, CoinsIcon, InfoIcon, PlusIcon, ReceiptIcon, ScaleIcon, TrophyIcon, ZapIcon } from 'lucide-react';
 import { useState } from 'react';
 import MoneyMix from './Partials/MoneyMix';
 import ProfitByProperty from './Partials/ProfitByProperty';
@@ -33,12 +33,14 @@ const SPENDING = {
     landlord: CASH_CATEGORIES.landlord_rent,
     bills: CASH_CATEGORIES.maintenance,
     contracts: CASH_CATEGORIES.maintenance_contract,
+    utilities: { icon: ZapIcon, color: 'var(--cash-utilities)' },
     others: CASH_CATEGORIES.other_payment,
 };
 
 const SOURCE_ICONS = {
     contract_rent: CASH_CATEGORIES.client_payment.icon,
     short_term: CASH_CATEGORIES.rental_payment.icon,
+    property_income: CASH_CATEGORIES.property_income.icon,
 };
 
 const PRESSED = 'aria-pressed:bg-primary aria-pressed:text-primary-foreground';

@@ -13,7 +13,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { addDays, agreementYear, currentChequeYear, isChequeReady } from '@/lib/cheques';
 import { shrinkImage } from '@/lib/images';
 import { cn } from '@/lib/utils';
-import { CameraIcon, ChevronDownIcon, CircleCheckIcon, LockIcon, RefreshCwIcon, ShieldCheckIcon, XIcon } from 'lucide-react';
+import { CameraIcon, ChevronDownIcon, CircleCheckIcon, CircleDashedIcon, LockIcon, RefreshCwIcon, ShieldCheckIcon, XIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -248,12 +248,61 @@ export function ChequeCountPicker({ id, label, value, onChange, options, annualR
     );
 }
 
-function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, banksId, onPatch, errors, currency }) {
+/**
+ * "(required)" after a field's label.
+ */
+function RequiredMark() {
+    const { t } = useTranslation();
+
+    return <span className="font-normal text-muted-foreground">({t('leasing.cheques.photo.required')})</span>;
+}
+
+/**
+ * Whether the client has handed the cheque over: Not collected or Collected.
+ */
+function CollectedSwitch({ collected, onChange }) {
+    const { t } = useTranslation();
+
+    return (
+        <ToggleGroup
+            aria-label={t('leasing.cheques.collected.label')}
+            variant="outline"
+            size="sm"
+            spacing={0}
+            value={[collected ? 'collected' : 'not_collected']}
+            onValueChange={([next]) => next && onChange(next === 'collected')}
+        >
+            <ToggleGroupItem value="not_collected" className="px-3 aria-pressed:border-warning aria-pressed:bg-warning/10 aria-pressed:text-warning">
+                <CircleDashedIcon data-icon="inline-start" />
+                {t('leasing.cheques.collected.no')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="collected" className="px-3 aria-pressed:border-success aria-pressed:bg-success/10 aria-pressed:text-success">
+                <CircleCheckIcon data-icon="inline-start" />
+                {t('leasing.cheques.collected.yes')}
+            </ToggleGroupItem>
+        </ToggleGroup>
+    );
+}
+
+const CHEQUE_DETAIL_FIELDS = ['cheque_number', 'bank_name', 'account_holder', 'front_image', 'back_image'];
+
+/**
+ * A change that fills in any of the cheque's own details (number, bank,
+ * holder or a photo) also marks it Collected: the client has handed it over.
+ */
+function markCollectedOnDetail(patch) {
+    const fillsDetail = CHEQUE_DETAIL_FIELDS.some((field) => Boolean(patch[field]));
+
+    return fillsDetail && !('collected' in patch) ? { ...patch, collected: true } : patch;
+}
+
+function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, withCollected, banksId, onPatch, errors, currency }) {
     const { t, formatDate, formatMoney } = useTranslation();
     const { entry } = row;
     const error = (field) => (index === null ? undefined : errors[`cheques.${index}.${field}`]);
     const id = (field) => `cheque-${row.key.replace(':', '-')}-${field}`;
-    const isReady = isChequeReady(row);
+    const isReady = isChequeReady(row, withCollected);
+    const isRequired = withCollected && Boolean(entry.collected);
     const label = row.purpose === 'security_deposit' ? t('leasing.cheques.purposes.security_deposit') : `#${row.sequence}`;
 
     if (row.locked) {
@@ -281,7 +330,7 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
     }
 
     return (
-        <div className={cn('flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10', isNeededNow && !isReady && enforce && 'ring-warning/40')}>
+        <div className={cn('flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10', isNeededNow && !isReady && enforce && 'ring-warning/40', isRequired && 'ring-success/30')}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-3">
                     <span
@@ -302,7 +351,9 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
-                    {isNeededNow ? (
+                    {withCollected ? (
+                        <CollectedSwitch collected={Boolean(entry.collected)} onChange={(collected) => onPatch({ collected })} />
+                    ) : isNeededNow ? (
                         <Badge variant={isReady ? 'success' : 'warning'}>{isReady ? t('leasing.cheques.schedule.ready') : t('leasing.cheques.schedule.neededNow')}</Badge>
                     ) : (
                         <Badge variant="outline">{t('leasing.cheques.schedule.later')}</Badge>
@@ -317,7 +368,10 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
                     <FieldError>{error('cheque_date')}</FieldError>
                 </Field>
                 <Field data-invalid={error('amount') ? true : undefined}>
-                    <FieldLabel htmlFor={id('amount')} className="text-xs">{t('leasing.cheques.fields.amount')}</FieldLabel>
+                    <FieldLabel htmlFor={id('amount')} className="text-xs">
+                        {t('leasing.cheques.fields.amount')}
+                        {isRequired && <RequiredMark />}
+                    </FieldLabel>
                     <InputGroup>
                         <InputGroupAddon>
                             <InputGroupText>{currency}</InputGroupText>
@@ -337,7 +391,10 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
                     <FieldError>{error('amount')}</FieldError>
                 </Field>
                 <Field data-invalid={error('cheque_number') ? true : undefined}>
-                    <FieldLabel htmlFor={id('number')} className="text-xs">{t('leasing.cheques.fields.number')}</FieldLabel>
+                    <FieldLabel htmlFor={id('number')} className="text-xs">
+                        {t('leasing.cheques.fields.number')}
+                        {isRequired && <RequiredMark />}
+                    </FieldLabel>
                     <Input
                         id={id('number')}
                         value={entry.cheque_number}
@@ -350,7 +407,10 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
                     <FieldError>{error('cheque_number')}</FieldError>
                 </Field>
                 <Field data-invalid={error('bank_name') ? true : undefined}>
-                    <FieldLabel htmlFor={id('bank')} className="text-xs">{t('leasing.cheques.fields.bank')}</FieldLabel>
+                    <FieldLabel htmlFor={id('bank')} className="text-xs">
+                        {t('leasing.cheques.fields.bank')}
+                        {isRequired && <RequiredMark />}
+                    </FieldLabel>
                     <Input
                         id={id('bank')}
                         list={banksId}
@@ -374,7 +434,7 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
                 <ChequePhotoInput
                     id={id('front')}
                     label={t('leasing.cheques.fields.front')}
-                    required={isNeededNow && !optional}
+                    required={withCollected ? isRequired : isNeededNow && !optional}
                     file={entry.front_image}
                     url={entry.front_image_url}
                     removed={entry.remove_front_image}
@@ -385,6 +445,7 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
                 <ChequePhotoInput
                     id={id('back')}
                     label={t('leasing.cheques.fields.back')}
+                    required={isRequired}
                     file={entry.back_image}
                     url={entry.back_image_url}
                     removed={entry.remove_back_image}
@@ -405,9 +466,25 @@ function ChequeRow({ row, index, direction, isNeededNow, enforce, optional, bank
  * `enforce` marks whether the cheques needed now are already required (an
  * agreement in force) or only needed to activate it (a draft). `optional`
  * marks agreements whose cheques are never required, with `hint` saying so
- * in place of that explanation.
+ * in place of that explanation. `withCollected` gives each cheque a
+ * Collected / Not collected switch: a collected one needs its number, bank,
+ * amount and both photos, one not collected nothing.
  */
-export default function ChequeScheduleFields({ rows, startDate, endDate, direction, enforce, isKept, onPatch, errors, currency, banks = [], optional = false, hint }) {
+export default function ChequeScheduleFields({
+    rows,
+    startDate,
+    endDate,
+    direction,
+    enforce,
+    isKept,
+    onPatch,
+    errors,
+    currency,
+    banks = [],
+    optional = false,
+    withCollected = false,
+    hint,
+}) {
     const { t, formatDate, formatMoney } = useTranslation();
     const year = currentChequeYear(startDate, endDate);
     const banksId = 'cheque-banks';
@@ -446,7 +523,7 @@ export default function ChequeScheduleFields({ rows, startDate, endDate, directi
                 const yearStart = addMonths(startDate, 12 * number);
                 const yearEnd = addDays(addMonths(startDate, 12 * (number + 1)), -1);
                 const isNeededNow = year !== null && yearStart <= year.end;
-                const ready = items.filter((item) => isChequeReady(item.row)).length;
+                const ready = items.filter((item) => isChequeReady(item.row, withCollected)).length;
                 const total = items.reduce((sum, item) => sum + item.row.amount, 0);
                 const hasErrors = items.some((item) => item.index !== null && Object.keys(errors).some((key) => key.startsWith(`cheques.${item.index}.`)));
 
@@ -471,7 +548,9 @@ export default function ChequeScheduleFields({ rows, startDate, endDate, directi
                             </span>
                             <span className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs text-muted-foreground tabular-nums">{t('leasing.cheques.schedule.cheques', { count: items.length })} · {formatMoney(total, currency)}</span>
-                                {isNeededNow ? (
+                                {withCollected ? (
+                                    <Badge variant={ready === items.length ? 'success' : 'outline'}>{t('leasing.cheques.collected.count', { ready, count: items.length })}</Badge>
+                                ) : isNeededNow ? (
                                     <Badge variant={ready === items.length ? 'success' : 'warning'}>{t('leasing.cheques.schedule.readyCount', { ready, count: items.length })}</Badge>
                                 ) : (
                                     <Badge variant="outline">{t('leasing.cheques.schedule.later')}</Badge>
@@ -488,8 +567,9 @@ export default function ChequeScheduleFields({ rows, startDate, endDate, directi
                                     isNeededNow={isNeededNow}
                                     enforce={enforce}
                                     optional={optional}
+                                    withCollected={withCollected}
                                     banksId={banksId}
-                                    onPatch={(patch) => onPatch(row.key, patch)}
+                                    onPatch={(patch) => onPatch(row.key, withCollected ? markCollectedOnDetail(patch) : patch)}
                                     errors={errors}
                                     currency={currency}
                                 />
@@ -506,12 +586,12 @@ export default function ChequeScheduleFields({ rows, startDate, endDate, directi
  * The schedule at a glance, for the form's side column: how many cheques,
  * how many a year, their total and dates, and how many of this year's are ready.
  */
-export function ChequePlanCard({ rows, startDate, endDate, perYear, currency }) {
+export function ChequePlanCard({ rows, startDate, endDate, perYear, currency, withCollected = false }) {
     const { t, formatDate, formatMoney } = useTranslation();
     const year = currentChequeYear(startDate, endDate);
     const rent = rows.filter((row) => row.purpose === 'rent');
     const neededNow = year ? rows.filter((row) => row.chequeDate <= year.end) : [];
-    const readyNow = neededNow.filter(isChequeReady).length;
+    const readyNow = neededNow.filter((row) => isChequeReady(row, withCollected)).length;
     const total = rows.reduce((sum, row) => sum + row.amount, 0);
 
     return (
@@ -538,8 +618,10 @@ export function ChequePlanCard({ rows, startDate, endDate, perYear, currency }) 
                         {neededNow.length > 0 && (
                             <div className="flex flex-col gap-1.5">
                                 <div className="flex items-center justify-between text-sm">
-                                    <span className="text-muted-foreground">{t('leasing.cheques.plan.thisYear')}</span>
-                                    <span className="font-semibold tabular-nums">{t('leasing.cheques.schedule.readyCount', { ready: readyNow, count: neededNow.length })}</span>
+                                    <span className="text-muted-foreground">{t(withCollected ? 'leasing.cheques.collected.thisYear' : 'leasing.cheques.plan.thisYear')}</span>
+                                    <span className="font-semibold tabular-nums">
+                                        {t(withCollected ? 'leasing.cheques.collected.count' : 'leasing.cheques.schedule.readyCount', { ready: readyNow, count: neededNow.length })}
+                                    </span>
                                 </div>
                                 <Progress value={(readyNow / neededNow.length) * 100} aria-label={t('leasing.cheques.plan.thisYear')} />
                             </div>

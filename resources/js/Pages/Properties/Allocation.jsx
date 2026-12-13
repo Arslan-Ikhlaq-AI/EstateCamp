@@ -18,10 +18,9 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { downloadCsv } from '@/lib/csv';
 import { Head, Link, router } from '@inertiajs/react';
-import { BanknoteIcon, ChevronDownIcon, DownloadIcon, EyeIcon, FilePlusIcon, FileSpreadsheetIcon, KeyRoundIcon, ReceiptTextIcon } from 'lucide-react';
+import { BanknoteIcon, ChevronDownIcon, DownloadIcon, FilePlusIcon, FileSpreadsheetIcon } from 'lucide-react';
 import { useState } from 'react';
 import AllocationPanel, { AllocationBar, KIND_ICONS, allocationCsv } from './Partials/AllocationPanel';
-import BillingPanel from './Partials/BillingPanel';
 
 const KINDS = ['rooms', 'shops', 'apartments'];
 
@@ -96,10 +95,9 @@ function ExportMenu({ property, rows, summaries, currency, period, periodLabel }
  * A property's room allocation over a period: how many rooms, shops and
  * apartments are available, then a tab per kind listing every unit with who
  * holds it — a contract, a short-term rental, or nobody — its
- * standard and actual rent, and a summary. The billing tab bills each
- * company for the period as a whole and collects its payments.
+ * standard and actual rent, and a summary.
  */
-export default function Allocation({ property, period, rooms, shops, apartments, summaries, accounts, collectionMethods, currency }) {
+export default function Allocation({ property, period, rooms, shops, apartments, summaries, currency }) {
     const { t, tOr, formatNumber, formatCurrency } = useTranslation();
     const can = useCan();
     const { range } = usePeriodLabel();
@@ -128,24 +126,12 @@ export default function Allocation({ property, period, rooms, shops, apartments,
                 title={t('propertyAllocation.title')}
                 description={[property.name, property.code, type, place].filter(Boolean).join(' · ')}
                 actions={
-                    <>
-                        <Button variant="outline" nativeButton={false} render={<Link href={route('properties.show', property.id)} />}>
-                            <EyeIcon data-icon="inline-start" />
-                            {t('propertyAllocation.viewProperty')}
+                    can('contracts.create') && (
+                        <Button variant="brand" nativeButton={false} render={<Link href={route('contracts.create')} />}>
+                            <FilePlusIcon data-icon="inline-start" />
+                            {t('propertyShow.newContract')}
                         </Button>
-                        {can('rentals.create') && (
-                            <Button variant="outline" nativeButton={false} render={<Link href={route('rentals.create', { property: property.id })} />}>
-                                <KeyRoundIcon data-icon="inline-start" />
-                                {t('propertyAllocation.rentShortTerm')}
-                            </Button>
-                        )}
-                        {can('contracts.create') && (
-                            <Button variant="brand" nativeButton={false} render={<Link href={route('contracts.create')} />}>
-                                <FilePlusIcon data-icon="inline-start" />
-                                {t('propertyShow.newContract')}
-                            </Button>
-                        )}
-                    </>
+                    )
                 }
             />
 
@@ -206,11 +192,6 @@ export default function Allocation({ property, period, rooms, shops, apartments,
                             </TabsTrigger>
                         );
                     })}
-                    <TabsTrigger value="billing" className="h-9 flex-none gap-2 px-3.5 text-[0.875rem] data-active:[&_svg]:text-brand-ink">
-                        <ReceiptTextIcon data-icon="inline-start" />
-                        {t('propertyAllocation.billing.tab')}
-                        <span className="rounded-full bg-foreground/[0.07] px-1.5 text-xs leading-5 font-semibold tabular-nums">{formatNumber(accounts.length)}</span>
-                    </TabsTrigger>
                 </TabsList>
 
                 {KINDS.map((key) => (
@@ -225,17 +206,6 @@ export default function Allocation({ property, period, rooms, shops, apartments,
                         />
                     </TabsContent>
                 ))}
-
-                <TabsContent value="billing">
-                    <BillingPanel
-                        accounts={accounts}
-                        currency={currency}
-                        propertyId={property.id}
-                        period={period}
-                        periodLabel={periodLabel}
-                        methods={collectionMethods}
-                    />
-                </TabsContent>
             </Tabs>
         </DashboardLayout>
     );

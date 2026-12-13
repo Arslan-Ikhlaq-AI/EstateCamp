@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\ListsRecords;
+use App\Http\Requests\BankReceiptCheckRequest;
 use App\Http\Requests\RentalPaymentRequest;
 use App\Http\Requests\RentalPaymentVoidRequest;
 use App\Models\Cheque;
@@ -65,7 +66,7 @@ class RentalPaymentController extends Controller
     }
 
     /**
-     * Record what a tenant paid. A cheque goes to the cheque register and
+     * Record what a tenant paid. A cheque is submitted to the bank and
      * becomes a receipt when it clears; anything else is a receipt now.
      */
     public function store(RentalPaymentRequest $request, RoomRental $roomRental): RedirectResponse
@@ -73,7 +74,7 @@ class RentalPaymentController extends Controller
         if ($request->validated('method') === 'cheque') {
             $cheque = $roomRental->receiveCheque($request->cheque(), $request->user());
 
-            return back()->with('success', "Cheque {$cheque->cheque_number} from {$roomRental->client->name} is in hand. It counts towards the {$this->purposeWord($request->validated('purpose'))} once it clears.");
+            return back()->with('success', "Cheque {$cheque->cheque_number} from {$roomRental->client->name} was submitted. It counts towards the {$this->purposeWord($request->validated('purpose'))} once it clears.");
         }
 
         $payment = $roomRental->recordPayment($request->safe()->only(['paid_on', 'amount', 'purpose', 'method', 'reference', 'notes']), $request->user());
@@ -104,7 +105,6 @@ class RentalPaymentController extends Controller
             'company' => $company->only(['name', 'legal_name', 'tax_registration_number', 'address_line_1', 'address_line_2', 'city', 'phone', 'email', 'logo_url']),
             'payment' => [
                 ...self::details($rentalPayment),
-                'notes' => $rentalPayment->notes,
                 'receivedBy' => $rentalPayment->receivedBy?->name,
                 'cheque' => $rentalPayment->cheque ? [
                     'number' => $rentalPayment->cheque->cheque_number,
@@ -112,7 +112,6 @@ class RentalPaymentController extends Controller
                     'date' => $rentalPayment->cheque->cheque_date->toDateString(),
                 ] : null,
                 'canVoid' => ! $rentalPayment->isVoid() && $rentalPayment->cheque_id === null,
-                'proofImageUrl' => $rentalPayment->proofImageUrl(),
             ],
             'rental' => [
                 ...RoomRentalController::listDetails($rental, $rental->rentStanding()),
@@ -123,7 +122,8 @@ class RentalPaymentController extends Controller
 
     /**
      * The photo proving a receipt was paid: the cash receipt or a screenshot
-     * of the transfer, for staff of the receipt's company only.
+     * of the transfer, for staff of the receipt's company only. `?download=1`
+     * saves it, named after the receipt.
      */
     public function proof(Request $request, RentalPayment $rentalPayment): StreamedResponse
     {
@@ -132,6 +132,10 @@ class RentalPaymentController extends Controller
         $path = $rentalPayment->proof_image_path;
 
         abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
+
+        if ($request->boolean('download')) {
+            return Storage::disk(Cheque::IMAGE_DISK)->download($path, "{$rentalPayment->receipt_number}-proof.".pathinfo($path, PATHINFO_EXTENSION));
+        }
 
         return Storage::disk(Cheque::IMAGE_DISK)->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
     }
@@ -144,6 +148,27 @@ class RentalPaymentController extends Controller
         $rentalPayment->void(today(), $request->validated('reason'));
 
         return back()->with('success', "Receipt {$rentalPayment->receipt_number} was voided.");
+    }
+
+    /**
+     * An admin found this money in the bank: it now counts as revenue.
+     */
+    public function verify(BankReceiptCheckRequest $request, RentalPayment $rentalPayment): RedirectResponse
+    {
+        $rentalPayment->verify($request->user());
+
+        return back()->with('success', "Receipt {$rentalPayment->receipt_number} was approved: the money is in the bank.");
+    }
+
+    /**
+     * An admin could not find this money in the bank: the receipt is voided
+     * and the rental owes it again, back with the camp boss.
+     */
+    public function sendBack(BankReceiptCheckRequest $request, RentalPayment $rentalPayment): RedirectResponse
+    {
+        $rentalPayment->sendBack($request->user(), $request->validated('reason'));
+
+        return back()->with('success', "Receipt {$rentalPayment->receipt_number} was sent back to the camp boss; the rental owes it again.");
     }
 
     /**
@@ -163,6 +188,8 @@ class RentalPaymentController extends Controller
             'purpose' => $payment->purpose,
             'method' => $payment->method,
             'reference' => $payment->reference,
+            'notes' => $payment->notes,
+            'proofImageUrl' => $payment->proofImageUrl(),
             'periodStart' => $payment->period_start?->toDateString(),
             'periodEnd' => $payment->period_end?->toDateString(),
             'status' => $payment->status,
@@ -173,6 +200,10 @@ class RentalPaymentController extends Controller
             'awaitsHandover' => $payment->awaitsHandover(),
             'handedOverOn' => $payment->handed_over_at?->toDateString(),
             'handedOverTo' => $payment->relationLoaded('handedOverTo') ? $payment->handedOverTo?->name : null,
+            'awaitsVerification' => $payment->awaitsVerification(),
+            'verifiedOn' => $payment->verified_at?->toDateString(),
+            'verifiedBy' => $payment->relationLoaded('verifiedBy') ? $payment->verifiedBy?->name : null,
+            'sentBackBy' => $payment->relationLoaded('sentBackBy') ? $payment->sentBackBy?->name : null,
             'rental' => $rental ? [
                 'id' => $rental->id,
                 'number' => $rental->rental_number,
@@ -195,7 +226,7 @@ class RentalPaymentController extends Controller
         $range = $period['kind'] === 'all' ? ['from' => today()->startOfMonth()->toDateString(), 'to' => today()->endOfMonth()->toDateString()] : $period;
         $cleared = $this->wherePeriod($company->rentalPayments()->where('status', 'cleared'), 'paid_on', $range);
         $byPurpose = (clone $cleared)->toBase()->groupBy('purpose')->selectRaw('purpose, sum(amount) as total')->pluck('total', 'purpose');
-        $waiting = $company->cheques()->where('chequeable_type', (new RoomRental)->getMorphClass())->whereIn('status', ['received', 'deposited']);
+        $waiting = $company->cheques()->where('chequeable_type', (new RoomRental)->getMorphClass())->open();
 
         return [
             'inPeriod' => $period['kind'] !== 'all',

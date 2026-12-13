@@ -30,8 +30,8 @@ class SalaryPaymentRequest extends CompanyScopedRequest
             ...($this->route('salaryPayment')
                 ? ['amount' => ['required', 'numeric', 'gt:0', 'max:100000000']]
                 : ['month' => ['required', 'date_format:Y-m']]),
-            'paid_on' => ['required', 'date', 'before_or_equal:today'],
-            'payment_method' => ['nullable', Rule::in(SalaryPayment::PAYMENT_METHODS)],
+            'paid_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
+            'payment_method' => ['nullable', Rule::in(SalaryPayment::PAYMENT_METHODS), $this->paidOutInCash()],
             'reference' => ['nullable', 'string', 'max:100'],
             'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
         ];

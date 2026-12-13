@@ -19,8 +19,9 @@ class PropertyBillingController extends Controller
      * period on screen. A contract's payment issues any invoice still due
      * and settles the oldest open invoices first; a short-term rental's is
      * a rent receipt. Whatever is left unpaid carries into the next bill.
-     * A short-term rental's cheque goes into the cheque register in hand,
-     * to be submitted later.
+     * A short-term rental's cheque, taken with its number, bank and photos,
+     * is submitted at once: it moves up to the short-term bank section for
+     * an admin to approve or bounce.
      */
     public function store(BillingPaymentRequest $request, Property $property): RedirectResponse
     {
@@ -30,10 +31,10 @@ class PropertyBillingController extends Controller
         if ($account instanceof RoomRental && $request->validated('method') === 'cheque') {
             $cheque = $account->receiveCheque($request->cheque(), $request->user());
 
-            return back()->with('success', "Cheque {$cheque->cheque_number} of {$amount} from {$account->client->name} was added to the cheques to submit.");
+            return back()->with('success', "Cheque {$cheque->cheque_number} of {$amount} from {$account->client->name} was submitted; an admin approves it under Short-term cheques.");
         }
 
-        $payment = $account->collectPayment((float) $request->validated('amount'), $request->date('through'), $request->validated('method'), $request->user());
+        $payment = $account->collectPayment((float) $request->validated('amount'), $request->date('through'), $request->validated('method'), $request->user(), $request->receiptDetails());
         $number = $payment instanceof Payment ? $payment->payment_number : $payment->receipt_number;
 
         return back()->with('success', "Payment {$number} of {$amount} from {$account->client->name} was recorded.");

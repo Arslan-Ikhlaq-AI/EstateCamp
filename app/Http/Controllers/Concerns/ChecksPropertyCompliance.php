@@ -63,7 +63,8 @@ trait ChecksPropertyCompliance
 
     /**
      * When each leased property's lease runs out: the latest end among its
-     * head leases, or the lease end entered on the property when that is
+     * head leases (when the property is handed back, after any free months),
+     * or the lease end entered on the property when that is
      * later (or it has no head lease).
      *
      * @param  Collection<int, Property>  $properties
@@ -76,13 +77,13 @@ trait ChecksPropertyCompliance
         $leases = HeadLease::query()
             ->whereIn('property_id', $leased->modelKeys())
             ->whereNot('status', 'terminated')
-            ->get(['id', 'property_id', 'lease_number', 'end_date'])
+            ->get(['id', 'property_id', 'lease_number', 'possession_end_date'])
             ->groupBy('property_id');
 
         return $leased
             ->map(function (Property $property) use ($leases) {
-                $latest = collect($leases->get($property->id, []))->sortByDesc(fn (HeadLease $lease) => $lease->end_date->toDateString())->first();
-                [$name, $end] = [$latest?->lease_number, $latest?->end_date];
+                $latest = collect($leases->get($property->id, []))->sortByDesc(fn (HeadLease $lease) => $lease->possession_end_date->toDateString())->first();
+                [$name, $end] = [$latest?->lease_number, $latest?->possession_end_date];
 
                 if ($property->lease_end_date && (! $end || $property->lease_end_date->gt($end))) {
                     [$name, $end] = [null, $property->lease_end_date];

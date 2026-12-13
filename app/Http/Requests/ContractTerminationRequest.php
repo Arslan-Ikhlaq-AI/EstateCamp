@@ -17,7 +17,7 @@ class ContractTerminationRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            'terminated_on' => ['required', 'date', 'before_or_equal:today'],
+            'terminated_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'termination_reason' => ['nullable', 'string', 'max:255'],
         ];
     }

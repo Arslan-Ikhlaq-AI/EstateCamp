@@ -3,7 +3,7 @@ import { amcRoute } from '@/Components/AmcBadges';
 import { ChequePhotoInput } from '@/Components/ChequeScheduleFields';
 import DataTable from '@/Components/DataTable';
 import { MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
-import { CHEQUE_STAGE_ICONS, ChequeNamedStatusBadge, ChequeStatusBadge, useChequeStatusName } from '@/Components/LeasingBadges';
+import { CHEQUE_STAGE_ICONS, ChequeNamedStatusBadge, ChequeStatusBadge, shownChequeStatus, statusesFor, useChequeStatusName } from '@/Components/LeasingBadges';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -19,22 +19,27 @@ import { FieldGroup } from '@/components/ui/field';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
+import { shrinkImage } from '@/lib/images';
 import { cn } from '@/lib/utils';
 import { Link, useForm } from '@inertiajs/react';
 import {
     ArrowDownLeftIcon,
+    BanknoteIcon,
+    Building2Icon,
     ArrowRightIcon,
     ArrowRightLeftIcon,
     ArrowUpRightIcon,
     CircleCheckIcon,
-    ExternalLinkIcon,
+    DownloadIcon,
+    FileTextIcon,
     HistoryIcon,
+    HandCoinsIcon,
     ImageIcon,
+    LandmarkIcon,
     MoreHorizontalIcon,
-    PencilIcon,
-    ReceiptIcon,
     RefreshCwIcon,
     Undo2Icon,
+    UserRoundCheckIcon,
     XIcon,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -54,7 +59,24 @@ export function canMoveTo(cheque, status) {
         return false;
     }
 
-    return status.stage === cheque.status || cheque.actions.includes(STAGE_ACTIONS[status.stage]);
+    return status.stage === cheque.status || cheque.actions.includes(STAGE_ACTIONS[status.stage]) || isCollectMove(cheque, status) || isBackMove(cheque, status);
+}
+
+/**
+ * Whether moving a client's cheque to `status` puts it back an earlier
+ * step, such as an approval made by mistake back to submitted.
+ */
+export function isBackMove(cheque, status) {
+    return status.stage !== cheque.status && (cheque.backTo ?? []).includes(status.stage);
+}
+
+/**
+ * Whether moving a client's cheque to `status` collects it: one not
+ * collected yet goes to Collected by recording its number, bank, amount
+ * and photos of both sides, one cheque at a time.
+ */
+export function isCollectMove(cheque, status) {
+    return cheque.direction === 'received' && cheque.status === 'pending' && cheque.canEdit && status.stage === 'received';
 }
 
 /**
@@ -63,6 +85,14 @@ export function canMoveTo(cheque, status) {
 function effectKey(cheque, status) {
     if (status.stage === cheque.status) {
         return 'same';
+    }
+
+    if (isCollectMove(cheque, status)) {
+        return 'collect';
+    }
+
+    if (isBackMove(cheque, status)) {
+        return ['cleared', 'bounced'].includes(cheque.status) ? 'backUndo' : 'back';
     }
 
     return status.stage === 'cleared' ? `cleared_${cheque.direction}` : status.stage;
@@ -112,37 +142,75 @@ function partyHref(cheque) {
 }
 
 /**
+ * The words for the date that best describes where a cheque stands, such
+ * as "Cleared 3 Oct 2026", or null.
+ */
+function useStatusDateText() {
+    const { t, formatDate } = useTranslation();
+
+    return (cheque) => {
+        if (cheque.status === 'cleared' && cheque.clearedOn) {
+            return t('leasing.cheques.clearedOn', { date: formatDate(cheque.clearedOn) });
+        }
+
+        if (cheque.status === 'deposited' && cheque.depositedOn) {
+            return t('leasing.cheques.depositedOn', { date: formatDate(cheque.depositedOn) });
+        }
+
+        if (cheque.status === 'bounced' && cheque.bouncedOn) {
+            return [t('leasing.cheques.bouncedOn', { date: formatDate(cheque.bouncedOn) }), cheque.bounceReason].filter(Boolean).join(' · ');
+        }
+
+        const cancelledOn = shownChequeStatus(cheque.status) === 'cancelled' ? statusDateOf(cheque) : null;
+
+        return cancelledOn ? t('leasing.cheques.cancelledOn', { date: formatDate(cancelledOn) }) : null;
+    };
+}
+
+/**
+ * The day a cheque got its status: submitted, approved, bounced or cancelled (its
+ * latest change); null while it is pending.
+ */
+function statusDateOf(cheque) {
+    switch (shownChequeStatus(cheque.status)) {
+        case 'deposited':
+            return cheque.depositedOn;
+        case 'cleared':
+            return cheque.clearedOn;
+        case 'bounced':
+            return cheque.bouncedOn;
+        case 'cancelled':
+            return cheque.history?.[0]?.changedOn ?? null;
+        default:
+            return null;
+    }
+}
+
+/**
+ * A cheque's history as its statuses show it: moves between steps that
+ * all read as pending (in hand, at the bank) are left out.
+ */
+function shownHistory(cheque) {
+    return (cheque.history ?? []).filter((update) => !update.previous || !update.status || shownChequeStatus(update.previous.stage) !== shownChequeStatus(update.status.stage));
+}
+
+/**
  * The date that best describes where a cheque stands, under its status.
  */
 function StatusDate({ cheque }) {
-    const { t, formatDate } = useTranslation();
-    let text = null;
-
-    if (cheque.status === 'cleared' && cheque.clearedOn) {
-        text = t('leasing.cheques.clearedOn', { date: formatDate(cheque.clearedOn) });
-    } else if (cheque.status === 'bounced' && cheque.bouncedOn) {
-        text = [t('leasing.cheques.bouncedOn', { date: formatDate(cheque.bouncedOn) }), cheque.bounceReason].filter(Boolean).join(' · ');
-    } else if (cheque.status === 'deposited' && cheque.depositedOn) {
-        text = t('leasing.cheques.depositedOn', { date: formatDate(cheque.depositedOn) });
-    } else if (['received', 'issued', 'returned'].includes(cheque.status) && cheque.handedOverOn) {
-        text = t(`leasing.cheques.handedOverOn.${cheque.status === 'returned' ? 'returned' : cheque.direction}`, { date: formatDate(cheque.handedOverOn) });
-    }
+    const text = useStatusDateText()(cheque);
 
     return text ? <span className="max-w-36 text-xs text-pretty text-muted-foreground">{text}</span> : null;
 }
 
 /**
- * The words for settling a cheque in one step: cashed for a client's,
- * paid for one the company handed over, or the wording `quickSettle`
- * names, such as submitted.
+ * A cheque's "…" menu: update its status, see its history and photo, or cancel it.
  */
-const settleWording = (cheque, quickSettle) => (typeof quickSettle === 'string' ? quickSettle : cheque.direction === 'received' ? 'cashed' : 'paid');
-
-function ChequeActions({ cheque, statuses, quickSettle, mayEdit, mayReplace, onOpen }) {
+function ChequeActions({ cheque, statuses, onOpen, canAct = true, size = 'icon-sm' }) {
     const { t } = useTranslation();
     const label = useChequeLabel()(cheque);
     const statusName = useChequeStatusName();
-    const moves = statuses.filter((status) => canMoveTo(cheque, status));
+    const moves = statusesFor(cheque.direction, statuses).filter((status) => canMoveTo(cheque, status));
     const cancelling = moves.filter((status) => status.stage === 'cancelled');
 
     return (
@@ -151,7 +219,7 @@ function ChequeActions({ cheque, statuses, quickSettle, mayEdit, mayReplace, onO
                 render={
                     <Button
                         variant="ghost"
-                        size="icon-sm"
+                        size={size}
                         aria-label={t('leasing.cheques.actions.menu', { label })}
                         className="text-muted-foreground hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
                     />
@@ -162,43 +230,13 @@ function ChequeActions({ cheque, statuses, quickSettle, mayEdit, mayReplace, onO
             <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuGroup>
                     <DropdownMenuLabel className="truncate">{label}</DropdownMenuLabel>
-                    {quickSettle && cheque.canSettle && (
-                        <DropdownMenuItem onClick={() => onOpen('settle')}>
-                            <CircleCheckIcon />
-                            {t(`leasing.cheques.settle.${settleWording(cheque, quickSettle)}.action`)}
-                        </DropdownMenuItem>
-                    )}
-                    {cheque.canEdit && mayEdit && (
-                        <DropdownMenuItem onClick={() => onOpen('details')}>
-                            <PencilIcon />
-                            {cheque.status === 'pending' ? t('leasing.cheques.actions.record') : t('leasing.cheques.actions.edit')}
-                        </DropdownMenuItem>
-                    )}
                     {moves.length > 0 && (
                         <DropdownMenuItem onClick={() => onOpen('status')}>
                             <ArrowRightLeftIcon />
                             {t('leasing.cheques.actions.updateStatus')}
                         </DropdownMenuItem>
                     )}
-                    {moves
-                        .filter((status) => status.stage !== 'cancelled')
-                        .map((status) => {
-                            const Icon = CHEQUE_STAGE_ICONS[status.stage];
-
-                            return (
-                                <DropdownMenuItem key={status.id} onClick={() => onOpen('status', status.id)}>
-                                    <Icon />
-                                    {t('leasing.cheques.actions.moveTo', { status: statusName(status) })}
-                                </DropdownMenuItem>
-                            );
-                        })}
-                    {cheque.canReplace && mayReplace && (
-                        <DropdownMenuItem onClick={() => onOpen('replace')}>
-                            <RefreshCwIcon />
-                            {t('leasing.cheques.actions.replace')}
-                        </DropdownMenuItem>
-                    )}
-                    {cheque.history?.length > 0 && (
+                    {shownHistory(cheque).length > 0 && (
                         <DropdownMenuItem onClick={() => onOpen('history')}>
                             <HistoryIcon />
                             {t('leasing.cheques.actions.history')}
@@ -210,21 +248,27 @@ function ChequeActions({ cheque, statuses, quickSettle, mayEdit, mayReplace, onO
                             {t('leasing.cheques.actions.viewPhoto')}
                         </DropdownMenuItem>
                     )}
+                    {cheque.settlement?.proofUrl && (
+                        <DropdownMenuItem render={<a href={cheque.settlement.proofUrl} target="_blank" rel="noreferrer" />}>
+                            <FileTextIcon />
+                            {t('leasing.cheques.settleOtherwise.viewProof')}
+                        </DropdownMenuItem>
+                    )}
                 </DropdownMenuGroup>
-                {(cheque.payment || cheque.agreement) && (
+                {canAct && (cheque.canSettleOtherwise || cheque.settlement?.custody === 'office') && (
                     <>
                         <DropdownMenuSeparator />
                         <DropdownMenuGroup>
-                            {cheque.payment && (
-                                <DropdownMenuItem render={<Link href={cheque.payment.url} />}>
-                                    <ReceiptIcon />
-                                    {t('leasing.cheques.actions.viewPayment')}
+                            {cheque.canSettleOtherwise && (
+                                <DropdownMenuItem onClick={() => onOpen('settleOtherwise')}>
+                                    <BanknoteIcon />
+                                    {t('leasing.cheques.settleOtherwise.button')}
                                 </DropdownMenuItem>
                             )}
-                            {cheque.agreement && (
-                                <DropdownMenuItem render={<Link href={agreementHref(cheque.agreement)} />}>
-                                    <ExternalLinkIcon />
-                                    {t('leasing.cheques.actions.openAgreement', { number: cheque.agreement.number })}
+                            {cheque.settlement?.custody === 'office' && (
+                                <DropdownMenuItem onClick={() => onOpen('handBack')}>
+                                    <UserRoundCheckIcon />
+                                    {t('leasing.cheques.handBack.button')}
                                 </DropdownMenuItem>
                             )}
                         </DropdownMenuGroup>
@@ -237,7 +281,7 @@ function ChequeActions({ cheque, statuses, quickSettle, mayEdit, mayReplace, onO
                             {cancelling.map((status) => (
                                 <DropdownMenuItem key={status.id} variant="destructive" onClick={() => onOpen('status', status.id)}>
                                     <CHEQUE_STAGE_ICONS.cancelled />
-                                    {t('leasing.cheques.actions.moveTo', { status: statusName(status) })}
+                                    {t('leasing.cheques.actions.moveTo', { status: statusName(status, cheque.direction) })}
                                 </DropdownMenuItem>
                             ))}
                         </DropdownMenuGroup>
@@ -248,7 +292,7 @@ function ChequeActions({ cheque, statuses, quickSettle, mayEdit, mayReplace, onO
     );
 }
 
-function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange }) {
+function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange, collecting = false }) {
     const { t, formatMoney, formatDate } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({
@@ -265,14 +309,20 @@ function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange }) {
     });
     const { data, setData, errors, processing } = form;
     const bind = (field) => ({ id: `cheque-details-${field}`, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
+    // A client's cheque given its number is collected: it needs photos of both sides.
+    const isCollecting = collecting || (cheque.direction === 'received' && data.cheque_number.trim() !== '');
 
     return (
         <ActionDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={t('leasing.cheques.dialogs.detailsTitle', { label })}
-            description={t('leasing.cheques.dialogs.detailsDescription', { amount: formatMoney(cheque.amount, currency), date: formatDate(cheque.chequeDate) })}
-            submitLabel={t('leasing.cheques.dialogs.save')}
+            title={t(collecting ? 'leasing.cheques.collect.title' : 'leasing.cheques.dialogs.detailsTitle', { label })}
+            description={
+                collecting
+                    ? t('leasing.cheques.collect.description')
+                    : t('leasing.cheques.dialogs.detailsDescription', { amount: formatMoney(cheque.amount, currency), date: formatDate(cheque.chequeDate) })
+            }
+            submitLabel={t(collecting ? 'leasing.cheques.collect.submit' : 'leasing.cheques.dialogs.save')}
             processing={processing}
             className="max-h-[92dvh] overflow-y-auto sm:max-w-xl"
             onSubmit={() => {
@@ -283,13 +333,13 @@ function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange }) {
             <FieldGroup className="grid gap-4 sm:grid-cols-2">
                 <TextField {...bind('cheque_date')} type="date" label={t('leasing.cheques.fields.chequeDate')} />
                 <MoneyField {...bind('amount')} label={t('leasing.cheques.fields.amount')} currency={currency} />
-                <TextField {...bind('cheque_number')} label={t('leasing.cheques.fields.number')} inputClassName="font-mono" inputMode="numeric" />
-                <TextField {...bind('bank_name')} label={t('leasing.cheques.fields.bank')} list="cheque-dialog-banks" />
+                <TextField {...bind('cheque_number')} label={t('leasing.cheques.fields.number')} inputClassName="font-mono" inputMode="numeric" required={isCollecting} />
+                <TextField {...bind('bank_name')} label={t('leasing.cheques.fields.bank')} list="cheque-dialog-banks" required={isCollecting} />
                 <TextField {...bind('account_holder')} label={t(`leasing.cheques.fields.holder.${cheque.direction}`)} optional className="sm:col-span-2" dir="auto" />
                 <ChequePhotoInput
                     id="cheque-details-front"
                     label={t('leasing.cheques.fields.front')}
-                    required={cheque.isDueNow}
+                    required={cheque.isDueNow || isCollecting}
                     file={data.front_image}
                     url={cheque.frontImageUrl}
                     removed={data.remove_front_image}
@@ -300,6 +350,7 @@ function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange }) {
                 <ChequePhotoInput
                     id="cheque-details-back"
                     label={t('leasing.cheques.fields.back')}
+                    required={isCollecting}
                     file={data.back_image}
                     url={cheque.backImageUrl}
                     removed={data.remove_back_image}
@@ -372,33 +423,46 @@ function StatusMoveFields({ idPrefix, chosen, dateKey, data, setData, errors }) 
  * Move one cheque to another of the company's statuses, on a given day,
  * with a note. Says what the move does, such as recording the payment.
  */
-function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpenChange }) {
+function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpenChange, onCollect, nextOnly = false }) {
     const { t, formatMoney, formatDate } = useTranslation();
     const label = useChequeLabel()(cheque);
     const statusName = useChequeStatusName();
-    const moves = statuses.filter((status) => canMoveTo(cheque, status));
+    const moves = statusesFor(cheque.direction, statuses).filter((status) => canMoveTo(cheque, status) && (cheque.direction !== 'issued' || status.stage !== cheque.status));
+    // From the status column: only the cheque's next steps.
+    // From the actions menu: a client's cheque lists every step, those it cannot jump to yet greyed out.
+    const forward = moves.filter((status) => status.stage !== 'cancelled' && !isBackMove(cheque, status));
+    const listed = nextOnly
+        ? forward
+        : cheque.direction === 'received'
+          ? statuses.filter((status) => status.id !== cheque.chequeStatus?.id && status.directions?.includes('received') !== false)
+          : moves;
+    const nextStep = forward[0];
     const form = useForm({
-        cheque_status_id: statusId ?? moves.find((status) => status.stage !== 'cancelled')?.id ?? null,
+        cheque_status_id: statusId ?? nextStep?.id ?? null,
         date: todayIso(),
         reason: '',
         note: '',
     });
     const { data, setData, errors, processing } = form;
     const chosen = moves.find((status) => status.id === data.cheque_status_id);
-    const latest = cheque.history?.[0];
+    const latest = shownHistory(cheque)[0];
 
     return (
         <ActionDialog
             open={open}
             onOpenChange={onOpenChange}
             title={t('leasing.cheques.statusDialog.title', { label })}
-            description={[formatMoney(cheque.amount, currency), cheque.chequeStatus && t('leasing.cheques.statusDialog.now', { status: statusName(cheque.chequeStatus) })]
+            description={[formatMoney(cheque.amount, currency), cheque.chequeStatus && t('leasing.cheques.statusDialog.now', { status: statusName(cheque.chequeStatus, cheque.direction) })]
                 .filter(Boolean)
                 .join(' · ')}
-            submitLabel={t('leasing.cheques.statusDialog.submit')}
+            submitLabel={t(chosen && isCollectMove(cheque, chosen) ? 'leasing.cheques.statusDialog.next' : 'leasing.cheques.statusDialog.submit')}
             destructive={['bounced', 'cancelled'].includes(chosen?.stage)}
             processing={processing}
-            onSubmit={() => form.post(route('cheques.status', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
+            onSubmit={() =>
+                chosen && isCollectMove(cheque, chosen)
+                    ? onCollect()
+                    : form.post(route('cheques.status', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })
+            }
         >
             <FieldGroup className="grid gap-4">
                 {errors.action && <p className="text-[0.8125rem] text-destructive">{errors.action}</p>}
@@ -408,18 +472,28 @@ function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpen
                     placeholder={t('leasing.cheques.statusDialog.choose')}
                     value={data.cheque_status_id}
                     onChange={(value) => setData('cheque_status_id', value)}
-                    items={moves.map((status) => ({ value: status.id, label: statusName(status) }))}
+                    items={listed.map((status) => {
+                        const name = status.stage === 'pending' && cheque.direction === 'received' ? t('leasing.cheques.status.pending_received') : statusName(status, cheque.direction);
+
+                        return {
+                            value: status.id,
+                            label: status.id === cheque.chequeStatus?.id ? t('leasing.cheques.statusDialog.current', { status: name }) : name,
+                            disabled: !canMoveTo(cheque, status),
+                        };
+                    })}
                     error={errors.cheque_status_id}
                     description={chosen && t(`leasing.cheques.statusDialog.effects.${effectKey(cheque, chosen)}`)}
                 />
-                <StatusMoveFields
-                    idPrefix="cheque-status"
-                    chosen={chosen}
-                    dateKey={chosen && chosen.stage !== cheque.status && STAGE_ACTIONS[chosen.stage] ? chosen.stage : 'other'}
-                    data={data}
-                    setData={setData}
-                    errors={errors}
-                />
+                {!(chosen && isCollectMove(cheque, chosen)) && (
+                    <StatusMoveFields
+                        idPrefix="cheque-status"
+                        chosen={chosen}
+                        dateKey={chosen && chosen.stage !== cheque.status && !isBackMove(cheque, chosen) && STAGE_ACTIONS[chosen.stage] ? chosen.stage : 'other'}
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                    />
+                )}
                 {chosen?.stage === 'deposited' && data.date && data.date < cheque.chequeDate && (
                     <PostDatedNote>{t('leasing.cheques.dialogs.postDated', { date: formatDate(cheque.chequeDate) })}</PostDatedNote>
                 )}
@@ -428,7 +502,7 @@ function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpen
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <HistoryIcon className="size-3.5 shrink-0" />
                     {t(latest.by ? 'leasing.cheques.statusDialog.lastUpdateBy' : 'leasing.cheques.statusDialog.lastUpdate', {
-                        status: latest.status ? statusName(latest.status) : '',
+                        status: latest.status ? statusName(latest.status, cheque.direction) : '',
                         date: formatDate(latest.changedOn),
                         name: latest.by,
                     })}
@@ -439,11 +513,10 @@ function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpen
 }
 
 /**
- * Mark a cheque's money as moved in one step, on a given day: a client's
- * cheque cashed (deposited and cleared together when it is still in hand),
- * or one the company handed over paid.
+ * Approve a cheque in one step, on a given day: its money moved, into the
+ * company's account (recorded as the client's payment) or out of it.
  */
-function ChequeSettleDialog({ cheque, way, currency, open, onOpenChange }) {
+function ChequeSettleDialog({ cheque, currency, open, onOpenChange }) {
     const { t, formatMoney } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({ date: todayIso(), note: '' });
@@ -453,9 +526,9 @@ function ChequeSettleDialog({ cheque, way, currency, open, onOpenChange }) {
         <ActionDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={t(`leasing.cheques.settle.${way}.title`, { label })}
-            description={`${formatMoney(cheque.amount, currency)} · ${t(`leasing.cheques.settle.${way}.description`)}`}
-            submitLabel={t(`leasing.cheques.settle.${way}.submit`)}
+            title={t(cheque.direction === 'issued' ? 'leasing.cheques.settle.paidOutTitle' : 'leasing.cheques.settle.title', { label })}
+            description={`${formatMoney(cheque.amount, currency)} · ${t(`leasing.cheques.settle.description.${cheque.direction}`)}`}
+            submitLabel={t(cheque.direction === 'issued' ? 'leasing.cheques.settle.paidOut' : 'leasing.cheques.settle.submit')}
             processing={processing}
             onSubmit={() => form.post(route('cheques.settle', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
         >
@@ -464,7 +537,7 @@ function ChequeSettleDialog({ cheque, way, currency, open, onOpenChange }) {
                 <TextField
                     id="cheque-settle-date"
                     type="date"
-                    label={t(`leasing.cheques.settle.${way}.date`)}
+                    label={t('leasing.cheques.settle.date')}
                     value={data.date}
                     onChange={(value) => setData('date', value)}
                     error={errors.date}
@@ -485,6 +558,53 @@ function ChequeSettleDialog({ cheque, way, currency, open, onOpenChange }) {
 }
 
 /**
+ * Take a cheque marked cleared or bounced by mistake back to unpaid on a
+ * given day, with a note: the payment recorded from it is taken off the
+ * bill. Offered to super admins only.
+ */
+function ChequeReopenDialog({ cheque, currency, open, onOpenChange }) {
+    const { t, formatMoney } = useTranslation();
+    const label = useChequeLabel()(cheque);
+    const form = useForm({ date: todayIso(), note: '' });
+    const { data, setData, errors, processing } = form;
+
+    return (
+        <ActionDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title={t('leasing.cheques.reopen.title', { label })}
+            description={`${formatMoney(cheque.amount, currency)} · ${t(`leasing.cheques.reopen.description.${cheque.direction}`)}`}
+            submitLabel={t('leasing.cheques.reopen.submit')}
+            destructive
+            processing={processing}
+            onSubmit={() => form.post(route('cheques.reopen', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
+        >
+            <FieldGroup className="grid gap-4">
+                {errors.cheque && <p className="text-[0.8125rem] text-destructive">{errors.cheque}</p>}
+                <TextField
+                    id="cheque-reopen-date"
+                    type="date"
+                    label={t('leasing.cheques.reopen.date')}
+                    value={data.date}
+                    onChange={(value) => setData('date', value)}
+                    error={errors.date}
+                    max={todayIso()}
+                />
+                <TextareaField
+                    id="cheque-reopen-note"
+                    label={t('leasing.cheques.dialogs.note')}
+                    value={data.note}
+                    onChange={(value) => setData('note', value)}
+                    error={errors.note}
+                    optional
+                    rows={2}
+                />
+            </FieldGroup>
+        </ActionDialog>
+    );
+}
+
+/**
  * Move the cheques chosen in the list to one status on the same day. Only
  * statuses at least one of them can move to are offered; the rest of the
  * chosen cheques are left as they are.
@@ -492,8 +612,17 @@ function ChequeSettleDialog({ cheque, way, currency, open, onOpenChange }) {
 function ChequeBulkStatusDialog({ cheques, statuses, open, onOpenChange, onDone }) {
     const { t, formatDate } = useTranslation();
     const statusName = useChequeStatusName();
-    const movable = (status) => cheques.filter((cheque) => canMoveTo(cheque, status));
-    const offered = statuses.filter((status) => movable(status).length > 0);
+    const directions = [...new Set(cheques.map((cheque) => cheque.direction))];
+    const direction = directions.length === 1 ? directions[0] : null;
+    const movable = (status) =>
+        cheques.filter(
+            (cheque) =>
+                canMoveTo(cheque, status) &&
+                !isCollectMove(cheque, status) &&
+                !isBackMove(cheque, status) &&
+                (cheque.direction !== 'issued' || (status.stage !== cheque.status && statusesFor('issued', statuses).some((allowed) => allowed.id === status.id))),
+        );
+    const offered = statusesFor(direction, statuses).filter((status) => movable(status).length > 0);
     const form = useForm({
         cheque_ids: cheques.map((cheque) => cheque.id),
         cheque_status_id: offered.find((status) => status.stage !== 'cancelled')?.id ?? null,
@@ -531,7 +660,7 @@ function ChequeBulkStatusDialog({ cheques, statuses, open, onOpenChange, onDone 
                         onChange={(value) => setData('cheque_status_id', value)}
                         items={offered.map((status) => ({
                             value: status.id,
-                            label: `${statusName(status)} (${t('leasing.cheques.bulk.movable', { count: movable(status).length, total: cheques.length })})`,
+                            label: `${statusName(status, direction)} (${t('leasing.cheques.bulk.movable', { count: movable(status).length, total: cheques.length })})`,
                         }))}
                         error={errors.cheque_status_id}
                         description={
@@ -559,6 +688,162 @@ function ChequeBulkStatusDialog({ cheques, statuses, open, onOpenChange, onDone 
 }
 
 /**
+ * Two or three large choices side by side, one picked, each with an icon
+ * and a line under it.
+ */
+function OptionCards({ label, value, onChange, options, error }) {
+    return (
+        <div role="radiogroup" aria-label={label} className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium">{label}</span>
+            <div className="grid gap-2 sm:grid-cols-2">
+                {options.map((option) => (
+                    <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={value === option.value}
+                        onClick={() => onChange(option.value)}
+                        className={cn(
+                            'flex items-start gap-2.5 rounded-lg border p-3 text-start transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                            value === option.value && 'border-brand-cyan bg-brand-cyan/[0.06] ring-1 ring-brand-cyan',
+                        )}
+                    >
+                        <option.icon className={cn('mt-0.5 size-4 shrink-0', value === option.value ? 'text-brand-ink' : 'text-muted-foreground')} />
+                        <span className="flex flex-col gap-0.5">
+                            <span className="text-sm font-semibold">{option.title}</span>
+                            <span className="text-xs text-muted-foreground">{option.description}</span>
+                        </span>
+                    </button>
+                ))}
+            </div>
+            {error && <p className="text-[0.8125rem] text-destructive">{error}</p>}
+        </div>
+    );
+}
+
+/**
+ * Settle a collected or submitted client contract cheque another way: the
+ * client paid its amount in cash or by bank transfer and wants the cheque
+ * back. The day, how, a photo of the proof, and where the cheque is now:
+ * kept in the office, or already given back. The payment counts on the
+ * contract as the cheque's would have.
+ */
+function ChequeSettleOtherwiseDialog({ cheque, currency, open, onOpenChange }) {
+    const { t, formatMoney } = useTranslation();
+    const label = useChequeLabel()(cheque);
+    const form = useForm({ method: 'cash', date: todayIso(), custody: 'office', proof: null, note: '' });
+    const { data, setData, errors, processing } = form;
+
+    return (
+        <ActionDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title={t('leasing.cheques.settleOtherwise.title', { label })}
+            description={`${formatMoney(cheque.amount, currency)} · ${t('leasing.cheques.settleOtherwise.description')}`}
+            submitLabel={t('leasing.cheques.settleOtherwise.submit')}
+            processing={processing}
+            onSubmit={() => form.post(route('cheques.settle-otherwise', cheque.id), { forceFormData: true, preserveScroll: true, onSuccess: () => onOpenChange(false) })}
+        >
+            <FieldGroup className="grid gap-4">
+                {errors.cheque && <p className="text-[0.8125rem] text-destructive">{errors.cheque}</p>}
+                <OptionCards
+                    label={t('leasing.cheques.settleOtherwise.method')}
+                    value={data.method}
+                    onChange={(value) => setData('method', value)}
+                    error={errors.method}
+                    options={[
+                        { value: 'cash', icon: BanknoteIcon, title: t('leasing.cheques.settleOtherwise.by.cash'), description: t('leasing.cheques.settleOtherwise.cashHint') },
+                        { value: 'bank_transfer', icon: LandmarkIcon, title: t('leasing.cheques.settleOtherwise.by.bank_transfer'), description: t('leasing.cheques.settleOtherwise.transferHint') },
+                    ]}
+                />
+                <TextField
+                    id="cheque-settle-otherwise-date"
+                    type="date"
+                    label={t('leasing.cheques.settleOtherwise.date')}
+                    value={data.date}
+                    max={todayIso()}
+                    onChange={(value) => setData('date', value)}
+                    error={errors.date}
+                />
+                <OptionCards
+                    label={t('leasing.cheques.settleOtherwise.where')}
+                    value={data.custody}
+                    onChange={(value) => setData('custody', value)}
+                    error={errors.custody}
+                    options={[
+                        { value: 'office', icon: Building2Icon, title: t('leasing.cheques.settleOtherwise.custody.office'), description: t('leasing.cheques.settleOtherwise.officeHint') },
+                        { value: 'client', icon: UserRoundCheckIcon, title: t('leasing.cheques.settleOtherwise.custody.client'), description: t('leasing.cheques.settleOtherwise.clientHint') },
+                    ]}
+                />
+                <ChequePhotoInput
+                    id="cheque-settle-otherwise-proof"
+                    label={t(`leasing.cheques.settleOtherwise.proof.${data.method}`)}
+                    required
+                    file={data.proof}
+                    url={null}
+                    onFile={(file) => shrinkImage(file).then((smaller) => setData('proof', smaller))}
+                    onRemove={() => setData('proof', null)}
+                    error={errors.proof}
+                />
+                <TextareaField
+                    id="cheque-settle-otherwise-note"
+                    label={t('leasing.cheques.dialogs.note')}
+                    value={data.note}
+                    onChange={(value) => setData('note', value)}
+                    error={errors.note}
+                    optional
+                    rows={2}
+                />
+            </FieldGroup>
+        </ActionDialog>
+    );
+}
+
+/**
+ * Give a settled cheque kept in the office back to the client, on a day.
+ */
+function ChequeHandBackDialog({ cheque, currency, open, onOpenChange }) {
+    const { t, formatMoney } = useTranslation();
+    const label = useChequeLabel()(cheque);
+    const form = useForm({ date: todayIso(), note: '' });
+    const { data, setData, errors, processing } = form;
+
+    return (
+        <ActionDialog
+            open={open}
+            onOpenChange={onOpenChange}
+            title={t('leasing.cheques.handBack.title', { label })}
+            description={`${formatMoney(cheque.amount, currency)} · ${t('leasing.cheques.handBack.description', { name: cheque.party?.name ?? '' })}`}
+            submitLabel={t('leasing.cheques.handBack.submit')}
+            processing={processing}
+            onSubmit={() => form.post(route('cheques.hand-back', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
+        >
+            <FieldGroup className="grid gap-4">
+                {errors.cheque && <p className="text-[0.8125rem] text-destructive">{errors.cheque}</p>}
+                <TextField
+                    id="cheque-hand-back-date"
+                    type="date"
+                    label={t('leasing.cheques.handBack.date')}
+                    value={data.date}
+                    max={todayIso()}
+                    onChange={(value) => setData('date', value)}
+                    error={errors.date}
+                />
+                <TextareaField
+                    id="cheque-hand-back-note"
+                    label={t('leasing.cheques.dialogs.note')}
+                    value={data.note}
+                    onChange={(value) => setData('note', value)}
+                    error={errors.note}
+                    optional
+                    rows={2}
+                />
+            </FieldGroup>
+        </ActionDialog>
+    );
+}
+
+/**
  * Every status a cheque has moved through, newest first, with who moved it and why.
  */
 function ChequeHistoryDialog({ cheque, currency, open, onOpenChange }) {
@@ -573,18 +858,18 @@ function ChequeHistoryDialog({ cheque, currency, open, onOpenChange }) {
                     <DialogDescription>{formatMoney(cheque.amount, currency)}</DialogDescription>
                 </DialogHeader>
                 <ol className="flex flex-col divide-y">
-                    {cheque.history.map((update) => (
+                    {shownHistory(cheque).map((update) => (
                         <li key={update.id} className="flex gap-4 py-3 first:pt-0 last:pb-0">
                             <span className="w-24 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular-nums">{formatDate(update.changedOn)}</span>
                             <div className="flex min-w-0 flex-col gap-1.5">
                                 <span className="flex flex-wrap items-center gap-1.5">
                                     {update.previous && (
                                         <>
-                                            <ChequeNamedStatusBadge status={update.previous} />
+                                            <ChequeNamedStatusBadge status={update.previous} direction={cheque.direction} settledBy={cheque.settlement?.by} />
                                             <ArrowRightIcon aria-hidden="true" className="size-3.5 text-muted-foreground rtl:rotate-180" />
                                         </>
                                     )}
-                                    {update.status && <ChequeNamedStatusBadge status={update.status} />}
+                                    {update.status && <ChequeNamedStatusBadge status={update.status} direction={cheque.direction} settledBy={cheque.settlement?.by} />}
                                 </span>
                                 {update.note && (
                                     <p dir="auto" className="text-[0.8125rem] text-pretty">
@@ -645,6 +930,7 @@ function ChequeReplaceDialog({ cheque, banks, currency, open, onOpenChange }) {
                 <ChequePhotoInput
                     id="cheque-replace-back"
                     label={t('leasing.cheques.fields.back')}
+                    required={cheque.direction === 'received'}
                     file={data.back_image}
                     onFile={(file) => setData('back_image', file)}
                     onRemove={() => setData('back_image', null)}
@@ -667,6 +953,32 @@ function ChequePhotoDialog({ cheque, open, onOpenChange }) {
         { key: 'front', url: cheque.frontImageUrl },
         { key: 'back', url: cheque.backImageUrl },
     ].filter((side) => side.url);
+    const [downloaded, setDownloaded] = useState(null);
+
+    /**
+     * Start the download straight from the server, inside the click itself,
+     * so the browser saves it at once and lets a second file follow.
+     */
+    const saveFrom = (url) => {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = '';
+        link.rel = 'noopener';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    };
+
+    const download = (kind) => {
+        if (kind === 'pdf') {
+            saveFrom(route('cheques.images-pdf', cheque.id));
+        } else {
+            sides.forEach((side, index) => setTimeout(() => saveFrom(route('cheques.image', { cheque: cheque.id, side: side.key, download: 1 })), index * 400));
+        }
+
+        setDownloaded(kind);
+        setTimeout(() => setDownloaded(null), 2500);
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -675,6 +987,18 @@ function ChequePhotoDialog({ cheque, open, onOpenChange }) {
                     <DialogTitle>{t('leasing.cheques.dialogs.photoTitle', { label })}</DialogTitle>
                     <DialogDescription>{[cheque.bankName, cheque.accountHolder].filter(Boolean).join(' · ') || ' '}</DialogDescription>
                 </DialogHeader>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" size="sm" onClick={() => download('pdf')}>
+                        <FileTextIcon />
+                        {downloaded === 'pdf' ? t('leasing.cheques.photo.downloading') : t('leasing.cheques.photo.downloadPdf')}
+                    </Button>
+                    {sides.length > 0 && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => download('photos')}>
+                            <DownloadIcon />
+                            {downloaded === 'photos' ? t('leasing.cheques.photo.downloading') : t('leasing.cheques.photo.downloadPhotos')}
+                        </Button>
+                    )}
+                </div>
                 <div className="flex flex-col gap-4">
                     {sides.map((side) => (
                         <figure key={side.key} className="flex flex-col gap-1.5">
@@ -693,18 +1017,32 @@ function ChequePhotoDialog({ cheque, open, onOpenChange }) {
 /**
  * The cheques of an agreement (or the whole register) as a table, with a
  * menu per cheque for what can happen next: record its details, move it to
- * another of the company's `statuses` (clicking its status does too), see
- * its history or replace it. `showParty` adds who it is from or to and
+ * another of the company's `statuses` (approved, bounced or cancelled;
+ * clicking its status does too), see its history or replace it. A super
+ * admin can also take an approved or bounced one back to pending, as the
+ * server says (`canReopen`). `showParty` adds who it is from or to and
  * under which agreement; `selectable` adds checkboxes for updating the
- * status of several cheques at once; `quickSettle` adds a button to mark a
- * client's cheque cashed, or one handed over paid, in one step (or worded
- * as it names, such as `submitted`).
+ * status of several cheques at once; `quickSettle` adds an Approve button
+ * to a pending cheque. `variant="sheet"` lays the cheques out like a
+ * spreadsheet, one value to a cell and a total underneath. `readOnly`
+ * leaves only looking: no status changes, approving or ticking.
  */
-export default function ChequeSchedule({ cheques, currency, statuses: allStatuses = [], showParty = false, selectable: isSelectable = false, banks = [], quickSettle: settleWay = false }) {
+export default function ChequeSchedule({
+    cheques,
+    currency,
+    statuses: allStatuses = [],
+    showParty = false,
+    selectable: isSelectable = false,
+    banks = [],
+    quickSettle: settleWay = false,
+    variant = 'default',
+    readOnly = false,
+}) {
     const { t, formatDate, formatMoney } = useTranslation();
+    const statusDateText = useStatusDateText();
     const can = useCan();
     // Only those who may change a cheque's status are offered its moves, the quick settle and the bulk update.
-    const mayMove = can('cheques.status');
+    const mayMove = !readOnly && can('cheques.status');
     const statuses = mayMove ? allStatuses : [];
     const selectable = mayMove && isSelectable;
     const quickSettle = mayMove && settleWay;
@@ -714,6 +1052,8 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
     const close = (open) => !open && setDialog(null);
     // Only the chosen cheques still listed, after paging or filtering.
     const selectedCheques = cheques.filter((cheque) => selected.includes(cheque.id));
+    const isSheet = variant === 'sheet';
+    const total = Math.round(cheques.reduce((sum, cheque) => sum + Number(cheque.amount), 0) * 100) / 100;
 
     const name = (cheque) =>
         cheque.purpose === 'security_deposit' ? t('leasing.cheques.purposes.security_deposit') : t('leasing.cheques.schedule.chequeNumber', { number: cheque.sequence });
@@ -730,6 +1070,177 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
 
         return cheque.periodEnd ? `${name(cheque)} · ${t('leasing.cheques.schedule.until', { date: formatDate(cheque.periodEnd) })}` : name(cheque);
     };
+
+    // The status, clicked to change it when it can move on.
+    const statusBadge = (cheque) => {
+        const badge = <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} settlement={cheque.settlement} />;
+
+        return statuses.some((status) => canMoveTo(cheque, status) && status.stage !== 'cancelled' && !isBackMove(cheque, status)) ? (
+            <button
+                type="button"
+                onClick={() => setDialog({ type: 'status', cheque, nextOnly: true })}
+                aria-label={t('leasing.cheques.actions.updateStatusOf', { label: label(cheque) })}
+                title={t('leasing.cheques.actions.updateStatus')}
+                className="rounded-full transition hover:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+                {badge}
+            </button>
+        ) : (
+            badge
+        );
+    };
+
+    // A collected client's cheque is submitted to the bank next, on a day noted then.
+    const submitStatus = statuses.find((status) => status.stage === 'deposited');
+    const collectStatus = statuses.find((status) => status.stage === 'received');
+    const settleButton = (cheque, className) =>
+        quickSettle && (
+            <>
+                {collectStatus && can('cheques.edit') && isCollectMove(cheque, collectStatus) && (
+                    <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'collect', cheque })} className={className}>
+                        <HandCoinsIcon data-icon="inline-start" />
+                        {t('leasing.cheques.collect.button')}
+                    </Button>
+                )}
+                {submitStatus && cheque.status === 'received' && canMoveTo(cheque, submitStatus) && (
+                    <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'status', cheque, statusId: submitStatus.id })} className={className}>
+                        <LandmarkIcon data-icon="inline-start" />
+                        {t('leasing.cheques.submit.button')}
+                    </Button>
+                )}
+                {mayMove && cheque.settlement?.custody === 'office' && (
+                    <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'handBack', cheque })} className={className}>
+                        <UserRoundCheckIcon data-icon="inline-start" />
+                        {t('leasing.cheques.handBack.button')}
+                    </Button>
+                )}
+                {cheque.canSettle && (
+                    <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'settle', cheque })} className={cn('text-success', className)}>
+                        <CircleCheckIcon data-icon="inline-start" />
+                        {t(cheque.direction === 'issued' ? 'leasing.cheques.settle.paidOut' : 'leasing.cheques.settle.button')}
+                    </Button>
+                )}
+            </>
+        );
+
+    // Whom the cheques are from or to: one word when they all go the same way.
+    const directions = [...new Set(cheques.map((cheque) => cheque.direction))];
+    const partyHeader =
+        directions.length === 1 ? t(`leasing.cheques.columns.${directions[0] === 'received' ? 'from' : 'to'}`) : t('leasing.cheques.columns.party');
+
+    const sheetColumns = [
+        {
+            id: 'date',
+            header: t('leasing.cheques.columns.date'),
+            cell: (cheque) => <span className="font-medium tabular-nums">{formatDate(cheque.chequeDate)}</span>,
+        },
+        {
+            id: 'agreement',
+            header: t('leasing.cheques.columns.agreement'),
+            cell: (cheque) => (
+                <span className="flex items-center gap-1.5">
+                    {cheque.agreement && (
+                        <Link href={agreementHref(cheque.agreement)} className="font-medium underline-offset-4 hover:text-brand-ink hover:underline">
+                            {cheque.agreement.number}
+                        </Link>
+                    )}
+                    <span className="text-xs text-muted-foreground tabular-nums" title={cheque.replacesId ? t('leasing.cheques.replacementFor') : undefined}>
+                        {cheque.purpose === 'security_deposit' ? t('leasing.cheques.deposit') : `#${cheque.sequence}`}
+                        {cheque.replacesId && <RefreshCwIcon aria-hidden="true" className="ms-1 inline size-3" />}
+                    </span>
+                </span>
+            ),
+        },
+        ...(showParty
+            ? [
+                  {
+                      id: 'party',
+                      header: partyHeader,
+                      cell: (cheque) =>
+                          cheque.party ? (
+                              <Link
+                                  href={partyHref(cheque)}
+                                  dir="auto"
+                                  title={cheque.party.name}
+                                  className="block max-w-60 truncate underline-offset-4 hover:text-brand-ink hover:underline"
+                              >
+                                  {cheque.party.name}
+                              </Link>
+                          ) : (
+                              <span className="text-muted-foreground">—</span>
+                          ),
+                  },
+              ]
+            : []),
+        {
+            id: 'number',
+            header: t('leasing.cheques.columns.number'),
+            cell: (cheque) =>
+                cheque.chequeNumber ? (
+                    <span className="flex items-center gap-1.5">
+                        <span className="font-mono text-[0.8125rem]">{cheque.chequeNumber}</span>
+                        {cheque.frontImageUrl && (
+                            <button
+                                type="button"
+                                onClick={() => setDialog({ type: 'photo', cheque })}
+                                aria-label={t('leasing.cheques.photo.view', { label: label(cheque) })}
+                                title={t('leasing.cheques.actions.viewPhoto')}
+                                className="rounded text-muted-foreground transition hover:text-brand-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            >
+                                <ImageIcon className="size-3.5" />
+                            </button>
+                        )}
+                    </span>
+                ) : (
+                    <span className={cn('text-xs', cheque.isDueNow ? 'font-medium text-warning' : 'text-muted-foreground')}>
+                        {t(`leasing.cheques.notRecorded.${cheque.direction}`)}
+                    </span>
+                ),
+        },
+        {
+            id: 'bank',
+            header: t('leasing.cheques.columns.bank'),
+            cell: (cheque) =>
+                cheque.bankName ? (
+                    <span dir="auto" title={cheque.bankName} className="block max-w-36 truncate">
+                        {cheque.bankName}
+                    </span>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                ),
+        },
+        {
+            id: 'amount',
+            header: t('leasing.common.amount'),
+            align: 'end',
+            cell: (cheque) => <span className="font-semibold tabular-nums">{formatMoney(cheque.amount, currency)}</span>,
+        },
+        {
+            id: 'status',
+            header: t('leasing.common.status'),
+            cell: (cheque) => (
+                <div className="flex items-center gap-1.5">
+                    {statusBadge(cheque)}
+                    {settleButton(cheque, 'h-6')}
+                </div>
+            ),
+        },
+        {
+            id: 'statusDate',
+            header: t('leasing.cheques.columns.statusDate'),
+            cell: (cheque) => {
+                const date = statusDateOf(cheque);
+
+                return date ? (
+                    <span className={cn('tabular-nums', cheque.status === 'cleared' && 'font-medium text-success')} title={statusDateText(cheque) ?? undefined}>
+                        {formatDate(date)}
+                    </span>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                );
+            },
+        },
+    ];
 
     const columns = [
         {
@@ -809,26 +1320,9 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
             header: t('leasing.common.status'),
             cell: (cheque) => (
                 <div className="flex flex-col items-start gap-1">
-                    {statuses.some((status) => canMoveTo(cheque, status)) ? (
-                        <button
-                            type="button"
-                            onClick={() => setDialog({ type: 'status', cheque })}
-                            aria-label={t('leasing.cheques.actions.updateStatusOf', { label: label(cheque) })}
-                            title={t('leasing.cheques.actions.updateStatus')}
-                            className="rounded-full transition hover:opacity-80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                        >
-                            <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} />
-                        </button>
-                    ) : (
-                        <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} />
-                    )}
+                    {statusBadge(cheque)}
                     <StatusDate cheque={cheque} />
-                    {quickSettle && cheque.canSettle && (
-                        <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'settle', cheque })} className="text-success">
-                            <CircleCheckIcon data-icon="inline-start" />
-                            {t(`leasing.cheques.settle.${settleWording(cheque, quickSettle)}.button`)}
-                        </Button>
-                    )}
+                    {settleButton(cheque)}
                     {cheque.payment && (
                         <Link href={cheque.payment.url} className="text-xs font-medium text-brand-ink underline-offset-4 hover:underline">
                             {cheque.payment.payment_number}
@@ -858,8 +1352,22 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
             )}
 
             <DataTable
-                columns={columns}
+                columns={isSheet ? sheetColumns : columns}
                 rows={cheques}
+                variant={variant}
+                totals={
+                    isSheet && cheques.length > 0
+                        ? {
+                              date: (
+                                  <span className="flex items-baseline gap-1.5">
+                                      {t('leasing.cheques.columns.total')}
+                                      <span className="text-xs font-normal text-muted-foreground">{t('leasing.cheques.count', { count: cheques.length })}</span>
+                                  </span>
+                              ),
+                              amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                          }
+                        : undefined
+                }
                 selection={
                     selectable
                         ? { selected, onChange: setSelected, label: (cheque) => t('leasing.cheques.bulk.select', { label: label(cheque) }), allLabel: t('leasing.cheques.bulk.selectAll') }
@@ -869,24 +1377,28 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
                     <ChequeActions
                         cheque={cheque}
                         statuses={statuses}
-                        quickSettle={quickSettle}
-                        mayEdit={can('cheques.edit')}
-                        mayReplace={mayMove}
-                        onOpen={(type, statusId) => setDialog({ type, cheque, statusId })}
+                        canAct={mayMove}
+                        onOpen={(type, statusId) => setDialog({ type: isCollectMove(cheque, statuses.find((status) => status.id === statusId) ?? {}) ? 'collect' : type, cheque, statusId })}
+                        size={isSheet ? 'icon-xs' : 'icon-sm'}
                     />
                 )}
             />
 
             {dialog?.type === 'details' && <ChequeDetailsDialog key={dialog.cheque.id} cheque={dialog.cheque} banks={banks} currency={currency} open onOpenChange={close} />}
+            {dialog?.type === 'collect' && (
+                <ChequeDetailsDialog key={`collect-${dialog.cheque.id}`} cheque={dialog.cheque} banks={banks} currency={currency} open onOpenChange={close} collecting />
+            )}
             {dialog?.type === 'status' && (
                 <ChequeStatusDialog
-                    key={`${dialog.cheque.id}-${dialog.statusId ?? 'any'}`}
+                    key={`${dialog.cheque.id}-${dialog.statusId ?? 'any'}-${dialog.nextOnly ? 'next' : 'all'}`}
+                    nextOnly={dialog.nextOnly}
                     cheque={dialog.cheque}
                     statuses={statuses}
                     statusId={dialog.statusId}
                     currency={currency}
                     open
                     onOpenChange={close}
+                    onCollect={() => setDialog({ type: 'collect', cheque: dialog.cheque })}
                 />
             )}
             {dialog?.type === 'bulk' && (
@@ -905,14 +1417,16 @@ export default function ChequeSchedule({ cheques, currency, statuses: allStatuse
                 <ChequeSettleDialog
                     key={dialog.cheque.id}
                     cheque={dialog.cheque}
-                    way={settleWording(dialog.cheque, quickSettle)}
                     currency={currency}
                     open
                     onOpenChange={close}
                 />
             )}
+            {dialog?.type === 'reopen' && <ChequeReopenDialog key={dialog.cheque.id} cheque={dialog.cheque} currency={currency} open onOpenChange={close} />}
             {dialog?.type === 'history' && <ChequeHistoryDialog key={dialog.cheque.id} cheque={dialog.cheque} currency={currency} open onOpenChange={close} />}
             {dialog?.type === 'replace' && <ChequeReplaceDialog key={dialog.cheque.id} cheque={dialog.cheque} banks={banks} currency={currency} open onOpenChange={close} />}
+            {dialog?.type === 'settleOtherwise' && <ChequeSettleOtherwiseDialog key={dialog.cheque.id} cheque={dialog.cheque} currency={currency} open onOpenChange={close} />}
+            {dialog?.type === 'handBack' && <ChequeHandBackDialog key={dialog.cheque.id} cheque={dialog.cheque} currency={currency} open onOpenChange={close} />}
             {dialog?.type === 'photo' && <ChequePhotoDialog key={dialog.cheque.id} cheque={dialog.cheque} open onOpenChange={close} />}
         </>
     );
@@ -972,7 +1486,7 @@ export function ChequeList({ cheques, currency, showParty = false, empty }) {
                             </span>
                             <span className="flex max-w-[45%] min-w-0 flex-col items-end gap-1">
                                 <span className="text-xs whitespace-nowrap tabular-nums">{formatDate(cheque.chequeDate)}</span>
-                                <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} />
+                                <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} settlement={cheque.settlement} />
                             </span>
                         </Row>
                     </li>

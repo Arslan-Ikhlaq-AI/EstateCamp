@@ -1,33 +1,70 @@
-import { Button } from '@/components/ui/button';
+import DataTable from '@/Components/DataTable';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { useTranslation } from '@/hooks/use-translation';
+import { LOCALES, useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { Building2Icon, ChevronDownIcon, CircleCheckIcon, KeyRoundIcon } from 'lucide-react';
-import { useState } from 'react';
-import { CollectForm, RentMonths, useUnitsSummary } from './BillingPanel';
+import { CircleCheckIcon, KeyRoundIcon } from 'lucide-react';
+import { CollectForm, useUnitsSummary } from './BillingPanel';
 
 /**
- * Each short-term rental here, those that owe first, with its months and a
- * box to record what it paid today and how: cash stays with the camp boss,
- * while a bank transfer or a cheque goes to the bank. Whatever is paid
- * comes off its bill, and more than it owes is credit that comes off the
- * next months, so a rental paid up stays listed to take money ahead.
- * Rentals ended and settled, with nothing more to take, are listed on
- * request.
+ * Each month's little cell by where it stands: paid in green, covered by
+ * credit on the brand cyan, still to pay in amber, the next one dashed.
+ */
+const MONTH_TONES = {
+    paid: 'bg-success/12 text-success',
+    credit: 'bg-brand-cyan/12 text-brand-ink',
+    partial: 'bg-warning/15 text-warning',
+    unpaid: 'bg-warning/15 text-warning',
+    upcoming: 'border border-dashed border-foreground/20 text-muted-foreground',
+};
+
+/**
+ * A rental's months as a strip of small coloured cells, each named by its
+ * month, with the full wording (date and what is left) on hover and for
+ * screen readers.
+ */
+function MonthStrip({ months, currency }) {
+    const { t, locale, formatCurrency, formatDate } = useTranslation();
+    const monthName = new Intl.DateTimeFormat(LOCALES[locale].intl, { month: 'short' });
+
+    return (
+        <ol aria-label={t('propertyAllocation.billing.months.label')} className="flex flex-wrap items-center gap-1">
+            {months.map((month) => {
+                const wording = `${formatDate(month.start)} · ${t(`propertyAllocation.billing.months.${month.status}`, { amount: formatCurrency(month.left, currency) })}`;
+
+                return (
+                    <li key={month.start} title={wording}>
+                        <span className={cn('inline-flex h-5 min-w-8 items-center justify-center rounded px-1 text-[0.6875rem] font-semibold', MONTH_TONES[month.status])}>
+                            <span aria-hidden="true">{monthName.format(new Date(`${month.start}T00:00:00`))}</span>
+                            <span className="sr-only">{wording}</span>
+                        </span>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}
+
+/**
+ * Each short-term rental here that still owes, laid out like a
+ * spreadsheet: the renter, the rental, its monthly rent, its months, what
+ * is left to pay and, in the last column, a slim form to record what it
+ * paid today and how. Cash stays with the camp boss, while a bank
+ * transfer or a cheque goes to the bank. Whatever is paid comes off its
+ * bill, and more than it owes is credit that comes off the next months,
+ * and a submitted cheque or transfer counts as paid. A rental paid up,
+ * by any of them, leaves the list.
  */
 export default function ShortTermCollect({ rentals, currency, propertyId, period, periodLabel, methods, banks }) {
-    const { t, formatCurrency, formatDate } = useTranslation();
+    const { t, formatCurrency, formatDate, formatMoney } = useTranslation();
     const unitsSummary = useUnitsSummary();
-    const [showsPaidUp, setShowsPaidUp] = useState(false);
     const owing = rentals.filter((rental) => rental.statement.toPay > 0);
-    const paidUp = rentals.filter((rental) => rental.statement.toPay <= 0);
-    const isSettled = (rental) => rental.collectionLimit !== null && rental.collectionLimit <= 0;
-    const payingAhead = paidUp.filter((rental) => !isSettled(rental));
-    const settled = paidUp.filter(isSettled);
+    const listed = owing;
+    const leftToPay = Math.round(owing.reduce((sum, rental) => sum + rental.statement.toPay, 0) * 100) / 100;
 
     if (rentals.length === 0) {
         return (
-            <Empty className="py-8 md:py-10">
+            <Empty className="border-t py-8 md:py-10">
                 <EmptyHeader>
                     <EmptyMedia variant="icon">
                         <KeyRoundIcon />
@@ -39,84 +76,110 @@ export default function ShortTermCollect({ rentals, currency, propertyId, period
         );
     }
 
-    return (
-        <div className="flex flex-col border-t">
-            {owing.length === 0 && (
-                <p className="flex items-center justify-center gap-1.5 px-4 py-6 text-sm font-medium text-success">
-                    <CircleCheckIcon aria-hidden="true" className="size-4" />
-                    {t('propertyPayments.collect.allPaid', { period: periodLabel })}
-                </p>
-            )}
-            <ul className="flex flex-col divide-y">
-                {[...owing, ...payingAhead, ...(showsPaidUp ? settled : [])].map((rental) => {
-                    const { toPay, charged, broughtForward, carriedForward } = rental.statement;
-                    const creditUsed = Math.min(Math.max(-broughtForward, 0), charged);
-                    const detail = [
+    const columns = [
+        {
+            id: 'renter',
+            header: t('propertyPayments.sheet.renter'),
+            cell: (rental) => (
+                <span
+                    dir="auto"
+                    title={[
+                        rental.client.name,
                         unitsSummary(rental.units) || t('propertyAllocation.billing.nothingHere'),
                         `${formatDate(rental.startsOn)} – ${rental.endsOn ? formatDate(rental.endsOn) : t('propertyAllocation.openEnded')}`,
-                        t('propertyPayments.collect.monthly', { amount: formatCurrency(rental.monthly, currency) }),
-                    ].join(' · ');
+                    ].join(' · ')}
+                    className="block max-w-56 truncate"
+                >
+                    {rental.client.name}
+                </span>
+            ),
+        },
+        {
+            id: 'rental',
+            header: t('propertyPayments.sheet.rental'),
+            cell: (rental) => (
+                <Link href={route('rentals.show', rental.id)} className="font-medium underline-offset-4 hover:text-brand-ink hover:underline">
+                    {rental.number}
+                </Link>
+            ),
+        },
+        {
+            id: 'monthly',
+            header: t('propertyPayments.sheet.monthly'),
+            align: 'end',
+            cell: (rental) => <span className="tabular-nums">{formatMoney(rental.monthly, currency)}</span>,
+        },
+        {
+            id: 'months',
+            header: t('propertyPayments.sheet.months'),
+            cell: (rental) => (rental.months.length > 0 ? <MonthStrip months={rental.months} currency={currency} /> : <span className="text-muted-foreground">—</span>),
+        },
+        {
+            id: 'leftToPay',
+            header: t('propertyPayments.sheet.leftToPay'),
+            align: 'end',
+            cell: (rental) => {
+                const { toPay, charged, broughtForward } = rental.statement;
+                const creditUsed = Math.min(Math.max(-broughtForward, 0), charged);
+                const detail = [
+                    t('propertyPayments.collect.dueInPeriod', { amount: formatCurrency(charged, currency) }),
+                    creditUsed > 0 && t('propertyPayments.collect.fromCredit', { amount: formatCurrency(creditUsed, currency) }),
+                ]
+                    .filter(Boolean)
+                    .join(' · ');
 
-                    return (
-                        <li key={rental.key} className="flex flex-col gap-3 px-4 py-4 sm:px-6">
-                            <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-5">
-                                <div className="flex min-w-0 flex-1 items-center gap-3">
-                                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/12 text-violet-700 dark:text-violet-300">
-                                        <Building2Icon aria-hidden="true" className="size-5" />
-                                    </span>
-                                    <div className="flex min-w-0 flex-col gap-1">
-                                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                            <Link
-                                                href={route('rentals.show', rental.id)}
-                                                dir="auto"
-                                                className="min-w-0 truncate font-heading text-base font-bold underline-offset-4 hover:text-brand-ink hover:underline"
-                                            >
-                                                {rental.client.name}
-                                            </Link>
-                                            <span className="rounded-md bg-brand-cyan/10 px-1.5 py-px font-mono text-[0.6875rem] font-semibold whitespace-nowrap text-brand-ink">
-                                                {rental.number}
-                                            </span>
-                                        </span>
-                                        <span className="truncate text-xs text-muted-foreground">{detail}</span>
-                                    </div>
-                                </div>
+                return (
+                    <span title={detail} className="font-semibold text-gold-ink tabular-nums">
+                        {formatMoney(toPay, currency)}
+                    </span>
+                );
+            },
+        },
+        {
+            id: 'record',
+            header: t('propertyPayments.sheet.record'),
+            className: 'py-1.5',
+            cell: (rental) => (
+                <CollectForm
+                    account={rental}
+                    currency={currency}
+                    propertyId={propertyId}
+                    through={period.to}
+                    methods={methods}
+                    banks={banks}
+                    showsStanding={false}
+                    compact
+                />
+            ),
+        },
+    ];
 
-                                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 md:w-44 md:flex-col md:items-end md:gap-0.5">
-                                    <span className="text-xs text-muted-foreground">{t('propertyPayments.collect.dueInPeriod', { amount: formatCurrency(charged, currency) })}</span>
-                                    {creditUsed > 0 && (
-                                        <span className="text-xs font-medium text-brand-ink">{t('propertyPayments.collect.fromCredit', { amount: formatCurrency(creditUsed, currency) })}</span>
-                                    )}
-                                    {toPay > 0 ? (
-                                        <span className="font-heading text-[0.9375rem] font-bold whitespace-nowrap text-gold-ink tabular-nums">
-                                            {t('propertyPayments.collect.leftToPay', { amount: formatCurrency(toPay, currency) })}
-                                        </span>
-                                    ) : (
-                                        <span className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold whitespace-nowrap text-success">
-                                            <CircleCheckIcon aria-hidden="true" className="size-3.5" />
-                                            {carriedForward < 0
-                                                ? t('propertyAllocation.billing.collect.inCredit', { amount: formatCurrency(-carriedForward, currency) })
-                                                : t('propertyAllocation.billing.collect.paidUp')}
-                                        </span>
-                                    )}
-                                </div>
+    if (owing.length === 0) {
+        return (
+            <p className="flex items-center justify-center gap-1.5 border-t px-4 py-3 text-[0.8125rem] font-medium text-success">
+                <CircleCheckIcon aria-hidden="true" className="size-4" />
+                {t('propertyPayments.collect.allPaid', { period: periodLabel })}
+            </p>
+        );
+    }
 
-                                <div className="md:shrink-0">
-                                    <CollectForm account={rental} currency={currency} propertyId={propertyId} through={period.to} methods={methods} banks={banks} showsStanding={false} />
-                                </div>
-                            </div>
-                            {rental.months.length > 0 && <RentMonths months={rental.months} currency={currency} className="md:ps-13" />}
-                        </li>
-                    );
-                })}
-            </ul>
-            {settled.length > 0 && (
-                <div className="border-t px-4 py-2.5 sm:px-6">
-                    <Button variant="ghost" size="sm" onClick={() => setShowsPaidUp(!showsPaidUp)} aria-expanded={showsPaidUp} className="text-muted-foreground">
-                        <ChevronDownIcon data-icon="inline-start" className={showsPaidUp ? 'rotate-180' : undefined} />
-                        {t(`propertyPayments.collect.${showsPaidUp ? 'hidePaidUp' : 'showPaidUp'}`, { count: settled.length })}
-                    </Button>
-                </div>
-            )}
+    return (
+        <div className="flex flex-col border-t">
+            <DataTable
+                columns={columns}
+                rows={listed}
+                rowKey="key"
+                variant="sheet"
+                totals={{
+                    renter: (
+                        <span className="flex items-baseline gap-1.5">
+                            {t('propertyPayments.sheet.total')}
+                            <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.sheet.rentals', { count: listed.length })}</span>
+                        </span>
+                    ),
+                    leftToPay: <span className={cn('tabular-nums', leftToPay > 0 && 'text-gold-ink')}>{formatMoney(leftToPay, currency)}</span>,
+                }}
+            />
         </div>
     );
 }

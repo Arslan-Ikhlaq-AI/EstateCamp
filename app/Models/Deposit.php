@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\ComesWithAgreement;
 use App\Models\Concerns\HasDocumentNumber;
+use App\Models\Concerns\HasOneInvoice;
 use App\Models\Concerns\HasSettlements;
 use Carbon\CarbonInterface;
 use Database\Factories\DepositFactory;
@@ -27,7 +28,7 @@ use Illuminate\Validation\ValidationException;
 class Deposit extends Model
 {
     /** @use HasFactory<DepositFactory> */
-    use ComesWithAgreement, HasDocumentNumber, HasFactory, HasSettlements;
+    use ComesWithAgreement, HasDocumentNumber, HasFactory, HasOneInvoice, HasSettlements;
 
     public const NUMBER_PREFIX = 'DP';
 
@@ -45,6 +46,30 @@ class Deposit extends Model
             'settled_amount' => 'decimal:2',
             'received_on' => 'date',
             'cheque_date' => 'date',
+        ];
+    }
+
+    /**
+     * Its invoice, to the client of its agreement, paid once it is received.
+     *
+     * @return array{kind: string, item_type: string, description: string, client_id: ?int, bill_to: ?string, property_id: ?int, issue_date: CarbonInterface, amount: float, isCharged: bool, isPaid: bool}
+     */
+    public function invoiceTerms(): array
+    {
+        $agreement = $this->agreement()->withoutGlobalScopes()->first();
+        $number = $agreement?->contract_number ?? $agreement?->rental_number;
+
+        return [
+            'kind' => 'deposit',
+            'item_type' => 'deposit',
+            'description' => 'Security deposit'.($number ? " · {$number}" : ''),
+            'client_id' => $this->client_id,
+            'bill_to' => null,
+            'property_id' => $this->property_id,
+            'issue_date' => $this->received_on ?? $this->created_at ?? today(),
+            'amount' => (float) $this->amount,
+            'isCharged' => $this->status !== 'cancelled',
+            'isPaid' => $this->status === 'received',
         ];
     }
 

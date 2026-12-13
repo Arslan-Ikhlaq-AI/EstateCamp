@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
@@ -17,9 +18,12 @@ use Illuminate\Support\Str;
  * (noting the months it paid for) or another charge. Deposits are extra
  * payments; old deposit receipts stay voided. A receipt is never deleted; one made by mistake, or whose cheque
  * bounced, is voided and stops counting. Cash is collected on site by the
- * camp boss and stays with them until an admin confirms receiving it. A
+ * camp boss and stays with them until an admin confirms receiving it.
+ * Money paid into the bank counts as revenue only once an admin finds it
+ * in the account; one not found is sent back to the camp boss. A
  * receipt can keep a photo proving it was paid: the cash receipt or a
- * screenshot of the transfer, private like cheque photos.
+ * screenshot of the transfer, private like cheque photos. Rent receipts
+ * pay the rental's monthly invoices, so saving one sets them again.
  */
 #[Fillable(['paid_on', 'amount', 'purpose', 'method', 'reference', 'notes'])]
 class RentalPayment extends Model
@@ -43,6 +47,21 @@ class RentalPayment extends Model
     public const STATUSES = ['cleared', 'void'];
 
     /**
+     * Ways of paying into the company's bank that an admin checks against
+     * the account before the money counts as revenue.
+     */
+    public const BANK_METHODS = ['bank_transfer', 'card'];
+
+    protected static function booted(): void
+    {
+        static::saved(function (self $payment): void {
+            if ($payment->wasRecentlyCreated || $payment->wasChanged(['status', 'amount', 'purpose'])) {
+                $payment->rental()->withoutGlobalScopes()->first()?->refreshInvoicePayments();
+            }
+        });
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -55,6 +74,7 @@ class RentalPayment extends Model
             'period_end' => 'date',
             'voided_on' => 'date',
             'handed_over_at' => 'datetime',
+            'verified_at' => 'datetime',
             'amount' => 'decimal:2',
         ];
     }
@@ -71,6 +91,44 @@ class RentalPayment extends Model
     public function awaitsHandover(): bool
     {
         return $this->method === 'cash' && ! $this->isVoid() && $this->handed_over_at === null;
+    }
+
+    /**
+     * Whether this is money paid into the bank that an admin has not yet
+     * found in the account: it is on the bill, but not in the revenue.
+     */
+    public function awaitsVerification(): bool
+    {
+        return in_array($this->method, self::BANK_METHODS, true) && ! $this->isVoid() && $this->verified_at === null;
+    }
+
+    /**
+     * An admin found the money in the bank: it now counts as revenue.
+     */
+    public function verify(User $by): void
+    {
+        $this->forceFill(['verified_at' => now(), 'verified_by' => $by->id, 'sent_back_by' => null])->save();
+    }
+
+    /**
+     * An admin could not find the money in the bank and sends it back to
+     * the camp boss: the receipt is voided, so the rental owes it again.
+     */
+    public function sendBack(User $by, ?string $reason = null): void
+    {
+        $this->forceFill(['verified_at' => null, 'verified_by' => null, 'sent_back_by' => $by->id]);
+        $this->void(today(), filled($reason) ? $reason : 'Sent back by an admin: not found in the bank.');
+    }
+
+    /**
+     * Keep only receipts that count as revenue: anything but bank
+     * payments an admin has not found in the account yet.
+     *
+     * @param  Builder<static>|QueryBuilder  $query
+     */
+    public static function whereCountsAsRevenue(Builder|QueryBuilder $query, string $table = 'rental_payments'): void
+    {
+        $query->where(fn ($counts) => $counts->whereNotIn("{$table}.method", self::BANK_METHODS)->orWhereNotNull("{$table}.verified_at"));
     }
 
     /**
@@ -145,6 +203,26 @@ class RentalPayment extends Model
     public function handedOverTo(): BelongsTo
     {
         return $this->belongsTo(User::class, 'handed_over_to');
+    }
+
+    /**
+     * The admin who found this money in the bank.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function verifiedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
+    }
+
+    /**
+     * The admin who sent this back to the camp boss, not finding it in the bank.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function sentBackBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_back_by');
     }
 
     /**

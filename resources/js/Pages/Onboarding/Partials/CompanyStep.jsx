@@ -41,11 +41,11 @@ function ExtraDetails({ form, bind }) {
     return (
         <Collapsible open={isShown} onOpenChange={setIsOpen} className="border-t pt-6">
             <CollapsibleTrigger className="group/extra flex w-full items-center gap-3 rounded-xl text-start outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-cyan/15 to-brand-navy/10 text-brand-ink ring-1 ring-brand-cyan/20">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-brand-blue ring-brand-blue/10 ring-1">
                     <FileTextIcon className="size-4.5" aria-hidden="true" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-[0.95rem] font-bold tracking-tight">More details <span className="ms-1 text-xs font-medium text-muted-foreground">Optional</span></span>
+                    <span className="font-display text-base font-bold tracking-[-0.015em] text-heading">More details <span className="ms-1 text-xs font-medium text-muted-foreground">Optional</span></span>
                     <span className="text-[0.8125rem] text-muted-foreground">Registration, tax, website and address.</span>
                 </span>
                 <ChevronDownIcon className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-200', isShown && 'rotate-180')} aria-hidden="true" />

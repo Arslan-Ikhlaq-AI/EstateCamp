@@ -73,6 +73,11 @@ export default function Index({ company, filters, facets, summary, leases }) {
             cell: (lease) => (
                 <div className="flex flex-col text-sm">
                     <span>{period(lease.startDate, lease.endDate)}</span>
+                    {lease.rentFree && (
+                        <span className="text-xs font-medium text-success">
+                            {t('leasing.rentFree.badge', { count: lease.rentFree.months })} · {t('leasing.rentFree.holdsUntilShort', { date: formatDate(lease.possessionEndDate) })}
+                        </span>
+                    )}
                     {lease.status === 'active' && (
                         <span className={lease.daysLeft <= 90 ? 'text-xs text-warning' : 'text-xs text-muted-foreground'}>
                             {t('leasing.common.daysLeft', { count: lease.daysLeft })}

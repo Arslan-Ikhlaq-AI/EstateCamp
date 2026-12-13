@@ -11,8 +11,9 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { CalendarClockIcon, DoorOpenIcon, FileTextIcon, HouseIcon, KeyRoundIcon, PlusIcon, StoreIcon } from 'lucide-react';
+import { ArrowLeftRightIcon, CalendarClockIcon, UsersIcon, DoorOpenIcon, FileTextIcon, GripVerticalIcon, HouseIcon, KeyRoundIcon, MoveIcon, PlusIcon, StoreIcon } from 'lucide-react';
 import { useState } from 'react';
+import MoveUnitDialog, { movableHolding } from './MoveUnitDialog';
 import { StatusBadge } from './PropertyBadges';
 
 export const KIND_ICONS = { rooms: DoorOpenIcon, shops: StoreIcon, apartments: HouseIcon };
@@ -35,7 +36,9 @@ export const ALLOCATIONS = [
 
 const ALLOCATION_STYLES = Object.fromEntries(ALLOCATIONS.map((allocation) => [allocation.key, allocation]));
 
-const PER_PAGE = 50;
+const PER_PAGE_OPTIONS = [25, 50, 100];
+
+const PER_PAGE = 100;
 
 const HOLDING_ROUTES = { contract: 'contracts.show', rental: 'rentals.show' };
 
@@ -56,6 +59,13 @@ export function unitDetails(kind, row, t, tOr) {
 }
 
 /**
+ * How many people live in a room: one let under a contract or rental is
+ * full, so as many as it is for; nobody lives in an empty one. Null for
+ * shops and apartments.
+ */
+export const peopleIn = (kind, row) => (kind === 'rooms' ? (row.allocation === 'empty' ? 0 : row.capacity) : null);
+
+/**
  * The header and rows of a CSV of one kind's units for the month, followed
  * by its summary. Amounts stay plain numbers so a spreadsheet can add them up.
  */
@@ -64,6 +74,7 @@ export function allocationCsv({ kind, rows, summary, currency, periodLabel, t, t
         t(`propertyAllocation.columns.unit.${kind}`),
         t('propertyAllocation.csv.details'),
         t('propertyAllocation.columns.allocation'),
+        ...(kind === 'rooms' ? [t('propertyAllocation.columns.people')] : []),
         t('propertyAllocation.csv.unitStatus'),
         t('propertyAllocation.columns.customer'),
         t('propertyAllocation.columns.reference'),
@@ -77,6 +88,7 @@ export function allocationCsv({ kind, rows, summary, currency, periodLabel, t, t
         row.number,
         unitDetails(kind, row, t, tOr).join(' · '),
         t(`propertyAllocation.allocation.${row.allocation}`),
+        ...(kind === 'rooms' ? [peopleIn(kind, row)] : []),
         row.inService ? t('propertyAllocation.csv.inService') : tOr(`properties.status.${row.status}`, t(`status.${row.status}`)),
         row.holdings.map((holding) => holding.client.name).join('; '),
         row.holdings.map((holding) => holding.reference.number).join('; '),
@@ -110,6 +122,11 @@ function summaryLines(kind, summary, periodLabel, t) {
         { group: 'units', label: t('propertyAllocation.summary.empty'), value: summary.empty, swatch: 'bg-gold' },
         { group: 'units', label: t('propertyAllocation.summary.available'), value: summary.available, isIndented: true },
         { group: 'units', label: t('propertyAllocation.summary.freeing', { period: periodLabel }), value: summary.freeing, isIndented: true },
+        ...(kind === 'rooms'
+            ? [
+                  { group: 'units', label: t('propertyAllocation.summary.people'), value: summary.people, isTotal: true, icon: UsersIcon },
+              ]
+            : []),
         { group: 'rent', label: t('propertyAllocation.summary.standardLet'), value: summary.standardRent.let, isMoney: true, isMuted: true },
         {
             group: 'rent',
@@ -164,17 +181,46 @@ export function AllocationPill({ allocation }) {
     );
 }
 
-function UnitCell({ kind, row }) {
+function UnitCell({ kind, row, isDraggable }) {
     const { t, tOr } = useTranslation();
     const details = unitDetails(kind, row, t, tOr);
 
     return (
-        <div className="flex flex-col gap-0.5">
+        <div className="flex items-center gap-2">
+            {isDraggable && (
+                <GripVerticalIcon aria-hidden="true" className="-ms-1.5 size-4 shrink-0 cursor-grab text-muted-foreground/70 active:cursor-grabbing" />
+            )}
+            <div className="flex flex-col gap-0.5">
             <span dir="auto" className="font-semibold whitespace-nowrap">
                 {row.number}
             </span>
             {details.length > 0 && <span className="text-xs whitespace-nowrap text-muted-foreground">{details.join(' · ')}</span>}
+            </div>
         </div>
+    );
+}
+
+/**
+ * How many people live in the room: as many as it is for once let, and
+ * nobody while it is empty.
+ */
+function PeopleCell({ kind, row }) {
+    const { t, formatNumber } = useTranslation();
+    const people = peopleIn(kind, row);
+
+    if (people === 0) {
+        return (
+            <span className="text-muted-foreground tabular-nums" title={t('propertyAllocation.people.emptyHint', { count: row.capacity })}>
+                0
+            </span>
+        );
+    }
+
+    return (
+        <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap tabular-nums" title={t('propertyAllocation.people.letHint')}>
+            <UsersIcon aria-hidden="true" className="size-3.5 text-brand-ink" />
+            {formatNumber(people)}
+        </span>
     );
 }
 
@@ -218,13 +264,34 @@ function CustomerCell({ holdings }) {
 
 /**
  * A button for each holding that opens its contract or short-term rental,
- * ready to view.
+ * ready to view, and one that moves or swaps the holder to another unit
+ * (`onMove`, given only when they can change unit).
  */
-function OpenCell({ holdings }) {
+function OpenCell({ kind, holdings, onMove }) {
     const { t } = useTranslation();
+    const moveLabel = t('propertyAllocation.move.button', { unit: t(`propertyAllocation.move.unit.${kind}`) });
 
     return (
         <div className="flex flex-col items-end gap-1">
+            {onMove && (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon-sm"
+                                aria-label={moveLabel}
+                                onClick={onMove}
+                                className="text-gold-ink hover:border-gold/50 hover:bg-gold/15"
+                            />
+                        }
+                    >
+                        <ArrowLeftRightIcon />
+                    </TooltipTrigger>
+                    <TooltipContent>{moveLabel}</TooltipContent>
+                </Tooltip>
+            )}
             {holdings.map(({ client, reference }) => {
                 const Icon = HOLDING_ICONS[reference.kind];
                 const label = t(`propertyAllocation.open.${reference.kind}`, { number: reference.number, name: client.name });
@@ -306,6 +373,7 @@ function SummaryLine({ line, currency }) {
         >
             <dt className={cn('flex min-w-0 items-center gap-2 text-[0.875rem]', line.isIndented && 'ps-5', line.isMuted || line.isIndented ? 'text-muted-foreground' : 'text-foreground')}>
                 {line.swatch && <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-[3px]', line.swatch)} />}
+                {line.icon && <line.icon aria-hidden="true" className="size-4 shrink-0 text-brand-ink" />}
                 {line.label}
             </dt>
             <dd
@@ -396,12 +464,16 @@ const matchesFilter = (row, filter) => filter === 'all' || (filter === 'freeing'
 
 /**
  * One tab of the allocation page: every unit of one kind in the month as a
- * row tinted by who holds it, narrowed by holder and search, 50 to a page,
+ * row tinted by who holds it, narrowed by holder and search, 100 to a page,
  * with the kind's summary below.
  */
 export default function AllocationPanel({ kind, rows, summary, currency, propertyId, periodLabel }) {
     const { t, formatNumber, formatDate } = useTranslation();
+    const can = useCan();
     const [filter, setFilter] = useState('all');
+    const [move, setMove] = useState(null);
+    const [dragged, setDragged] = useState(null);
+    const [dropRowId, setDropRowId] = useState(null);
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(PER_PAGE);
@@ -415,6 +487,23 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
     const lastPage = Math.max(1, Math.ceil(visibleRows.length / perPage));
     const currentPage = Math.min(page, lastPage);
     const pageRows = visibleRows.slice((currentPage - 1) * perPage, currentPage * perPage);
+    const holdingToMove = (row) => {
+        const holding = movableHolding(row);
+
+        return holding && can(holding.reference.kind === 'contract' ? 'contracts.edit' : 'rentals.edit') ? holding : null;
+    };
+    const canDrag = rows.some((row) => holdingToMove(row) !== null);
+    const endDrag = () => {
+        setDragged(null);
+        setDropRowId(null);
+    };
+    const dropOn = (row) => {
+        if (dragged && dragged.row.id !== row.id) {
+            setMove({ ...dragged, target: row.number, mode: movableHolding(row) ? 'swap' : 'move' });
+        }
+
+        endDrag();
+    };
     const filters = [
         { key: 'all', count: summary.total },
         ...ALLOCATIONS.map(({ key, swatch }) => ({ key, swatch, count: summary[key] })),
@@ -459,11 +548,19 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
                     />
                 </div>
 
+                {canDrag && (
+                    <p className="flex items-center gap-2 border-b bg-gold/[0.06] px-4 py-2 text-[0.8125rem] text-pretty text-muted-foreground sm:px-5 lg:px-6">
+                        <MoveIcon aria-hidden="true" className="size-4 shrink-0 text-gold-ink" />
+                        {t('propertyAllocation.move.dragHint', { unit: t(`propertyAllocation.move.unit.${kind}`) })}
+                    </p>
+                )}
+
                 <Table>
                     <TableHeader className="bg-[color-mix(in_oklab,var(--color-brand-cyan)_5%,var(--card))] [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
                         <TableRow className="hover:bg-transparent">
                             <TableHead className="ps-4 sm:ps-5 lg:ps-6">{t(`propertyAllocation.columns.unit.${kind}`)}</TableHead>
                             <TableHead>{t('propertyAllocation.columns.allocation')}</TableHead>
+                            {kind === 'rooms' && <TableHead className="text-end">{t('propertyAllocation.columns.people')}</TableHead>}
                             <TableHead>{t('propertyAllocation.columns.customer')}</TableHead>
                             <TableHead>{t('propertyAllocation.columns.period')}</TableHead>
                             <TableHead className="text-end">{t('propertyAllocation.columns.standardRent')}</TableHead>
@@ -474,40 +571,77 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {pageRows.map((row) => (
-                            <TableRow key={row.id} className={cn('transition-colors', ALLOCATION_STYLES[row.allocation].row)}>
-                                <TableCell className="py-3 ps-4 sm:ps-5 lg:ps-6">
-                                    <UnitCell kind={kind} row={row} />
-                                </TableCell>
-                                <TableCell className="py-3">
-                                    <div className="flex flex-col items-start gap-1">
-                                        <AllocationPill allocation={row.allocation} />
-                                        {row.freeFrom && (
-                                            <span className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap text-gold-ink">
-                                                <CalendarClockIcon aria-hidden="true" className="size-3.5" />
-                                                {t('propertyAllocation.freeFrom', { date: formatDate(row.freeFrom) })}
-                                            </span>
-                                        )}
-                                        {!row.inService && <StatusBadge status={row.status} />}
-                                    </div>
-                                </TableCell>
-                                <TableCell className="py-3">
-                                    <CustomerCell holdings={row.holdings} />
-                                </TableCell>
-                                <TableCell className="py-3">
-                                    <PeriodCell holdings={row.holdings} />
-                                </TableCell>
-                                <TableCell className="py-3 text-end">
-                                    <Money value={row.standardRent} currency={currency} className="text-muted-foreground" />
-                                </TableCell>
-                                <TableCell className="py-3 text-end">
-                                    <Money value={row.allocation === 'empty' ? null : row.monthly} currency={currency} className="font-bold" />
-                                </TableCell>
-                                <TableCell className="py-3 pe-4 sm:pe-5 lg:pe-6">
-                                    <OpenCell holdings={row.holdings} />
-                                </TableCell>
-                            </TableRow>
-                        ))}
+                        {pageRows.map((row) => {
+                            const holding = holdingToMove(row);
+                            const isDropTarget = dragged !== null && dragged.row.id !== row.id;
+
+                            return (
+                                <TableRow
+                                    key={row.id}
+                                    draggable={holding !== null}
+                                    onDragStart={(event) => {
+                                        event.dataTransfer.effectAllowed = 'move';
+                                        event.dataTransfer.setData('text/plain', row.number);
+                                        setDragged({ row, holding });
+                                    }}
+                                    onDragEnd={endDrag}
+                                    onDragOver={(event) => {
+                                        if (isDropTarget) {
+                                            event.preventDefault();
+                                            event.dataTransfer.dropEffect = 'move';
+                                            setDropRowId(row.id);
+                                        }
+                                    }}
+                                    onDragLeave={() => setDropRowId((current) => (current === row.id ? null : current))}
+                                    onDrop={(event) => {
+                                        event.preventDefault();
+                                        dropOn(row);
+                                    }}
+                                    className={cn(
+                                        'transition-colors',
+                                        ALLOCATION_STYLES[row.allocation].row,
+                                        dragged?.row.id === row.id && 'opacity-50',
+                                        dropRowId === row.id && 'bg-brand-cyan/15 outline-2 -outline-offset-2 outline-brand-cyan outline-dashed hover:bg-brand-cyan/15',
+                                    )}
+                                >
+                                    <TableCell className="py-3 ps-4 sm:ps-5 lg:ps-6">
+                                        <UnitCell kind={kind} row={row} isDraggable={holding !== null} />
+                                    </TableCell>
+                                    <TableCell className="py-3">
+                                        <div className="flex flex-col items-start gap-1">
+                                            <AllocationPill allocation={row.allocation} />
+                                            {row.freeFrom && (
+                                                <span className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap text-gold-ink">
+                                                    <CalendarClockIcon aria-hidden="true" className="size-3.5" />
+                                                    {t('propertyAllocation.freeFrom', { date: formatDate(row.freeFrom) })}
+                                                </span>
+                                            )}
+                                            {!row.inService && <StatusBadge status={row.status} />}
+                                        </div>
+                                    </TableCell>
+                                    {kind === 'rooms' && (
+                                        <TableCell className="py-3 text-end">
+                                            <PeopleCell kind={kind} row={row} />
+                                        </TableCell>
+                                    )}
+                                    <TableCell className="py-3">
+                                        <CustomerCell holdings={row.holdings} />
+                                    </TableCell>
+                                    <TableCell className="py-3">
+                                        <PeriodCell holdings={row.holdings} />
+                                    </TableCell>
+                                    <TableCell className="py-3 text-end">
+                                        <Money value={row.standardRent} currency={currency} className="text-muted-foreground" />
+                                    </TableCell>
+                                    <TableCell className="py-3 text-end">
+                                        <Money value={row.allocation === 'empty' ? null : row.monthly} currency={currency} className="font-bold" />
+                                    </TableCell>
+                                    <TableCell className="py-3 pe-4 sm:pe-5 lg:pe-6">
+                                        <OpenCell kind={kind} holdings={row.holdings} onMove={holding ? () => setMove({ row, holding }) : null} />
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        })}
                     </TableBody>
                 </Table>
 
@@ -524,6 +658,7 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
                                 total: visibleRows.length,
                             }}
                             perPage={perPage}
+                            options={PER_PAGE_OPTIONS}
                             onPageChange={setPage}
                             onPerPageChange={(value) => {
                                 setPerPage(value);
@@ -535,6 +670,8 @@ export default function AllocationPanel({ kind, rows, summary, currency, propert
             </Card>
 
             <AllocationSummary kind={kind} summary={summary} currency={currency} periodLabel={periodLabel} />
+
+            <MoveUnitDialog kind={kind} rows={rows} propertyId={propertyId} move={move} onClose={() => setMove(null)} />
         </div>
     );
 }

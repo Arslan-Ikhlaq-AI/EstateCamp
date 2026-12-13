@@ -33,8 +33,8 @@ export const DEFAULT_HIDDEN_SHOP_COLUMNS = [];
 
 // Solid equivalents of the header and hover tints, so the pinned actions
 // column matches the row it sits on while the rest of the table scrolls under it.
-const HEADER_BACKGROUND = 'bg-[color-mix(in_oklab,var(--color-brand-cyan)_5%,var(--card))]';
-const ROW_HOVER_BACKGROUND = 'hover:bg-[color-mix(in_oklab,var(--color-brand-cyan)_7%,var(--card))]';
+const HEADER_BACKGROUND = 'bg-[color-mix(in_oklab,var(--color-brand-blue)_4%,var(--card))]';
+const ROW_HOVER_BACKGROUND = 'hover:bg-[color-mix(in_oklab,var(--color-brand-blue)_4%,var(--card))]';
 
 function SortableHead({ column, query, onSort, className, children }) {
     const isSorted = query.sort === column.sort;
@@ -80,7 +80,7 @@ function Cell({ column, shop, currency }) {
                         </AvatarFallback>
                     </Avatar>
                     <div className="flex min-w-0 flex-col">
-                        <Link href={route('shops.show', shop.id)} className="font-medium underline-offset-4 hover:text-brand-ink hover:underline">
+                        <Link href={route('shops.show', shop.id)} className="font-display font-bold tracking-[-0.01em] text-heading underline-offset-4 hover:text-brand-royal hover:underline dark:hover:text-brand-cyan">
                             {t('shopList.shop', { number: shop.number })}
                         </Link>
                         <span className="truncate text-xs text-muted-foreground">{placement(shop) || '—'}</span>
@@ -91,8 +91,8 @@ function Cell({ column, shop, currency }) {
         case 'property':
             return (
                 <div className="flex max-w-48 flex-col items-start">
-                    <span dir="auto" className="max-w-full truncate">{shop.property.name}</span>
-                    <span className="font-mono text-xs text-muted-foreground">{shop.property.code}</span>
+                    <span dir="auto" className="max-w-full truncate font-semibold text-slate-700 dark:text-foreground">{shop.property.name}</span>
+                    <span className="mt-0.5 rounded-md bg-blue-50 px-1.5 py-px font-mono text-[0.6875rem] font-semibold text-brand-royal ring-1 ring-brand-blue/10 dark:bg-brand-cyan/10 dark:text-brand-cyan">{shop.property.code}</span>
                 </div>
             );
         case 'type':
@@ -109,7 +109,7 @@ function Cell({ column, shop, currency }) {
                 <span className="text-xs text-muted-foreground">{t('shopList.noRent')}</span>
             ) : (
                 <div className="flex flex-col items-end">
-                    <span className="font-medium tabular-nums">{formatCurrency(shop.monthlyRent, currency)}</span>
+                    <span className="font-display font-extrabold text-heading tabular-nums">{formatCurrency(shop.monthlyRent, currency)}</span>
                     {shop.securityDeposit !== null && (
                         <span className="text-xs text-muted-foreground tabular-nums">
                             {t('shopList.deposit', { amount: formatCurrency(shop.securityDeposit, currency) })}
@@ -135,7 +135,7 @@ export default function ShopsTable({ shops, currency, query, onSort, hiddenColum
 
     return (
         <Table>
-            <TableHeader className={HEADER_BACKGROUND}>
+            <TableHeader className={cn(HEADER_BACKGROUND, '[&_th]:h-11 [&_th]:text-[0.75rem] [&_th]:font-bold [&_th]:tracking-[0.1em] [&_th]:text-slate-500 [&_th]:uppercase [&_th_button]:text-[0.75rem] [&_th_button]:font-bold [&_th_button]:tracking-[0.1em] [&_th_button]:uppercase dark:[&_th]:text-muted-foreground')}>
                 <TableRow className="hover:bg-transparent">
                     {columns.map((column, index) => {
                         const label = t(`shopList.columns.${column.id}`);

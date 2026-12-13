@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Controllers\Concerns\ReadsCashFlow;
+use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\HeadLease;
 use App\Models\MaintenanceContract;
@@ -165,7 +166,7 @@ class PaymentOverviewController extends Controller
         $here = fn ($query) => $query->when($atProperty, fn ($query) => $query->where('property_id', $propertyId));
         $shares = fn () => $this->contractShares($company, $propertyId);
 
-        $openInvoices = fn () => $company->invoices()
+        $openInvoices = fn () => $company->invoices()->ofContracts()
             ->whereIn('status', ['issued', 'partially_paid'])
             ->when($atProperty, fn ($query) => $query->joinSub($shares(), 'shares', 'shares.contract_id', '=', 'invoices.contract_id'));
         $stillOwed = DB::raw($atProperty ? '(total - amount_paid) * shares.share' : 'total - amount_paid');
@@ -179,7 +180,7 @@ class PaymentOverviewController extends Controller
 
         $chequesToBank = $company->cheques()
             ->where('cheques.direction', 'received')
-            ->whereIn('cheques.status', ['received', 'deposited'])
+            ->whereIn('cheques.status', Cheque::OPEN_STATUSES)
             ->whereDate('cheques.cheque_date', '<=', $today)
             ->when($atProperty, fn ($query) => $query
                 ->leftJoinSub($shares(), 'shares', fn ($join) => $join->on('shares.contract_id', '=', 'cheques.chequeable_id')->where('cheques.chequeable_type', 'contract'))

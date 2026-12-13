@@ -52,7 +52,7 @@ class ClientController extends Controller
                 ->withSum(['contracts as contract_people' => fn (Builder $contracts) => $contracts->runningOn()], 'people_count')
                 ->withSum(['roomRentals as rental_people' => fn (Builder $rentals) => $rentals->runningOn()], 'people_count')
                 ->withCount(['contractOccupants', 'rentalOccupants'])
-                ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], DB::raw('total - amount_paid'))
+                ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->ofContracts()->whereNot('status', 'void')], DB::raw('total - amount_paid'))
                 ->orderBy('name')
                 ->paginate($filters['perPage'])
                 ->withQueryString()
@@ -111,7 +111,7 @@ class ClientController extends Controller
             ->orderByDesc('start_date')
             ->get()
             ->each(fn (Contract $contract) => $contract->setRelation('client', $client));
-        $invoices = $client->invoices()->with('contract:id,contract_number')->orderByDesc('issue_date')->orderByDesc('id')->limit(12)->get();
+        $invoices = $client->invoices()->with(InvoiceController::listRelations())->orderByDesc('issue_date')->orderByDesc('id')->limit(12)->get();
         $payments = $client->payments()->orderByDesc('received_on')->orderByDesc('id')->limit(8)->get();
         $holdings = ContractLine::query()
             ->whereDate('end_date', '>=', today())
@@ -162,9 +162,9 @@ class ClientController extends Controller
             'invoices' => $invoices->map(fn (Invoice $invoice) => InvoiceController::listDetails($invoice)),
             'cheques' => $upcomingCheques->map(fn (Cheque $cheque) => ChequeController::details($cheque)),
             'chequeTotals' => [
-                'inHand' => round((float) $cheques()->whereIn('status', ['received', 'deposited'])->sum('amount'), 2),
+                'pending' => round((float) $cheques()->open()->sum('amount'), 2),
                 'clearedThisYear' => round((float) $cheques()->where('status', 'cleared')->whereYear('cleared_on', today()->year)->sum('amount'), 2),
-                'toCollect' => $cheques()->where('status', 'pending')->whereDate('cheque_date', '<=', today()->addDays(30))->count(),
+                'overdue' => $cheques()->open()->whereDate('cheque_date', '<', today())->count(),
                 'bounced' => $cheques()->where('status', 'bounced')->whereDoesntHave('replacement')->count(),
             ],
             'payments' => $payments->map(fn (Payment $payment) => [
@@ -252,7 +252,7 @@ class ClientController extends Controller
     private function summary(Company $company): array
     {
         $isCompany = fn (Builder $clients) => $clients->where('client_type', 'company');
-        $openInvoices = fn () => $company->invoices()->whereHas('client', $isCompany)->whereNot('status', 'void')->whereColumn('amount_paid', '<', 'total');
+        $openInvoices = fn () => $company->invoices()->ofContracts()->whereHas('client', $isCompany)->whereNot('status', 'void')->whereColumn('amount_paid', '<', 'total');
         $running = $company->contracts()->runningOn()->whereHas('client', $isCompany)->withCount('occupants')->get(['id', 'people_count'])
             ->concat($company->roomRentals()->runningOn()->whereHas('client', $isCompany)->withCount('occupants')->get(['id', 'people_count']));
 

@@ -76,6 +76,28 @@ class Cheque extends Model
     public const OPEN_STATUSES = ['pending', 'received', 'issued', 'deposited'];
 
     /**
+     * The only statuses people see: pending (not collected yet), collected
+     * (received), submitted (deposited at the bank), approved (cleared),
+     * bounced or cancelled. A cheque handed over to a landlord reads as
+     * pending until it is approved, and one handed back as cancelled.
+     */
+    public const SHOWN_STATUSES = ['pending', 'received', 'deposited', 'cleared', 'bounced', 'cancelled'];
+
+    /**
+     * The status each stage is shown as.
+     */
+    public const SHOWN_AS = [
+        'pending' => 'pending',
+        'received' => 'received',
+        'issued' => 'pending',
+        'deposited' => 'deposited',
+        'cleared' => 'cleared',
+        'bounced' => 'bounced',
+        'returned' => 'cancelled',
+        'cancelled' => 'cancelled',
+    ];
+
+    /**
      * Statuses before the cheque reaches the bank, while its date, amount and details can still change.
      */
     public const EDITABLE_STATUSES = ['pending', 'received', 'issued'];
@@ -87,9 +109,29 @@ class Cheque extends Model
     public const STAGE_ACTIONS = ['deposited' => 'deposit', 'cleared' => 'clear', 'bounced' => 'bounce', 'returned' => 'return', 'cancelled' => 'cancel'];
 
     /**
+     * How far along a client's cheque is: not collected, collected,
+     * submitted, then approved or bounced. It can step back to any earlier
+     * one, to put right a status chosen by mistake.
+     */
+    public const CLIENT_STEPS = ['pending' => 0, 'received' => 1, 'deposited' => 2, 'cleared' => 3, 'bounced' => 3];
+
+    /**
      * The disk holding cheque photos.
      */
     public const IMAGE_DISK = 'local';
+
+    /**
+     * How a client contract cheque can be settled instead of being cashed:
+     * the client pays its amount in cash or by bank transfer and takes the
+     * cheque back.
+     */
+    public const SETTLEMENT_METHODS = ['cash', 'bank_transfer'];
+
+    /**
+     * Where a settled cheque is: kept in the office, or handed back to the
+     * client.
+     */
+    public const CUSTODY = ['office', 'client'];
 
     /**
      * Setting the stage sets the company's status for it too: the one the
@@ -128,6 +170,8 @@ class Cheque extends Model
             'deposited_on' => 'date',
             'cleared_on' => 'date',
             'bounced_on' => 'date',
+            'settled_on' => 'date',
+            'returned_to_client_on' => 'date',
         ];
     }
 
@@ -245,12 +289,23 @@ class Cheque extends Model
     }
 
     /**
-     * An open cheque whose date has passed: one to deposit (received) or to
-     * hand over (issued, still pending).
+     * An open cheque whose date has passed: overdue to collect (received)
+     * or to pay (issued).
      */
     public function isOverdue(): bool
     {
-        return in_array($this->status, ['pending', 'received'], true) && $this->cheque_date->lt(today());
+        return $this->isOpen() && $this->cheque_date->lt(today());
+    }
+
+    /**
+     * The stages that a shown status stands for.
+     *
+     * @param  list<string>  $shown
+     * @return list<string>
+     */
+    public static function stagesShownAs(array $shown): array
+    {
+        return array_keys(array_filter(self::SHOWN_AS, fn (string $as) => in_array($as, $shown, true)));
     }
 
     /**
@@ -269,7 +324,10 @@ class Cheque extends Model
     }
 
     /**
-     * What can happen to the cheque next.
+     * What can happen to the cheque next. A client's cheque goes one step
+     * at a time: collected (by recording its details, not an action here),
+     * then submitted to the bank, then approved (cleared) or bounced. One
+     * to a landlord can be approved or bounced at once, handed over on the way.
      *
      * @return list<string>
      */
@@ -286,7 +344,7 @@ class Cheque extends Model
         }
 
         return match ($this->status) {
-            'pending' => ['cancel'],
+            'pending' => ['clear', 'bounce', 'cancel'],
             'issued' => ['clear', 'bounce', 'cancel'],
             'cleared' => ['bounce'],
             default => [],
@@ -299,44 +357,195 @@ class Cheque extends Model
     }
 
     /**
-     * Whether the money can be marked as moved in one step: a client's
-     * cheque in hand or at the bank cashed, or a cheque handed over paid.
+     * Whether the cheque can be approved (its money marked as moved) now:
+     * a client's once it is submitted to the bank, one to a landlord any
+     * time before it is cleared, bounced or cancelled.
      */
     public function canBeSettled(): bool
     {
-        return in_array($this->status, $this->direction === 'received' ? ['received', 'deposited'] : ['issued'], true);
+        return $this->direction === 'received' ? $this->status === 'deposited' : $this->isOpen();
     }
 
     /**
-     * Mark the money as moved on `$on`: a client's cheque still in hand is
-     * deposited and cleared that day, any other is cleared, each step
-     * taking its stage's first status and kept in the history.
+     * Approve the cheque on `$on`: its money moved, taking the cleared
+     * stage's first status, with the steps it skipped taken on the way.
      *
-     * @throws ValidationException When the cheque cannot be settled now.
+     * @throws ValidationException When the cheque cannot be approved now.
      */
     public function settle(CarbonInterface $on, ?string $note = null, ?User $by = null): void
     {
         if (! $this->canBeSettled()) {
-            throw ValidationException::withMessages(['cheque' => 'This cheque cannot be marked as '.($this->direction === 'received' ? 'cashed' : 'paid').' now.']);
+            throw ValidationException::withMessages(['cheque' => 'This cheque cannot be approved now.']);
         }
 
-        DB::transaction(function () use ($on, $note, $by) {
-            if ($this->status === 'received') {
-                $this->moveTo(ChequeStatus::firstIn('deposited'), $on, by: $by);
-            }
+        $this->moveTo(ChequeStatus::firstIn('cleared'), $on, $note, by: $by);
+    }
 
-            $this->moveTo(ChequeStatus::firstIn('cleared'), $on, $note, by: $by);
+    /**
+     * Whether the cheque can go back to unpaid: one marked cleared, or
+     * bounced and not replaced yet.
+     */
+    public function canBeSettledOtherwise(): bool
+    {
+        return $this->direction === 'received'
+            && $this->chequeable_type === (new Contract)->getMorphClass()
+            && in_array($this->status, ['received', 'deposited'], true);
+    }
+
+    public function isSettledOtherwise(): bool
+    {
+        return $this->settled_by !== null;
+    }
+
+    /**
+     * Settle a collected or submitted client contract cheque another way:
+     * the client paid its amount in cash or by bank transfer on `$on` and
+     * the cheque is no longer to be cashed. That payment is recorded on
+     * the contract as the cheque's would have been, paying its invoices,
+     * so it counts as received; the cheque leaves the cheques to cash and
+     * is kept in the office, or handed straight back to the client. The
+     * proof of the payment is kept, and the history says it all.
+     *
+     * @throws ValidationException When the cheque cannot be settled this way.
+     */
+    public function settleOtherwise(string $method, CarbonInterface $on, string $custody, UploadedFile $proof, ?string $note = null, ?User $by = null): void
+    {
+        if (! $this->canBeSettledOtherwise()) {
+            throw ValidationException::withMessages(['cheque' => 'Only a collected or submitted client contract cheque can be settled by cash or transfer.']);
+        }
+
+        DB::transaction(function () use ($method, $on, $custody, $proof, $note, $by) {
+            $previousId = $this->cheque_status_id;
+
+            $this->forceFill([
+                'status' => 'returned',
+                'settled_by' => $method,
+                'settled_on' => $on,
+                'custody' => $custody,
+                'returned_to_client_on' => $custody === 'client' ? $on : null,
+            ])->save();
+            $this->storeSettlementProof($proof);
+            $this->settleContract($this->chequeable, $on, $method);
+
+            $how = $method === 'cash' ? 'cash' : 'bank transfer';
+            $where = $custody === 'client' ? 'cheque handed back to the client' : 'cheque kept in the office';
+            $this->recordUpdate($previousId, $on, implode(' · ', array_filter(["Settled by {$how}", $where, $note], 'filled')), $by);
         });
     }
 
     /**
+     * Hand a settled cheque kept in the office back to the client on `$on`.
+     *
+     * @throws ValidationException When the cheque is not settled and kept in the office.
+     */
+    public function handBackToClient(CarbonInterface $on, ?string $note = null, ?User $by = null): void
+    {
+        if (! $this->isSettledOtherwise() || $this->custody !== 'office') {
+            throw ValidationException::withMessages(['cheque' => 'Only a settled cheque kept in the office can be handed back.']);
+        }
+
+        DB::transaction(function () use ($on, $note, $by) {
+            $this->forceFill(['custody' => 'client', 'returned_to_client_on' => $on])->save();
+            $this->recordUpdate($this->cheque_status_id, $on, implode(' · ', array_filter(['Cheque handed back to the client', $note], 'filled')), $by);
+        });
+    }
+
+    public function storeSettlementProof(UploadedFile $file): void
+    {
+        if ($this->settlement_proof_path) {
+            Storage::disk(self::IMAGE_DISK)->delete($this->settlement_proof_path);
+        }
+
+        $path = $file->storeAs(
+            "cheques/{$this->company_id}/{$this->id}",
+            'settlement-'.Str::random(12).'.'.($file->extension() ?: 'jpg'),
+            self::IMAGE_DISK,
+        );
+
+        $this->forceFill(['settlement_proof_path' => $path, 'settlement_proof_name' => Str::limit($file->getClientOriginalName(), 250, '')])->save();
+    }
+
+    public function canBeReopened(): bool
+    {
+        return $this->status === 'cleared' || ($this->status === 'bounced' && $this->replacement === null);
+    }
+
+    /**
+     * Take a cheque marked cleared or bounced by mistake back to unpaid on
+     * `$on`: in hand (or handed over) when its number and bank are
+     * recorded, otherwise still expected. The client payment made from it
+     * is deleted and taken off its invoices, and a tenant's receipt from it
+     * voided and let go of the cheque, so clearing it later records them
+     * afresh.
+     *
+     * @throws ValidationException When the cheque is neither cleared nor bounced.
+     */
+    public function reopen(CarbonInterface $on, ?string $note = null, ?User $by = null): void
+    {
+        if (! $this->canBeReopened()) {
+            throw ValidationException::withMessages(['cheque' => 'Only a cleared or bounced cheque can be marked unpaid.']);
+        }
+
+        DB::transaction(function () use ($on, $note, $by) {
+            $previousId = $this->cheque_status_id;
+
+            $this->undoMoney($on);
+
+            $status = $this->hasDetails() ? $this->heldStatus() : 'pending';
+
+            $this->forceFill([
+                'status' => $status,
+                'handed_over_on' => $status === 'pending' ? null : ($this->handed_over_on ?? $on),
+                'deposited_on' => null,
+                'cleared_on' => null,
+                'bounced_on' => null,
+                'bounce_reason' => null,
+            ])->save();
+
+            $this->recordUpdate($previousId, $on, $note, $by);
+        });
+    }
+
+    /**
+     * The earlier steps a client's cheque can be put back to: any before
+     * the one it is in, and a bounced one not replaced yet to approved too.
+     *
+     * @return list<string>
+     */
+    public function stagesBack(): array
+    {
+        $step = self::CLIENT_STEPS[$this->status] ?? null;
+
+        if ($this->direction !== 'received' || $step === null || ($this->status === 'bounced' && $this->replacement()->exists())) {
+            return [];
+        }
+
+        $back = array_keys(array_filter(self::CLIENT_STEPS, fn (int $earlier) => $earlier < $step));
+
+        return $this->status === 'bounced' ? [...$back, 'cleared'] : $back;
+    }
+
+    /**
+     * Whether moving to `$status` puts the cheque back a step.
+     */
+    public function stepsBackTo(ChequeStatus $status): bool
+    {
+        return $status->stage !== $this->status && in_array($status->stage, $this->stagesBack(), true);
+    }
+
+    /**
      * Whether the cheque can move to `$status` now: another status of the
-     * stage it is in, or one of a stage its next step leads to.
+     * stage it is in, one of a stage its next step leads to, or an earlier
+     * step of a client's cheque.
      */
     public function canMoveTo(ChequeStatus $status): bool
     {
         if ($status->id === $this->cheque_status_id) {
             return false;
+        }
+
+        if ($this->stepsBackTo($status)) {
+            return true;
         }
 
         return $status->stage === $this->status || in_array(self::STAGE_ACTIONS[$status->stage] ?? null, $this->allowedActions(), true);
@@ -347,6 +556,8 @@ class Cheque extends Model
      * in its history. Another status of the same stage only changes what
      * the cheque is called; one of a later stage takes the step into it
      * (deposit, clear, bounce, hand back or cancel) with all that it does.
+     * A cheque still expected or in hand that is cleared or bounced first
+     * takes the steps it skipped.
      *
      * @throws ValidationException When the cheque cannot move to that status now.
      */
@@ -359,7 +570,26 @@ class Cheque extends Model
         DB::transaction(function () use ($status, $on, $note, $reason, $by) {
             $previousId = $this->cheque_status_id;
 
-            match ($status->stage === $this->status ? 'rename' : self::STAGE_ACTIONS[$status->stage]) {
+            if ($this->stepsBackTo($status)) {
+                // A bounced cheque approved after all goes back to the bank first.
+                $this->stepBack($status->stage === 'cleared' ? 'deposited' : $status->stage, $on, $status->stage === 'cleared' ? null : $status);
+
+                if ($status->stage === 'cleared') {
+                    $this->clear($on, $status);
+                }
+
+                $this->recordUpdate($previousId, $on, implode(' · ', array_filter([$reason, $note], 'filled')) ?: null, $by);
+
+                return;
+            }
+
+            $action = $status->stage === $this->status ? 'rename' : self::STAGE_ACTIONS[$status->stage];
+
+            if (in_array($action, ['clear', 'bounce'], true)) {
+                $this->catchUp($on);
+            }
+
+            match ($action) {
                 'rename' => $this->forceFill(['cheque_status_id' => $status->id])->save(),
                 'deposit' => $this->deposit($on, $status),
                 'clear' => $this->clear($on, $status),
@@ -374,9 +604,11 @@ class Cheque extends Model
 
     /**
      * Fill in what the user entered for this cheque: an adjusted date or
-     * amount, the cheque's details and its photos. A cheque with its number
-     * and bank recorded counts as in hand (or handed over); without them it
-     * is still expected.
+     * amount, the cheque's details and its photos. When the entry says
+     * whether the cheque is `collected` (the client contract form does),
+     * that decides whether it is in hand or still expected; otherwise a
+     * cheque with its number and bank recorded counts as in hand (or handed
+     * over) and one without them as still expected.
      *
      * @param  array<string, mixed>  $entry
      */
@@ -407,20 +639,22 @@ class Cheque extends Model
             }
         }
 
-        $this->refreshHeldStatus($by);
+        $this->refreshHeldStatus($by, isset($entry['collected']) ? (bool) $entry['collected'] : null);
     }
 
     /**
-     * Keep a not-yet-presented cheque's status in step with its details,
-     * noting it in the history when the details move it in or out of hand.
+     * Keep a not-yet-presented cheque's status in step with whether it is
+     * in hand, noting it in the history when it moves in or out of hand.
+     * `$isCollected` says so outright; left out, a cheque is in hand once
+     * its number and bank are recorded.
      */
-    public function refreshHeldStatus(?User $by = null): void
+    public function refreshHeldStatus(?User $by = null, ?bool $isCollected = null): void
     {
         if (! $this->isEditable()) {
             return;
         }
 
-        $status = $this->hasDetails() ? $this->heldStatus() : 'pending';
+        $status = ($isCollected ?? $this->hasDetails()) ? $this->heldStatus() : 'pending';
         $previousId = $this->cheque_status_id;
         $changed = $status !== $this->status;
 
@@ -458,6 +692,104 @@ class Cheque extends Model
             Storage::disk(self::IMAGE_DISK)->delete($this->{$column});
             $this->forceFill([$column => null])->save();
         }
+    }
+
+    /**
+     * The name a download of the cheque's photos goes by, without extension:
+     * "cheque-" and its number, or its id while it has none.
+     */
+    public function photoFileName(): string
+    {
+        return 'cheque-'.(Str::slug((string) $this->cheque_number) ?: $this->id);
+    }
+
+    /**
+     * A one-page A4 PDF of the cheque's photos, front above back, each as
+     * large as its half of the page allows. Null while it has no photo.
+     */
+    public function photosPdf(): ?string
+    {
+        $images = collect([$this->front_image_path, $this->back_image_path])
+            ->filter(fn (?string $path): bool => $path && Storage::disk(self::IMAGE_DISK)->exists($path))
+            ->map(fn (string $path): ?array => self::jpegOf(Storage::disk(self::IMAGE_DISK)->get($path)))
+            ->filter()
+            ->values();
+
+        if ($images->isEmpty()) {
+            return null;
+        }
+
+        [$pageWidth, $pageHeight, $margin, $gap] = [595.28, 841.89, 36, 18];
+        $slotWidth = $pageWidth - $margin * 2;
+        $slotHeight = ($pageHeight - $margin * 2 - $gap * ($images->count() - 1)) / $images->count();
+        $top = $pageHeight - $margin;
+        $drawing = [];
+
+        foreach ($images as $index => $image) {
+            $scale = min($slotWidth / $image['width'], $slotHeight / $image['height']);
+            $width = $image['width'] * $scale;
+            $height = $image['height'] * $scale;
+            $x = $margin + ($slotWidth - $width) / 2;
+            $y = $top - ($slotHeight + $height) / 2;
+            $top -= $slotHeight + $gap;
+            $drawing[] = sprintf('q %.2F 0 0 %.2F %.2F %.2F cm /Im%d Do Q', $width, $height, $x, $y, $index + 1);
+        }
+
+        $content = implode("\n", $drawing);
+        $xObjects = $images->keys()->map(fn (int $index): string => sprintf('/Im%d %d 0 R', $index + 1, $index + 5))->implode(' ');
+        $objects = [
+            1 => '<< /Type /Catalog /Pages 2 0 R >>',
+            2 => '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            3 => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {$pageWidth} {$pageHeight}] /Resources << /XObject << {$xObjects} >> >> /Contents 4 0 R >>",
+            4 => '<< /Length '.strlen($content)." >>\nstream\n{$content}\nendstream",
+        ];
+
+        foreach ($images as $index => $image) {
+            $objects[$index + 5] = "<< /Type /XObject /Subtype /Image /Width {$image['width']} /Height {$image['height']} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ".strlen($image['bytes'])." >>\nstream\n{$image['bytes']}\nendstream";
+        }
+
+        $pdf = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
+        $offsets = [];
+
+        foreach ($objects as $number => $body) {
+            $offsets[$number] = strlen($pdf);
+            $pdf .= "{$number} 0 obj\n{$body}\nendobj\n";
+        }
+
+        $xref = strlen($pdf);
+        $pdf .= "xref\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
+
+        foreach ($offsets as $offset) {
+            $pdf .= sprintf("%010d 00000 n \n", $offset);
+        }
+
+        return $pdf."trailer\n<< /Size ".(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF\n";
+    }
+
+    /**
+     * A photo redrawn as an RGB JPEG on white, with its size in pixels.
+     *
+     * @return array{bytes: string, width: int, height: int}|null
+     */
+    private static function jpegOf(string $contents): ?array
+    {
+        $source = @imagecreatefromstring($contents);
+
+        if ($source === false) {
+            return null;
+        }
+
+        $width = imagesx($source);
+        $height = imagesy($source);
+        $canvas = imagecreatetruecolor($width, $height);
+        imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
+        imagecopy($canvas, $source, 0, 0, 0, 0, $width, $height);
+
+        ob_start();
+        imagejpeg($canvas, null, 90);
+        $bytes = (string) ob_get_clean();
+
+        return ['bytes' => $bytes, 'width' => $width, 'height' => $height];
     }
 
     /**
@@ -589,6 +921,61 @@ class Cheque extends Model
         }
     }
 
+    /**
+     * Put a client's cheque back to an earlier step: the payment or receipt
+     * made from it undone when it was approved or bounced, and the dates of
+     * the steps it leaves cleared. Its number, bank and photos are kept.
+     */
+    private function stepBack(string $stage, CarbonInterface $on, ?ChequeStatus $as): void
+    {
+        $this->undoMoney($on);
+
+        $this->forceFill([
+            'status' => $stage,
+            'handed_over_on' => $stage === 'pending' ? null : ($this->handed_over_on ?? $on),
+            'deposited_on' => $stage === 'deposited' ? ($this->deposited_on ?? $on) : null,
+            'cleared_on' => null,
+            'bounced_on' => null,
+            'bounce_reason' => null,
+            ...$this->named($as),
+        ])->save();
+    }
+
+    /**
+     * Undo what clearing the cheque recorded: the client payment is deleted
+     * and taken off its invoices, and a tenant's receipt voided and let go
+     * of the cheque, so clearing it later records them afresh.
+     */
+    private function undoMoney(CarbonInterface $on): void
+    {
+        $this->payment?->discard();
+
+        if ($receipt = $this->rentalPayment) {
+            $receipt->void($on, 'The cheque was marked unpaid.');
+            $receipt->forceFill(['cheque_id' => null])->save();
+        }
+
+        $this->unsetRelation('payment')->unsetRelation('rentalPayment');
+    }
+
+    /**
+     * Take the steps a cheque skipped before it is cleared or bounced:
+     * handed over on `$on` when still expected, then for a client's cheque
+     * deposited that day.
+     *
+     * @throws ValidationException When the cheque cannot be deposited, such as under a draft contract.
+     */
+    private function catchUp(CarbonInterface $on): void
+    {
+        if ($this->status === 'pending') {
+            $this->forceFill(['status' => $this->heldStatus(), 'handed_over_on' => $on])->save();
+        }
+
+        if ($this->status === 'received') {
+            $this->deposit($on);
+        }
+    }
+
     private function actionWord(string $action): string
     {
         return match ($action) {
@@ -630,19 +1017,27 @@ class Cheque extends Model
         return filled($note) ? trim(implode("\n", array_filter([$this->notes, $note]))) : $this->notes;
     }
 
-    private function settleContract(Contract $contract, CarbonInterface $on): void
+    /**
+     * Record the cheque's money as the client's payment towards the
+     * contract: by the cheque itself once it clears, or by cash or a bank
+     * transfer made instead of it.
+     */
+    private function settleContract(Contract $contract, CarbonInterface $on, string $method = 'cheque'): void
     {
         $contract->invoiceThrough($this->period_start ?? $this->cheque_date);
 
+        $byCheque = $method === 'cheque';
         $payment = new Payment([
             'received_on' => $on,
             'amount' => $this->amount,
-            'method' => 'cheque',
+            'method' => $method,
             'status' => 'cleared',
-            'reference' => "Cheque {$this->sequence} · {$contract->contract_number}",
-            'cheque_number' => $this->cheque_number,
-            'cheque_date' => $this->cheque_date,
-            'bank_name' => $this->bank_name,
+            'reference' => $byCheque
+                ? "Cheque {$this->sequence} · {$contract->contract_number}"
+                : "Instead of cheque {$this->sequence}".($this->cheque_number ? " (no. {$this->cheque_number})" : '')." · {$contract->contract_number}",
+            'cheque_number' => $byCheque ? $this->cheque_number : null,
+            'cheque_date' => $byCheque ? $this->cheque_date : null,
+            'bank_name' => $byCheque ? $this->bank_name : null,
         ]);
         // Tagged with the contract, so what the cheque pays beyond its open invoices is credit for the next ones.
         $payment->forceFill([

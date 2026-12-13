@@ -15,16 +15,21 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * A one-off payment the company makes for a property that is neither rent,
- * a maintenance contract nor a maintenance job, such as a permit fee or a
- * supply bought for the building (OP-2026-0001). It is to pay, paid or
- * cancelled; `payment_date` is the day it was paid, or the day it is due
- * while still to pay. A paid one is money out in the cash ledger.
+ * An expense the company pays for a property that is neither rent, a
+ * maintenance contract nor a maintenance job, such as electricity and
+ * water, cleaning or a permit fee (OP-2026-0001), shown as an "Expense".
+ * It has a type (TYPES), and is to pay, paid or cancelled; `payment_date`
+ * is the day it was paid, or the day it is due while still to pay. A paid
+ * one is money out in the cash ledger and counts in the expenses.
+ *
+ * A meter's monthly electricity or water bill names the meter
+ * (`utility_meter_id`), the month it is for (`billing_month`, its first
+ * day) and, if written down, the reading.
  *
  * The receipt is kept on the private disk and served only to the
  * company's own users.
  */
-#[Fillable(['title', 'paid_to', 'amount', 'payment_date', 'method', 'reference', 'notes'])]
+#[Fillable(['type', 'title', 'paid_to', 'amount', 'payment_date', 'method', 'reference', 'notes'])]
 class OtherPayment extends Model
 {
     /** @use HasFactory<OtherPaymentFactory> */
@@ -37,6 +42,26 @@ class OtherPayment extends Model
     public const STATUSES = ['pending', 'paid', 'cancelled'];
 
     public const METHODS = MaintenanceJob::PAYMENT_METHODS;
+
+    /**
+     * What an expense is for. Those saved before expenses had a type are "other".
+     */
+    public const TYPES = [
+        'electricity',
+        'water',
+        'electricity_water',
+        'gas',
+        'drainage',
+        'internet_phone',
+        'cleaning',
+        'supplies',
+        'furniture',
+        'transport',
+        'government_fees',
+        'security',
+        'waste',
+        'other',
+    ];
 
     /**
      * The disk holding receipts.
@@ -53,6 +78,7 @@ class OtherPayment extends Model
         return [
             'amount' => 'decimal:2',
             'payment_date' => 'date',
+            'billing_month' => 'date',
             'handed_over_at' => 'datetime',
         ];
     }
@@ -130,6 +156,16 @@ class OtherPayment extends Model
     public function property(): BelongsTo
     {
         return $this->belongsTo(Property::class);
+    }
+
+    /**
+     * The meter whose monthly bill this is, if it is one.
+     *
+     * @return BelongsTo<UtilityMeter, $this>
+     */
+    public function utilityMeter(): BelongsTo
+    {
+        return $this->belongsTo(UtilityMeter::class);
     }
 
     /**

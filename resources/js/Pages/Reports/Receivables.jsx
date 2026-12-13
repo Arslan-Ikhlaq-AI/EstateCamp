@@ -220,8 +220,8 @@ export default function Receivables({ company, prepared, asOf, buckets, totals, 
                     icon={ScrollTextIcon}
                     tone="gold"
                     label={t('reports.receivables.stats.chequesHeld')}
-                    value={formatCurrency(cheques.inHand.amount + cheques.toDeposit.amount, currency)}
-                    detail={t('reports.common.cheques', { count: cheques.inHand.count + cheques.toDeposit.count })}
+                    value={formatCurrency(cheques.pending.amount, currency)}
+                    detail={t('reports.common.cheques', { count: cheques.pending.count })}
                 />
             </section>
 
@@ -292,9 +292,14 @@ export default function Receivables({ company, prepared, asOf, buckets, totals, 
                     <Figures
                         columns={2}
                         items={[
-                            { label: t('reports.receivables.cheques.inHand'), value: money(cheques.inHand.amount), detail: t('reports.common.cheques', { count: cheques.inHand.count }) },
-                            { label: t('reports.receivables.cheques.toDeposit'), value: money(cheques.toDeposit.amount), detail: t('reports.common.cheques', { count: cheques.toDeposit.count }) },
-                            { label: t('reports.receivables.cheques.atBank'), value: money(cheques.atBank.amount), detail: t('reports.common.cheques', { count: cheques.atBank.count }) },
+                            { label: t('reports.receivables.cheques.pending'), value: money(cheques.pending.amount), detail: t('reports.common.cheques', { count: cheques.pending.count }) },
+                            {
+                                label: t('reports.receivables.cheques.overdue'),
+                                value: money(cheques.overdue.amount),
+                                detail: t('reports.common.cheques', { count: cheques.overdue.count }),
+                                tone: cheques.overdue.count > 0 ? 'negative' : undefined,
+                            },
+                            { label: t('reports.receivables.cheques.upcoming'), value: money(cheques.upcoming.amount), detail: t('reports.common.cheques', { count: cheques.upcoming.count }) },
                             {
                                 label: t('reports.receivables.cheques.bounced'),
                                 value: money(cheques.bounced.amount),

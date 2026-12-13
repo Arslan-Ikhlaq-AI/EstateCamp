@@ -6,8 +6,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 /**
- * Marking a cheque's money as moved in one step, on a given day: a client's
- * cheque cashed, or one the company handed over paid.
+ * Approving a cheque in one step, on a given day: its money moved, into
+ * the company's account or out of it.
  */
 class ChequeSettleRequest extends CompanyScopedRequest
 {
@@ -21,13 +21,13 @@ class ChequeSettleRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            'date' => ['required', 'date', 'before_or_equal:today'],
+            'date' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'note' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
     /**
-     * Only a client's cheque in hand or at the bank, or one handed over.
+     * Only a cheque not yet cleared, bounced or cancelled.
      *
      * @return array<int, callable>
      */
@@ -38,7 +38,9 @@ class ChequeSettleRequest extends CompanyScopedRequest
                 $cheque = $this->route('cheque');
 
                 if (! $cheque->canBeSettled()) {
-                    $validator->errors()->add('cheque', 'This cheque cannot be marked as '.($cheque->direction === 'received' ? 'cashed' : 'paid').' now.');
+                    $validator->errors()->add('cheque', 'This cheque cannot be approved now.');
+                } elseif ($cheque->direction === 'issued' && $this->user()->paysOutInCashOnly()) {
+                    $validator->errors()->add('cheque', 'A camp boss pays money out in cash only, so cannot mark a cheque paid out.');
                 }
             },
         ];

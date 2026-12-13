@@ -42,6 +42,12 @@ beforeEach(function () {
     $this->collect = fn (string $account, int $id, float $amount, string $through = '2026-10-31') => $this->actingAs($this->user)
         ->from(route('properties.allocation', $this->property))
         ->post(route('properties.billing.store', $this->property), ['account' => $account, 'account_id' => $id, 'amount' => $amount, 'method' => 'cash', 'through' => $through]);
+    $this->statement = fn (Contract|RoomRental $agreement, string $month) => $agreement->fresh()->billingStatement(
+        CarbonImmutable::parse("{$month}-01"),
+        CarbonImmutable::parse("{$month}-01")->endOfMonth(),
+    );
+    $this->rentalBills = fn (?string $period = null) => $this->actingAs($this->user)
+        ->get(route('properties.payments', array_filter([$this->property, 'period' => $period])));
 });
 
 test('bills each company as a whole for the month, carrying last month’s unpaid rent into it', function () {
@@ -50,30 +56,26 @@ test('bills each company as a whole for the month, carrying last month’s unpai
     // September was only part paid, so 1,000 of it is brought into October.
     $rental->recordPayment(['paid_on' => '2026-09-01', 'amount' => 1400, 'purpose' => 'rent', 'method' => 'cash']);
 
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', $this->property))
+    expect(($this->statement)($contract, '2026-10'))
+        ->broughtForward->toEqual(0)
+        ->charged->toEqual(4000)
+        ->carriedForward->toEqual(4000)
+        ->toPay->toEqual(4000)
+        ->and(($this->statement)($contract, '2026-10')['charges'][0]['isPlanned'])->toBeTrue()
+        ->and($contract->fresh()->collectionLimit())->toEqual(48000);
+
+    ($this->rentalBills)()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('accounts', 2)
-            ->where('collectionMethods', ['cash', 'bank_transfer', 'card'])
-            ->where('accounts.0.key', "contract:{$contract->id}")
-            ->where('accounts.0.client.name', 'Al Hajar Contracting')
-            ->has('accounts.0.units', 2)
-            ->where('accounts.0.monthly', 4000)
-            ->where('accounts.0.statement.broughtForward', 0)
-            ->where('accounts.0.statement.charges.0.isPlanned', true)
-            ->where('accounts.0.statement.charged', 4000)
-            ->where('accounts.0.statement.carriedForward', 4000)
-            ->where('accounts.0.statement.toPay', 4000)
-            ->where('accounts.0.collectionLimit', 48000)
-            ->where('accounts.1.key', "rental:{$rental->id}")
-            ->has('accounts.1.units', 2)
-            ->where('accounts.1.units.0.monthly', 1200)
-            ->where('accounts.1.monthly', 2400)
-            ->where('accounts.1.statement.broughtForward', 1000)
-            ->where('accounts.1.statement.charged', 2400)
-            ->where('accounts.1.statement.received', 0)
-            ->where('accounts.1.statement.carriedForward', 3400)
-            ->where('accounts.1.statement.toPay', 3400)
+            ->has('incoming.rentals', 1)
+            ->where('incoming.rentals.0.key', "rental:{$rental->id}")
+            ->has('incoming.rentals.0.units', 2)
+            ->where('incoming.rentals.0.units.0.monthly', 1200)
+            ->where('incoming.rentals.0.monthly', 2400)
+            ->where('incoming.rentals.0.statement.broughtForward', 1000)
+            ->where('incoming.rentals.0.statement.charged', 2400)
+            ->where('incoming.rentals.0.statement.received', 0)
+            ->where('incoming.rentals.0.statement.carriedForward', 3400)
+            ->where('incoming.rentals.0.statement.toPay', 3400)
         );
 });
 
@@ -94,13 +96,10 @@ test('collecting from a contract issues the month’s invoice and settles it', f
         ->and($payment->status)->toBe('cleared');
 
     // The 500 left over is brought into November's bill.
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', [$this->property, 'period' => '2026-11']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('accounts.0.statement.broughtForward', 500)
-            ->where('accounts.0.statement.charged', 2000)
-            ->where('accounts.0.statement.toPay', 2500)
-        );
+    expect(($this->statement)($contract, '2026-11'))
+        ->broughtForward->toEqual(500)
+        ->charged->toEqual(2000)
+        ->toPay->toEqual(2500);
 });
 
 test('collecting from a short-term rental pays its rent as a whole, oldest month first', function () {
@@ -116,13 +115,10 @@ test('collecting from a short-term rental pays its rent as a whole, oldest month
         ->and($receipt->period_start->toDateString())->toBe('2026-09-01')
         ->and($receipt->period_end->toDateString())->toBe('2026-10-31');
 
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', [$this->property, 'period' => '2026-11']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('accounts.0.statement.broughtForward', 400)
-            ->where('accounts.0.statement.charged', 2400)
-            ->where('accounts.0.statement.toPay', 2800)
-        );
+    expect(($this->statement)($rental, '2026-11'))
+        ->broughtForward->toEqual(400)
+        ->charged->toEqual(2400)
+        ->toPay->toEqual(2800);
 });
 
 test('paying a contract more than its bill carries the extra into the next bill as credit', function () {
@@ -136,22 +132,16 @@ test('paying a contract more than its bill carries the extra into the next bill 
         // Only October is invoiced; November is not billed ahead of time.
         ->and(Invoice::query()->sole()->status)->toBe('paid');
 
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', $this->property))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('accounts.0.statement.received', 2500)
-            ->where('accounts.0.statement.carriedForward', -500)
-            ->where('accounts.0.statement.toPay', 0)
-        );
+    expect(($this->statement)($contract, '2026-10'))
+        ->received->toEqual(2500)
+        ->carriedForward->toEqual(-500)
+        ->toPay->toEqual(0);
 
     // November's bill opens with the 500 credit, so 1,500 is left to pay.
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', [$this->property, 'period' => '2026-11']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('accounts.0.statement.broughtForward', -500)
-            ->where('accounts.0.statement.charged', 2000)
-            ->where('accounts.0.statement.toPay', 1500)
-        );
+    expect(($this->statement)($contract, '2026-11'))
+        ->broughtForward->toEqual(-500)
+        ->charged->toEqual(2000)
+        ->toPay->toEqual(1500);
 
     ($this->collect)('contract', $contract->id, 1500, '2026-11-30')->assertSessionHasNoErrors();
 
@@ -173,12 +163,9 @@ test('a cheque that clears after credit was paid keeps its leftover as credit to
     // November took the 1,000 credit first, so half the cheque is left for December.
     expect(Payment::query()->where('cheque_id', $cheque->id)->sole()->unallocatedAmount())->toBe(1000.0);
 
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', [$this->property, 'period' => '2026-12']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('accounts.0.statement.broughtForward', -1000)
-            ->where('accounts.0.statement.toPay', 1000)
-        );
+    expect(($this->statement)($contract, '2026-12'))
+        ->broughtForward->toEqual(-1000)
+        ->toPay->toEqual(1000);
 });
 
 test('paying a short-term rental more than its bill takes it off the next month', function () {
@@ -188,14 +175,11 @@ test('paying a short-term rental more than its bill takes it off the next month'
 
     expect(RentalPayment::query()->sole()->period_end->toDateString())->toBe('2026-11-30');
 
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', [$this->property, 'period' => '2026-11']))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('accounts.0.statement.broughtForward', -600)
-            ->where('accounts.0.statement.charged', 2400)
-            ->where('accounts.0.statement.toPay', 1800)
-            ->where('accounts.0.collectionLimit', null)
-        );
+    expect(($this->statement)($rental, '2026-11'))
+        ->broughtForward->toEqual(-600)
+        ->charged->toEqual(2400)
+        ->toPay->toEqual(1800)
+        ->and($rental->fresh()->collectionLimit())->toBeNull();
 });
 
 test('takes no more than pays the agreement to its end, leaving nothing behind', function () {
@@ -220,15 +204,14 @@ test('keeps a company that moved out on the bill while it still owes', function 
     $paidUp->recordPayment(['paid_on' => '2026-07-01', 'amount' => 2400, 'purpose' => 'rent', 'method' => 'cash']);
     $paidUp->end(CarbonImmutable::parse('2026-08-01'));
 
-    $this->actingAs($this->user)
-        ->get(route('properties.allocation', $this->property))
+    ($this->rentalBills)()
         ->assertInertia(fn (Assert $page) => $page
-            ->has('accounts', 1)
-            ->where('accounts.0.key', "rental:{$rental->id}")
-            ->where('accounts.0.units', [])
-            ->where('accounts.0.statement.broughtForward', 2400)
-            ->where('accounts.0.statement.charged', 0)
-            ->where('accounts.0.statement.toPay', 2400)
+            ->has('incoming.rentals', 1)
+            ->where('incoming.rentals.0.key', "rental:{$rental->id}")
+            ->where('incoming.rentals.0.units', [])
+            ->where('incoming.rentals.0.statement.broughtForward', 2400)
+            ->where('incoming.rentals.0.statement.charged', 0)
+            ->where('incoming.rentals.0.statement.toPay', 2400)
         );
 });
 

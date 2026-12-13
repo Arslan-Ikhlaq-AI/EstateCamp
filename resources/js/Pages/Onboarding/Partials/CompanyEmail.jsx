@@ -199,7 +199,7 @@ export default function CompanyEmail({ form, bind, emailCode, setEmailCode, isRe
             />
 
             {isOpen ? (
-                <Field data-invalid={message ? true : undefined} className="rounded-xl border border-brand-cyan/30 bg-brand-cyan/[0.05] p-3 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1">
+                <Field data-invalid={message ? true : undefined} className="rounded-xl border border-brand-blue/15 bg-blue-50/60 p-3 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-1">
                     <FieldLabel htmlFor="email_verified" className="text-[0.8125rem] font-semibold">
                         Email code
                     </FieldLabel>

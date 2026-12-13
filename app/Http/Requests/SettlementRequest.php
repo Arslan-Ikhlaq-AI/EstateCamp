@@ -39,10 +39,10 @@ class SettlementRequest extends ExtraPaymentRecordRequest
 
         return [
             'type' => ['required', Rule::in($isDeposit ? ['paid', 'kept'] : ['paid'])],
-            'settled_on' => ['required', 'date', 'before_or_equal:today'],
+            'settled_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
             'paid_to' => [Rule::requiredIf($isPaid), 'nullable', 'string', 'max:255'],
-            'method' => [Rule::requiredIf($isPaid), 'nullable', Rule::in(Settlement::METHODS)],
+            'method' => [Rule::requiredIf($isPaid), 'nullable', Rule::in(Settlement::METHODS), $this->paidOutInCash()],
             'reason' => [Rule::requiredIf(! $isPaid), 'nullable', Rule::in(Settlement::KEEP_REASONS)],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => [Rule::requiredIf(! $isPaid && $this->input('reason') === 'other'), 'nullable', 'string', 'max:2000'],

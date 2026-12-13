@@ -1,106 +1,106 @@
+import { SectionCard } from '@/Components/DetailCards';
+import InputIcon from '@/Components/InputIcon';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardDescription,
-    CardFooter,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { InputGroup, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { Link, useForm, usePage } from '@inertiajs/react';
-import { CheckIcon, MailWarningIcon } from 'lucide-react';
+import { AtSignIcon, CheckIcon, MailWarningIcon, UserRoundIcon } from 'lucide-react';
+
+/**
+ * Shown while a form saves, and briefly once it has saved.
+ */
+export function SaveState({ isSaved, label }) {
+    if (!isSaved) {
+        return null;
+    }
+
+    return (
+        <span role="status" className="flex items-center gap-1.5 text-sm font-medium text-success animate-in fade-in">
+            <CheckIcon className="size-4" />
+            {label}
+        </span>
+    );
+}
 
 export default function UpdateProfileInformationForm({ mustVerifyEmail, status }) {
     const { t } = useTranslation();
     const user = usePage().props.auth.user;
 
-    const { data, setData, patch, errors, processing, recentlySuccessful } = useForm({
+    const { data, setData, patch, errors, processing, recentlySuccessful, isDirty } = useForm({
         name: user.name,
         email: user.email,
     });
 
-    const submit = (e) => {
-        e.preventDefault();
+    const submit = (event) => {
+        event.preventDefault();
 
         patch(route('profile.update'), { preserveScroll: true });
     };
 
+    const fields = [
+        { name: 'name', icon: UserRoundIcon, type: 'text', autoComplete: 'name' },
+        { name: 'email', icon: AtSignIcon, type: 'email', autoComplete: 'username' },
+    ];
+
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t('settings.profile.title')}</CardTitle>
-                <CardDescription>{t('settings.profile.description')}</CardDescription>
-            </CardHeader>
-
-            <form onSubmit={submit} className="contents">
-                <CardContent>
-                    <FieldGroup className="max-w-xl">
-                        <Field data-invalid={errors.name ? true : undefined}>
-                            <FieldLabel htmlFor="name">{t('settings.profile.name')}</FieldLabel>
-                            <Input
-                                id="name"
-                                value={data.name}
-                                onChange={(e) => setData('name', e.target.value)}
-                                required
-                                autoComplete="name"
-                                aria-invalid={Boolean(errors.name)}
-                                aria-describedby={errors.name ? 'name-error' : undefined}
-                            />
-                            <FieldError id="name-error">{errors.name}</FieldError>
+        <form onSubmit={submit}>
+            <SectionCard
+                icon={UserRoundIcon}
+                title={t('settings.profile.title')}
+                description={t('settings.profile.description')}
+                contentClassName="flex flex-col gap-5"
+                footer={
+                    <>
+                        <p className="text-[0.8125rem] text-muted-foreground">{t('settings.profile.hint')}</p>
+                        <div className="flex items-center gap-3">
+                            <SaveState isSaved={recentlySuccessful} label={t('settings.profile.saved')} />
+                            <Button type="submit" disabled={processing || !isDirty}>
+                                {processing && <Spinner data-icon="inline-start" />}
+                                {t('settings.profile.save')}
+                            </Button>
+                        </div>
+                    </>
+                }
+            >
+                <div className="grid gap-5 sm:grid-cols-2">
+                    {fields.map((field) => (
+                        <Field key={field.name} data-invalid={errors[field.name] ? true : undefined}>
+                            <FieldLabel htmlFor={field.name}>{t(`settings.profile.${field.name}`)}</FieldLabel>
+                            <InputGroup>
+                                <InputGroupInput
+                                    id={field.name}
+                                    type={field.type}
+                                    dir="auto"
+                                    value={data[field.name]}
+                                    onChange={(event) => setData(field.name, event.target.value)}
+                                    required
+                                    autoComplete={field.autoComplete}
+                                    aria-invalid={Boolean(errors[field.name])}
+                                    aria-describedby={errors[field.name] ? `${field.name}-error` : undefined}
+                                />
+                                <InputIcon icon={field.icon} />
+                            </InputGroup>
+                            <FieldError id={`${field.name}-error`}>{errors[field.name]}</FieldError>
                         </Field>
+                    ))}
+                </div>
 
-                        <Field data-invalid={errors.email ? true : undefined}>
-                            <FieldLabel htmlFor="email">{t('settings.profile.email')}</FieldLabel>
-                            <Input
-                                id="email"
-                                type="email"
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
-                                required
-                                autoComplete="username"
-                                aria-invalid={Boolean(errors.email)}
-                                aria-describedby={errors.email ? 'email-error' : undefined}
-                            />
-                            <FieldError id="email-error">{errors.email}</FieldError>
-                        </Field>
-
-                        {mustVerifyEmail && user.email_verified_at === null && (
-                            <Alert>
-                                <MailWarningIcon />
-                                <AlertDescription className="flex flex-col items-start gap-1">
-                                    {t('settings.profile.unverified')}
-                                    <Link href={route('verification.send')} method="post" as="button">
-                                        {t('settings.profile.resend')}
-                                    </Link>
-                                    {status === 'verification-link-sent' && (
-                                        <span className="font-medium text-success">
-                                            {t('settings.profile.verificationSent')}
-                                        </span>
-                                    )}
-                                </AlertDescription>
-                            </Alert>
-                        )}
-                    </FieldGroup>
-                </CardContent>
-
-                <CardFooter className="gap-3">
-                    <Button type="submit" disabled={processing}>
-                        {processing && <Spinner data-icon="inline-start" />}
-                        {t('settings.profile.save')}
-                    </Button>
-                    {recentlySuccessful && (
-                        <span role="status" className="flex items-center gap-1.5 text-sm text-success animate-in fade-in">
-                            <CheckIcon className="size-4" />
-                            {t('settings.profile.saved')}
-                        </span>
-                    )}
-                </CardFooter>
-            </form>
-        </Card>
+                {mustVerifyEmail && user.email_verified_at === null && (
+                    <Alert>
+                        <MailWarningIcon />
+                        <AlertDescription className="flex flex-col items-start gap-1">
+                            {t('settings.profile.unverified')}
+                            <Link href={route('verification.send')} method="post" as="button" className="font-medium text-brand-ink underline-offset-4 hover:underline">
+                                {t('settings.profile.resend')}
+                            </Link>
+                            {status === 'verification-link-sent' && <span className="font-medium text-success">{t('settings.profile.verificationSent')}</span>}
+                        </AlertDescription>
+                    </Alert>
+                )}
+            </SectionCard>
+        </form>
     );
 }

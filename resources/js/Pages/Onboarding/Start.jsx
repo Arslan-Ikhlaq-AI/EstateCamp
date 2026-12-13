@@ -1,4 +1,6 @@
+import AuthBackdrop from '@/Components/AuthBackdrop';
 import BrandLogo from '@/Components/BrandLogo';
+import DrawnUnderline from '@/Components/DrawnUnderline';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -318,9 +320,9 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                 logoPreview={logoPreview}
             />
 
+
             <main className="relative isolate flex min-w-0 flex-col overflow-clip px-5 pt-6 pb-10 sm:px-10 lg:px-14 lg:pt-10 xl:px-20">
-                <div aria-hidden="true" className="pointer-events-none absolute -top-[22rem] -right-[22rem] -z-10 size-[44rem] rounded-full bg-radial from-brand-cyan/15 to-transparent to-70%" />
-                <div aria-hidden="true" className="pointer-events-none absolute -bottom-[24rem] -left-[24rem] -z-10 size-[46rem] rounded-full bg-radial from-brand-sun/45 to-transparent to-70%" />
+                <AuthBackdrop />
 
                 <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8">
                     <div className="flex items-center justify-between gap-4">
@@ -328,7 +330,7 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                         {!completed && (
                             <p className="ms-auto text-sm text-muted-foreground">
                                 <span className="hidden sm:inline">Already on EstateCamp? </span>
-                                <Link href={route('login')} className="rounded-sm font-semibold text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+                                <Link href={route('login')} className="rounded-sm font-semibold text-brand-royal underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
                                     Sign in
                                 </Link>
                             </p>
@@ -342,14 +344,15 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                             <MobileProgress step={step} />
 
                             <header className="flex flex-col gap-3">
-                                <p className="hidden text-xs font-bold tracking-[0.16em] text-brand-ink uppercase lg:block">
+                                <p className="hidden items-center gap-3 text-xs font-bold tracking-[0.16em] text-brand-ink uppercase lg:flex">
+                                    <span aria-hidden="true" className="h-px w-8 bg-linear-to-r from-gold to-gold/0 rtl:bg-linear-to-l" />
                                     Step {step + 1} of {STEPS.length} · {current.label}
                                 </p>
-                                <h1 ref={headingRef} tabIndex={-1} className="text-[1.9rem] leading-tight font-semibold tracking-tight outline-none sm:text-[2.35rem]">
+                                <h1 ref={headingRef} tabIndex={-1} className="text-[1.9rem] leading-tight font-extrabold tracking-[-0.03em] text-brand-navy outline-none sm:text-[2.4rem]">
                                     {current.title}{' '}
-                                    <span className="relative isolate inline-block font-serif text-[1.12em] font-normal tracking-normal italic">
-                                        <span aria-hidden="true" className="absolute inset-x-[-0.12em] bottom-[0.12em] -z-10 h-[0.36em] rounded-full bg-brand-sun" />
+                                    <span key={current.key} className="relative inline-block font-serif text-[1.12em] font-normal tracking-normal text-brand-royal italic">
                                         {current.highlight}
+                                        <DrawnUnderline delay={250} className="-bottom-[0.12em] left-[2%] h-[0.28em] w-[96%]" />
                                     </span>
                                 </h1>
                                 <p className="max-w-xl text-[0.9375rem] leading-relaxed text-muted-foreground">{current.description}</p>
@@ -394,13 +397,13 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                                 </Alert>
                             )}
 
-                            <footer className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-3 border-t bg-white px-5 py-4 sm:-mx-10 sm:px-10 lg:static lg:mx-0 lg:border-t lg:bg-transparent lg:px-0 lg:pt-6 lg:pb-0">
+                            <footer className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-3 border-t bg-white/90 px-5 py-4 backdrop-blur-md sm:-mx-10 sm:px-10 lg:static lg:mx-0 lg:border-t lg:bg-transparent lg:px-0 lg:pt-6 lg:pb-0">
                                 {step > 0 && (
-                                    <Button type="button" variant="ghost" size="lg" className="h-12" onClick={() => goTo(step - 1)} disabled={isBusy}>
+                                    <Button type="button" variant="ghost" size="lg" className="h-12 rounded-full" onClick={() => goTo(step - 1)} disabled={isBusy}>
                                         <ArrowLeftIcon data-icon="inline-start" className="rtl:rotate-180" /> Back
                                     </Button>
                                 )}
-                                <Button type="submit" variant="brand" size="lg" className="ms-auto h-12 min-w-40 px-6 text-[0.95rem]" disabled={isBusy}>
+                                <Button type="submit" variant="brand" size="lg" className="ms-auto h-12 min-w-40 rounded-full px-7 text-[0.95rem] shadow-xl ring-4 shadow-brand-blue/25 ring-brand-blue/10 hover:shadow-brand-blue/35" disabled={isBusy}>
                                     {isBusy && <Spinner data-icon="inline-start" />}
                                     {isLastStep ? (form.processing ? 'Launching…' : 'Launch workspace') : isChecking ? 'Checking…' : `Continue to ${STEPS[step + 1].label.toLowerCase()}`}
                                     {!isBusy && (isLastStep ? <RocketIcon data-icon="inline-end" /> : <ArrowRightIcon data-icon="inline-end" className="transition-transform group-hover/button:translate-x-0.5 rtl:rotate-180" />)}

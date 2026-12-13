@@ -11,7 +11,7 @@ import { useCan } from '@/hooks/use-can';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { BanIcon, ExternalLinkIcon, HandCoinsIcon, InfoIcon, ReceiptTextIcon, RotateCcwIcon, ShieldAlertIcon, Undo2Icon } from 'lucide-react';
 import { useState } from 'react';
 import StandingBadge from './StandingBadge';
@@ -186,6 +186,9 @@ function payOutLabels(t, method, isDeposit) {
  * and the photo is required.
  */
 function PayOutForm({ record, currency, paidTo, onDone }) {
+    // A camp boss pays money out of the company in cash only.
+    const cashOnly = usePage().props.auth.paysOutInCashOnly;
+    const payOutMethods = cashOnly ? ['cash'] : PAID_BY;
     const { t, formatMoney } = useTranslation();
     const isDeposit = record.kind === 'deposit';
     const form = useForm({ type: 'paid', settled_on: todayIso(), amount: record.remaining, paid_to: paidTo ?? '', method: 'cash', reference: '', notes: '', front_image: null, back_image: null });
@@ -233,7 +236,7 @@ function PayOutForm({ record, currency, paidTo, onDone }) {
                     label={t(isDeposit ? 'extraPayments.deposit.giveBack.method' : 'extraPayments.settle.fields.method')}
                     description={isDeposit ? t(`extraPayments.deposit.giveBack.proofHint.${data.method}`) : undefined}
                     className="sm:col-span-2"
-                    options={PAID_BY.map((value) => ({ value, label: t(`leasing.methods.${value}`), icon: PAID_BY_ICONS[value] }))}
+                    options={payOutMethods.map((value) => ({ value, label: t(`leasing.methods.${value}`), icon: PAID_BY_ICONS[value] }))}
                 />
                 <ChequePhotoInput {...photo('front', isDeposit)} />
                 {data.method === 'cheque' && <ChequePhotoInput {...photo('back', false)} />}

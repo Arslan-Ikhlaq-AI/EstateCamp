@@ -7,6 +7,7 @@ use App\Models\ContractDocument;
 use App\Models\ContractLine;
 use App\Models\Property;
 use App\Models\Room;
+use App\Models\RoomRental;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -78,6 +79,27 @@ test('shows each client with their contracts here, the rooms they hold, document
             ->where('summary.deposits', 5000)
             ->where('summary.cheques.stages.cleared', ['count' => 1, 'amount' => 4000])
             ->where('summary.cheques.overdue.count', 1)
+        );
+});
+
+test('lists the property\'s short-term rentals, running ones first', function () {
+    $ended = RoomRental::factory()->forRooms(($this->room)('201'))->create(['status' => 'ended', 'start_date' => '2026-02-01', 'moved_out_on' => '2026-05-31']);
+    $running = RoomRental::factory()->forRooms(($this->room)('202'), ($this->room)('203'))->create(['start_date' => '2026-01-01', 'monthly_rent' => 3000]);
+    // A rental in another property is not listed.
+    RoomRental::factory()->create();
+
+    $this->actingAs($this->user)
+        ->get(route('properties.tenant-contracts', $this->property))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('rentals', 2)
+            ->where('rentals.0.number', $running->rental_number)
+            ->where('rentals.0.status', 'active')
+            ->where('rentals.0.monthlyRent', 3000)
+            ->has('rentals.0.rooms', 2)
+            ->where('rentals.1.number', $ended->rental_number)
+            ->where('rentals.1.status', 'ended')
+            ->where('rentals.1.movedOutOn', '2026-05-31')
         );
 });
 

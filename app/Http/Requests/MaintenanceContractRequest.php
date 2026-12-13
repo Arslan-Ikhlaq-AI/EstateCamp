@@ -47,7 +47,7 @@ class MaintenanceContractRequest extends CompanyScopedRequest
             'payments_per_year' => ['required', 'integer', Rule::in(MaintenanceContract::PAYMENTS_PER_YEAR)],
             ...($isEditing ? ['status' => ['required', Rule::in(MaintenanceContract::STATUSES)]] : []),
             'visit_frequency' => ['required', Rule::in(array_keys(MaintenanceContract::VISIT_FREQUENCIES))],
-            'last_visit_on' => ['nullable', 'date', 'before_or_equal:today', 'after_or_equal:start_date'],
+            'last_visit_on' => ['nullable', 'date', 'before_or_equal:'.$this->companyToday(), 'after_or_equal:start_date'],
             'response_time_hours' => ['nullable', 'integer', 'between:1,720'],
             'visit_alert_days' => ['nullable', 'integer', Rule::in(MaintenanceContract::VISIT_ALERT_DAYS)],
             'coverage' => ['required', 'array', 'min:1'],

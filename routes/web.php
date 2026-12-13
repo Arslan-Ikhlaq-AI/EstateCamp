@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CompanyController as AdminCompanyController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Admin\DemoRequestController as AdminDemoRequestController;
 use App\Http\Controllers\AgreementMoneyController;
 use App\Http\Controllers\AnalyzeController;
 use App\Http\Controllers\ApartmentController;
@@ -39,7 +40,9 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PropertyBillingController;
 use App\Http\Controllers\PropertyCashHandoverController;
 use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PropertyIncomeController;
 use App\Http\Controllers\PropertyPaymentController;
+use App\Http\Controllers\PropertyPaymentSectionController;
 use App\Http\Controllers\ReceivablesReportController;
 use App\Http\Controllers\RegionalOfficeController;
 use App\Http\Controllers\RentalPaymentController;
@@ -58,6 +61,8 @@ use App\Http\Controllers\StaffReportController;
 use App\Http\Controllers\StaffRoleController;
 use App\Http\Controllers\SummaryReportController;
 use App\Http\Controllers\TenantContractController;
+use App\Http\Controllers\UnitMoveController;
+use App\Http\Controllers\UtilityBillController;
 use App\Models\Company;
 use App\Models\MaintenanceContract;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
@@ -140,15 +145,27 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
 
     Route::resource('properties', PropertyController::class)->except(['destroy'])->whereNumber('property');
     Route::get('properties/{property}/allocation', [RoomAllocationController::class, 'show'])->whereNumber('property')->name('properties.allocation');
+    Route::post('properties/{property}/allocation/move', [UnitMoveController::class, 'store'])->whereNumber('property')->name('properties.allocation.move');
     Route::post('properties/{property}/billing', [PropertyBillingController::class, 'store'])->whereNumber('property')->name('properties.billing.store');
     Route::get('properties/{property}/tenant-contracts', [TenantContractController::class, 'show'])->whereNumber('property')->name('properties.tenant-contracts');
     Route::get('properties/{property}/payments', [PropertyPaymentController::class, 'show'])->whereNumber('property')->name('properties.payments');
+    // Each kind of property payment on a page of its own, property by property, from the side menu.
+    foreach (array_keys(PropertyPaymentSectionController::SECTIONS) as $section) {
+        Route::get("property-payments/{$section}", [PropertyPaymentSectionController::class, 'show'])->defaults('section', $section)->name("property-payments.{$section}");
+    }
+    Route::get('utility-bills', [UtilityBillController::class, 'index'])->name('utility-bills.index');
+    Route::post('utility-bills/pay', [UtilityBillController::class, 'payMany'])->name('utility-bills.pay');
+    Route::post('properties/{property}/utility-bills', [UtilityBillController::class, 'store'])->whereNumber('property')->name('utility-bills.store');
+    Route::post('utility-bills/{otherPayment}/undo', [UtilityBillController::class, 'undo'])->whereNumber('otherPayment')->name('utility-bills.undo');
     Route::post('properties/{property}/cash-handover', [PropertyCashHandoverController::class, 'store'])->whereNumber('property')->name('properties.cash-handover.store');
 
     // One-off payments for a property, such as a permit fee, added from its payments page.
     Route::resource('other-payments', OtherPaymentController::class)->only(['create', 'store', 'edit', 'update'])->parameters(['other-payments' => 'otherPayment'])->whereNumber('otherPayment');
     Route::post('other-payments/{otherPayment}/status', [OtherPaymentController::class, 'changeStatus'])->whereNumber('otherPayment')->name('other-payments.status');
     Route::get('other-payments/{otherPayment}/receipt', [OtherPaymentController::class, 'receipt'])->whereNumber('otherPayment')->name('other-payments.receipt');
+    Route::resource('property-incomes', PropertyIncomeController::class)->only(['create', 'store', 'edit', 'update'])->parameters(['property-incomes' => 'propertyIncome'])->whereNumber('propertyIncome');
+    Route::post('property-incomes/{propertyIncome}/status', [PropertyIncomeController::class, 'changeStatus'])->whereNumber('propertyIncome')->name('property-incomes.status');
+    Route::get('property-incomes/{propertyIncome}/receipt', [PropertyIncomeController::class, 'receipt'])->whereNumber('propertyIncome')->name('property-incomes.receipt');
 
     // Extra payments: commissions, deposits and extra income, kept out of payments, revenue and reports.
     Route::get('extra-payments', ExtraPaymentController::class)->name('extra-payments.index');
@@ -217,6 +234,8 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('rental-payments/{rentalPayment}', [RentalPaymentController::class, 'show'])->whereNumber('rentalPayment')->name('rental-payments.show');
     Route::get('rental-payments/{rentalPayment}/proof', [RentalPaymentController::class, 'proof'])->whereNumber('rentalPayment')->name('rental-payments.proof');
     Route::post('rental-payments/{rentalPayment}/void', [RentalPaymentController::class, 'void'])->whereNumber('rentalPayment')->name('rental-payments.void');
+    Route::post('rental-payments/{rentalPayment}/verify', [RentalPaymentController::class, 'verify'])->whereNumber('rentalPayment')->name('rental-payments.verify');
+    Route::post('rental-payments/{rentalPayment}/send-back', [RentalPaymentController::class, 'sendBack'])->whereNumber('rentalPayment')->name('rental-payments.send-back');
 
     // Maintenance bills: paying vendors for finished work, with a voucher for each payment.
     Route::get('maintenance-bills', [MaintenanceBillController::class, 'index'])->name('maintenance-bills.index');
@@ -230,7 +249,12 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::put('cheques/{cheque}', [ChequeController::class, 'update'])->name('cheques.update');
     Route::post('cheques/{cheque}/status', [ChequeController::class, 'changeStatus'])->name('cheques.status');
     Route::post('cheques/{cheque}/settle', [ChequeController::class, 'settle'])->name('cheques.settle');
+    Route::post('cheques/{cheque}/settle-otherwise', [ChequeController::class, 'settleOtherwise'])->name('cheques.settle-otherwise');
+    Route::post('cheques/{cheque}/hand-back', [ChequeController::class, 'handBack'])->name('cheques.hand-back');
+    Route::get('cheques/{cheque}/settlement-proof', [ChequeController::class, 'settlementProof'])->name('cheques.settlement-proof');
+    Route::post('cheques/{cheque}/reopen', [ChequeController::class, 'reopen'])->name('cheques.reopen');
     Route::post('cheques/{cheque}/replace', [ChequeController::class, 'replace'])->name('cheques.replace');
+    Route::get('cheques/{cheque}/images/pdf', [ChequeController::class, 'imagesPdf'])->name('cheques.images-pdf');
     Route::get('cheques/{cheque}/images/{side}', [ChequeController::class, 'image'])->whereIn('side', ['front', 'back'])->name('cheques.image');
 
     // Reports: the company's figures for a period, to read, print or export.
@@ -317,6 +341,13 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     });
     Route::post('amcs/contracts/{maintenanceContract}/cheques', [ChequeController::class, 'scheduleMaintenanceContract'])->name('amcs.cheques.store');
 
+    // Quotations sent to landlords, client companies and prospects, and Scout, the
+    // AI assistant: previews on sample data until their backend is built.
+    Route::inertia('quotations', 'Quotations/Index')->name('quotations.index');
+    Route::inertia('quotations/create', 'Quotations/Create')->name('quotations.create');
+    Route::inertia('quotations/{quotation}', 'Quotations/Show')->name('quotations.show');
+    Route::inertia('assistant', 'Assistant/Index')->name('assistant');
+
     Route::inertia('help', 'ComingSoon', ['section' => 'help'])->name('help');
 });
 
@@ -331,12 +362,17 @@ Route::middleware(['auth', 'verified', 'can:view-admin-dashboard'])->group(funct
     // The parent super admin working inside any company, and back in their own.
     Route::post('/admin/companies/{company}/open', [AdminCompanyController::class, 'open'])->whereNumber('company')->name('admin.companies.open');
     Route::delete('/admin/companies/open', [AdminCompanyController::class, 'leave'])->name('admin.companies.leave');
+
+    // Demo requests sent from the EstateCamp website, followed up by the team.
+    Route::get('/admin/demo-requests', [AdminDemoRequestController::class, 'index'])->name('admin.demo-requests.index');
+    Route::patch('/admin/demo-requests/{demoRequest}', [AdminDemoRequestController::class, 'update'])->whereNumber('demoRequest')->name('admin.demo-requests.update');
 });
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+    Route::delete('/profile/sessions', [ProfileController::class, 'destroyOtherSessions'])->name('profile.sessions.destroy');
 });
 
 require __DIR__.'/auth.php';

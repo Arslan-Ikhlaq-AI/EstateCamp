@@ -29,7 +29,7 @@ class MaintenanceVisitStatusRequest extends CompanyScopedRequest
                 'nullable',
                 'required_if:status,done',
                 'date',
-                'before_or_equal:today',
+                'before_or_equal:'.$this->companyToday(),
                 'after_or_equal:'.$visit->contract->start_date->toDateString(),
             ],
             'technician_name' => ['nullable', 'string', 'max:255'],

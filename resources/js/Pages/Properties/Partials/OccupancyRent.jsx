@@ -191,7 +191,11 @@ function Rent({ rent, currency }) {
                 />
                 {left !== null && (
                     <>
-                        <StatementLine label={t('propertyShow.rent.landlord')} value={formatCurrency(rent.landlord, currency)} />
+                        <StatementLine
+                            label={rent.landlordFree ? `${t('propertyShow.rent.landlord')} · ${t('leasing.rentFree.landlordFree')}` : t('propertyShow.rent.landlord')}
+                            value={formatCurrency(rent.landlord, currency)}
+                            className={rent.landlordFree ? 'text-success' : undefined}
+                        />
                         <StatementLine
                             label={t('propertyShow.rent.left')}
                             value={formatCurrency(left, currency)}

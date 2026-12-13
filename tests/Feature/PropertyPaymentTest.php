@@ -16,13 +16,15 @@ use App\Models\Room;
 use App\Models\RoomRental;
 use App\Models\User;
 use App\Models\UserRole;
-use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 10, 17)->setTime(10, 0));
+    Storage::fake(Cheque::IMAGE_DISK);
+    $this->proof = fn () => ['proof_image' => UploadedFile::fake()->image('transfer.jpg')];
+    $this->chequePhotos = fn () => ['front_image' => UploadedFile::fake()->image('front.jpg'), 'back_image' => UploadedFile::fake()->image('back.jpg')];
 
     $this->property = Property::factory()->create();
     $this->user = User::factory()->create(['company_id' => $this->property->company_id]);
@@ -88,6 +90,7 @@ test('lists contract cheques apart from short-term ones, with earlier ones still
         ->where('incoming.contractCheques.0.isOverdue', true)
         ->where('incoming.contractCheques.0.party.name', 'Al Hajar Contracting')
         ->where('incoming.contractCheques.1.id', $october->id)
+        ->missing('incoming.chequesToSubmit')
         ->has('incoming.rentalCheques', 1)
         ->where('incoming.rentalCheques.0.id', $rentalCheque->id)
         ->where('incoming.rentalCheques.0.agreement.type', 'room_rental')
@@ -97,9 +100,46 @@ test('lists contract cheques apart from short-term ones, with earlier ones still
         ->where('summary.cheques.received', ['count' => 0, 'amount' => 0])
         ->where('summary.cheques.waiting', ['count' => 2, 'amount' => 4000])
         ->where('summary.cheques.inHand', ['count' => 1, 'amount' => 2000])
-        ->where('summary.bank.chequesWaiting', ['count' => 1, 'amount' => 2400])
+        ->where('summary.bank.chequesWaiting', ['count' => 0, 'amount' => 0])
         ->where('summary.cash.toCollect', 2400)
         ->where('collectionMethods', ['cash', 'bank_transfer', 'card', 'cheque'])
+    );
+});
+
+test('lists a cheque cashed this month whatever its date, and counts its money in the month it was cashed', function () {
+    $contract = Contract::factory()->active()->create(['client_id' => ($this->client)('Al Hajar Contracting')->id, 'start_date' => '2026-08-01', 'end_date' => '2027-07-31']);
+    ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $this->property->id, 'unit_type' => 'room', 'room_id' => ($this->room)('R-1')->id, 'monthly_rate' => 2000]);
+    $cheque = fn (int $sequence, string $date, string $clearedOn, float $amount) => Cheque::factory()->forAgreement($contract)->create([
+        'sequence' => $sequence,
+        'cheque_date' => $date,
+        'amount' => $amount,
+        'status' => 'cleared',
+        'cleared_on' => $clearedOn,
+    ]);
+    $late = $cheque(2, '2026-09-01', '2026-10-05', 2000);
+    $early = $cheque(3, '2026-10-01', '2026-09-28', 3000);
+    $ahead = $cheque(4, '2026-11-01', '2026-10-10', 4000);
+
+    ($this->pageFor)('2026-10')->assertInertia(fn (Assert $page) => $page
+        ->has('incoming.contractCheques', 3)
+        ->where('incoming.contractCheques.0.id', $late->id)
+        ->where('incoming.contractCheques.1.id', $early->id)
+        ->where('incoming.contractCheques.2.id', $ahead->id)
+        ->where('summary.cheques.received', ['count' => 2, 'amount' => 6000])
+        ->where('summary.income.contractCheques', 6000)
+        ->where('summary.income.rentalCheques', 0)
+    );
+
+    ($this->pageFor)('2026-09')->assertInertia(fn (Assert $page) => $page
+        ->has('incoming.contractCheques', 2)
+        ->where('summary.cheques.received', ['count' => 1, 'amount' => 3000])
+        ->where('summary.income.contractCheques', 3000)
+    );
+
+    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page
+        ->has('incoming.contractCheques', 1)
+        ->where('incoming.contractCheques.0.id', $ahead->id)
+        ->where('summary.cheques.received', ['count' => 0, 'amount' => 0])
     );
 });
 
@@ -126,7 +166,19 @@ test('lists the head lease and maintenance contracts paid from here, with what i
     MaintenanceContract::factory()->create(['property_id' => $this->property->id, 'start_date' => '2025-01-01', 'end_date' => '2025-12-31']);
     MaintenanceContract::factory()->create();
 
+    // Landlord cheques are for super admins only: anyone else sees the contracts with companies.
     ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->where('can.seeLandlordCheques', false)
+        ->has('outgoing.agreements', 1)
+        ->where('outgoing.agreements.0.key', "maintenance_contract:{$drainage->id}")
+        ->where('summary.agreements.due', 3000)
+    );
+
+    $this->user->forceFill(['user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id])->save();
+    $this->user = $this->user->fresh();
+
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->where('can.seeLandlordCheques', true)
         ->has('outgoing.agreements', 2)
         ->where('outgoing.agreements.0.key', "head_lease:{$lease->id}")
         ->where('outgoing.agreements.0.due', 60000)
@@ -279,11 +331,14 @@ test('splits what short-term rentals paid into bank and cash, keeping cash with 
     // Handed over in October, so counted as handed over.
     $handedOver = $pay('2026-10-02', 400, 'cash');
     $handedOver->forceFill(['handed_over_at' => '2026-10-10 12:00:00', 'handed_over_to' => $this->user->id])->save();
+    $card->verify($this->user);
 
     ($this->page)()->assertInertia(fn (Assert $page) => $page
         ->has('incoming.bankReceipts', 2)
         ->where('incoming.bankReceipts.0.id', $card->id)
+        ->where('incoming.bankReceipts.0.awaitsVerification', false)
         ->where('incoming.bankReceipts.1.id', $transfer->id)
+        ->where('incoming.bankReceipts.1.awaitsVerification', true)
         ->has('incoming.cashReceipts', 3)
         ->where('incoming.cashReceipts.0.id', $cash->id)
         ->where('incoming.cashReceipts.0.awaitsHandover', true)
@@ -292,8 +347,9 @@ test('splits what short-term rentals paid into bank and cash, keeping cash with 
         ->where('incoming.cashReceipts.1.handedOverOn', '2026-10-10')
         ->where('incoming.cashReceipts.1.handedOverTo', $this->user->name)
         ->where('incoming.cashReceipts.2.id', $septemberCash->id)
-        ->where('summary.bank.transfers', ['count' => 2, 'amount' => 1500])
-        ->where('summary.bank.received', 1500)
+        ->where('summary.bank.transfers', ['count' => 1, 'amount' => 500])
+        ->where('summary.bank.notVerified', ['count' => 1, 'amount' => 1000])
+        ->where('summary.bank.received', 500)
         ->where('summary.cash.collected', ['count' => 2, 'amount' => 1200])
         ->where('summary.cash.handedOver', ['count' => 1, 'amount' => 400])
         ->where('summary.cash.withCampBoss', ['count' => 2, 'amount' => 1100])
@@ -301,124 +357,110 @@ test('splits what short-term rentals paid into bank and cash, keeping cash with 
     );
 });
 
-test('records what a short-term rental paid as cash, a transfer or a cheque, and counts a cheque once submitted', function () {
+test('records what a short-term rental paid as cash, a transfer or a cheque, and a cheque moves straight up to the bank section', function () {
     $rental = RoomRental::factory()->forRooms(($this->room)('R-8'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000, 'security_deposit' => 0]);
     $collect = fn (array $payment) => $this->actingAs($this->user)
         ->post(route('properties.billing.store', $this->property), ['account' => 'rental', 'account_id' => $rental->id, 'through' => '2026-10-31', ...$payment])
         ->assertSessionHasNoErrors();
 
     $collect(['amount' => 1000, 'method' => 'cash']);
-    $collect(['amount' => 800, 'method' => 'bank_transfer']);
-    $collect(['amount' => 1200, 'method' => 'cheque', 'cheque_number' => '000417', 'bank_name' => 'Mashreq', 'cheque_date' => '2026-10-17']);
+    $collect(['amount' => 800, 'method' => 'bank_transfer', ...($this->proof)()]);
+    $collect(['amount' => 1200, 'method' => 'cheque', 'cheque_number' => '000417', 'bank_name' => 'Mashreq', 'cheque_date' => '2026-10-17', ...($this->chequePhotos)()]);
 
     $cheque = Cheque::query()->where('chequeable_id', $rental->id)->sole();
-    expect($cheque)->status->toBe('received')->cheque_number->toBe('000417')->and($rental->payments()->count())->toBe(2);
+    expect($cheque)->status->toBe('deposited')->cheque_number->toBe('000417')->and($rental->payments()->count())->toBe(2);
 
     ($this->page)()->assertInertia(fn (Assert $page) => $page
         ->has('incoming.cashReceipts', 1)
         ->has('incoming.bankReceipts', 1)
         ->has('incoming.rentalCheques', 1)
-        ->where('summary.bank.received', 800)
+        ->where('incoming.rentalCheques.0.id', $cheque->id)
+        ->where('summary.bank.received', 0)
+        ->where('summary.bank.notVerified', ['count' => 1, 'amount' => 800])
         ->where('summary.bank.chequesWaiting', ['count' => 1, 'amount' => 1200])
-        ->where('summary.cash.toCollect', 1200)
     );
 
     $this->actingAs($this->user)->post(route('cheques.settle', $cheque), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
 
     ($this->page)()->assertInertia(fn (Assert $page) => $page
-        ->where('summary.bank.received', 2000)
-        ->where('summary.bank.chequesCashed', ['count' => 1, 'amount' => 1200])
-        ->where('summary.cash.toCollect', 0)
+        ->has('incoming.rentalCheques', 1)
+        ->where('summary.bank.received', 1200)
+        ->where('summary.income.rentalCheques', 1200)
+        ->where('summary.income.contractCheques', 0)
     );
 });
 
-test('takes all a short-term rental pays this month, and the month the extra covers is not charged', function () {
-    $rental = ($this->rentalAt)(1000);
+test('takes the date paid as the company\'s today, not the server\'s, and does not check it for a cheque', function () {
+    // 22:30 UTC is already the next day in Dubai, where the browser fills in the date.
+    $this->travelTo(now()->setDate(2026, 10, 17)->setTime(22, 30));
+    $rental = RoomRental::factory()->forRooms(($this->room)('R-8'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000]);
+    $collect = fn (array $payment) => $this->actingAs($this->user)
+        ->post(route('properties.billing.store', $this->property), ['account' => 'rental', 'account_id' => $rental->id, 'through' => '2026-10-31', ...$payment]);
 
-    ($this->collectFrom)($rental, ['amount' => 2000, 'method' => 'cash'])->assertSessionHasNoErrors();
+    $collect(['amount' => 500, 'method' => 'cheque', 'paid_on' => '2026-10-20', 'cheque_number' => '000420', 'bank_name' => 'Mashreq', 'cheque_date' => '2026-10-18', ...($this->chequePhotos)()])
+        ->assertSessionHasNoErrors();
+    $collect(['amount' => 500, 'method' => 'cash', 'paid_on' => '2026-10-18'])->assertSessionHasNoErrors();
+    $collect(['amount' => 500, 'method' => 'cash', 'paid_on' => '2026-10-19'])->assertSessionHasErrors('paid_on');
 
-    ($this->pageFor)('2026-10')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.collectionLimit', null)
-        ->where('incoming.rentals.0.statement.charged', 1000)
-        ->where('incoming.rentals.0.statement.received', 2000)
-        ->where('incoming.rentals.0.statement.carriedForward', -1000)
-        ->where('incoming.rentals.0.statement.toPay', 0)
-        ->where('incoming.rentals.0.months.0.status', 'paid')
-        ->where('incoming.rentals.0.months.1.status', 'credit')
-        ->where('incoming.rentals.0.months.1.start', '2026-11-01')
-        ->where('incoming.rentals.0.months.2.status', 'upcoming')
-        ->where('incoming.rentals.0.months.2.left', 1000)
-        ->where('summary.cash.collected.amount', 2000)
-        ->where('summary.income.total', 2000)
-    );
+    expect($rental->payments()->sole()->paid_on->toDateString())->toBe('2026-10-18');
 
-    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.statement.broughtForward', -1000)
-        ->where('incoming.rentals.0.statement.charged', 1000)
-        ->where('incoming.rentals.0.statement.received', 0)
-        ->where('incoming.rentals.0.statement.carriedForward', 0)
-        ->where('incoming.rentals.0.statement.toPay', 0)
-        ->where('incoming.rentals.0.months.0.status', 'credit')
-        ->where('summary.cash.toCollect', 0)
-        ->where('summary.cash.owing', 0)
-        ->where('summary.income.total', 0)
-    );
-
-    ($this->pageFor)('2026-12')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.statement.broughtForward', 0)
-        ->where('incoming.rentals.0.statement.toPay', 1000)
-        ->where('incoming.rentals.0.months.0.status', 'unpaid')
-        ->where('summary.cash.toCollect', 1000)
-    );
+    // The cheque page checks its dates the same way.
+    $this->actingAs($this->user)
+        ->post(route('cheques.settle', Cheque::query()->where('chequeable_id', $rental->id)->sole()), ['date' => '2026-10-18'])
+        ->assertSessionHasNoErrors();
 });
 
-test('a short-term rental has no last month: it carries on into the next one, unpaid rent and all, until it is ended', function () {
-    $rental = ($this->rentalAt)(1000);
+test('lists each payment with its proof photo, to look at or download', function () {
+    $rental = RoomRental::factory()->forRooms(($this->room)('R-8'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000]);
+    $this->actingAs($this->user)
+        ->post(route('properties.billing.store', $this->property), ['account' => 'rental', 'account_id' => $rental->id, 'through' => '2026-10-31', 'amount' => 800, 'method' => 'bank_transfer', 'reference' => 'TRX-77', ...($this->proof)()])
+        ->assertSessionHasNoErrors();
+    $transfer = $rental->payments()->sole();
 
-    ($this->pageFor)('2027-03')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.statement.broughtForward', 5000)
-        ->where('incoming.rentals.0.statement.toPay', 6000)
-        ->where('summary.cash.toCollect', 6000)
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->where('incoming.bankReceipts.0.proofImageUrl', $transfer->proofImageUrl())
+        ->where('incoming.bankReceipts.0.reference', 'TRX-77')
     );
 
-    $rental->end(CarbonImmutable::parse('2026-12-01'));
-
-    ($this->pageFor)('2027-03')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.units', [])
-        ->where('incoming.rentals.0.statement.toPay', 2000)
-        ->where('incoming.rentals.0.collectionLimit', 2000)
-    );
+    $this->actingAs($this->user)
+        ->get(route('rental-payments.proof', ['rentalPayment' => $transfer->id, 'download' => 1]))
+        ->assertOk()
+        ->assertDownload();
 });
 
-test('part of a month paid ahead comes off that month’s bill, leaving the rest to pay', function () {
+test('a cheque counts as paid once submitted, takes the rental off rent to collect, and is owed again if it bounces', function () {
     $rental = ($this->rentalAt)(1000);
-
-    ($this->collectFrom)($rental, ['amount' => 1500, 'method' => 'bank_transfer'])->assertSessionHasNoErrors();
-
-    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.statement.broughtForward', -500)
-        ->where('incoming.rentals.0.statement.toPay', 500)
-        ->where('incoming.rentals.0.months.0.status', 'partial')
-        ->where('incoming.rentals.0.months.0.credit', 500)
-        ->where('incoming.rentals.0.months.0.left', 500)
-    );
-});
-
-test('an extra cheque counts as credit only once it is submitted', function () {
-    $rental = ($this->rentalAt)(1000);
-
-    ($this->collectFrom)($rental, ['amount' => 2000, 'method' => 'cheque', 'cheque_number' => '000418', 'bank_name' => 'Mashreq', 'cheque_date' => '2026-10-17'])->assertSessionHasNoErrors();
 
     ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page->where('incoming.rentals.0.statement.toPay', 2000));
+
+    ($this->collectFrom)($rental, ['amount' => 2000, 'method' => 'cheque', 'cheque_number' => '000418', 'bank_name' => 'Mashreq', 'cheque_date' => '2026-10-17', ...($this->chequePhotos)()])->assertSessionHasNoErrors();
+
+    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page
+        ->where('incoming.rentals.0.statement.toPay', 0)
+        ->where('incoming.rentals.0.chequesInHand.count', 0)
+        ->where('summary.cash.toCollect', 0)
+        ->where('summary.cash.owing', 0)
+    );
+
+    $cheque = Cheque::query()->where('chequeable_id', $rental->id)->sole();
+    $cheque->bounce(today());
+
+    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page
+        ->where('incoming.rentals.0.statement.toPay', 2000)
+        ->where('summary.cash.owing', 1)
+    );
+});
+
+test('a submitted cheque once approved is a receipt and is not counted twice', function () {
+    $rental = ($this->rentalAt)(1000);
+
+    ($this->collectFrom)($rental, ['amount' => 1500, 'method' => 'cheque', 'cheque_number' => '000419', 'bank_name' => 'Mashreq', 'cheque_date' => '2026-10-17', ...($this->chequePhotos)()])->assertSessionHasNoErrors();
 
     $this->actingAs($this->user)
         ->post(route('cheques.settle', Cheque::query()->where('chequeable_id', $rental->id)->sole()), ['date' => '2026-10-17'])
         ->assertSessionHasNoErrors();
 
-    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page
-        ->where('incoming.rentals.0.statement.toPay', 0)
-        ->where('incoming.rentals.0.months.0.status', 'credit')
-    );
+    ($this->pageFor)('2026-11')->assertInertia(fn (Assert $page) => $page->where('incoming.rentals.0.statement.toPay', 500));
 });
 
 test('a contract cannot be paid by cheque from the payments page, and a cheque needs its details', function () {
@@ -432,7 +474,7 @@ test('a contract cannot be paid by cheque from the payments page, and a cheque n
 
     $this->actingAs($this->user)
         ->post(route('properties.billing.store', $this->property), ['account' => 'rental', 'account_id' => $rental->id, 'through' => '2026-10-31', 'amount' => 500, 'method' => 'cheque'])
-        ->assertSessionHasErrors(['cheque_number', 'bank_name', 'cheque_date']);
+        ->assertSessionHasErrors(['cheque_number', 'bank_name', 'cheque_date', 'front_image', 'back_image']);
 
     expect(Cheque::query()->count())->toBe(0);
 });
@@ -464,7 +506,7 @@ test('an admin confirms receiving the cash still with the camp boss', function (
         ->assertSessionHasErrors('receipts');
 });
 
-test('splits bills paid out into bank and cash, keeping the camp boss\'s cash spending to settle', function () {
+test('splits bills paid out into bank and cash and lists the property expenses on their own, keeping the camp boss\'s cash spending to settle', function () {
     $byCheque = ($this->job)('2026-10-03', ['amount' => 700, 'paid_on' => '2026-10-04', 'payment_method' => 'cheque']);
     $inCash = ($this->job)('2026-10-05', ['amount' => 150, 'paid_on' => '2026-10-06', 'payment_method' => 'cash']);
     // Paid in cash in September and not settled yet, so still listed.
@@ -477,18 +519,21 @@ test('splits bills paid out into bank and cash, keeping the camp boss\'s cash sp
 
     ($this->page)()->assertInertia(fn (Assert $page) => $page
         ->where('outgoing.bankBills.0.id', $byCheque->id)
-        ->where('outgoing.bankOthers.0.id', $transfer->id)
         ->has('outgoing.cashBills', 2)
         ->where('outgoing.cashBills.0.id', $inCash->id)
         ->where('outgoing.cashBills.0.awaitsHandover', true)
         ->where('outgoing.cashBills.1.id', $septemberCash->id)
-        ->where('outgoing.cashOthers.0.id', $tanker->id)
-        ->where('outgoing.othersToPay.0.id', $pending->id)
-        ->where('summary.outBank.paid', ['count' => 2, 'amount' => 1100])
+        ->where('outgoing.expenses', fn ($expenses) => collect($expenses)->pluck('id')->all() === [$pending->id, $tanker->id, $transfer->id])
+        ->where('summary.outBank.bills', ['count' => 1, 'amount' => 700])
         ->where('summary.outBank.byCheque', ['count' => 1, 'amount' => 700])
-        ->where('summary.outCash.toPay', ['count' => 1, 'amount' => 300])
-        ->where('summary.outCash.spent', ['count' => 2, 'amount' => 270])
-        ->where('summary.outCash.toSettle', ['count' => 3, 'amount' => 360])
+        ->where('summary.outCash.toPay', ['count' => 0, 'amount' => 0])
+        ->where('summary.outCash.spent', ['count' => 1, 'amount' => 150])
+        ->where('summary.outCash.toSettle', ['count' => 2, 'amount' => 240])
+        ->where('summary.propertyExpenses.paid', ['count' => 2, 'amount' => 520])
+        ->where('summary.propertyExpenses.cash', ['count' => 1, 'amount' => 120])
+        ->where('summary.propertyExpenses.bank', ['count' => 1, 'amount' => 400])
+        ->where('summary.propertyExpenses.toPay', ['count' => 1, 'amount' => 300])
+        ->where('summary.propertyExpenses.withCampBoss', ['count' => 1, 'amount' => 120])
         ->where('summary.expenses.bills', 850)
         ->where('summary.expenses.others', 520)
     );
@@ -500,7 +545,9 @@ test('sums up the camp boss\'s cash to hand over and the income, expenses and pr
     Cheque::factory()->forAgreement($contract)->create(['cheque_date' => '2026-10-01', 'amount' => 5000, 'status' => 'cleared', 'cleared_on' => '2026-10-03']);
     $rental = RoomRental::factory()->forRooms(($this->room)('R-2'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-09-01', 'monthly_rent' => 3000, 'security_deposit' => 0]);
     $pay = fn (string $paidOn, float $amount, string $method) => $rental->recordPayment(['paid_on' => $paidOn, 'amount' => $amount, 'purpose' => 'rent', 'method' => $method]);
-    $pay('2026-10-02', 1000, 'bank_transfer');
+    $pay('2026-10-02', 1000, 'bank_transfer')->verify($this->user);
+    // Paid into the bank but not found there by an admin yet, so not counted.
+    $pay('2026-10-03', 700, 'bank_transfer');
     $pay('2026-10-04', 900, 'cash');
     $pay('2026-10-05', 300, 'cash')->forceFill(['handed_over_at' => '2026-10-10 12:00:00'])->save();
     // Collected in September and still with the camp boss.
@@ -516,8 +563,8 @@ test('sums up the camp boss\'s cash to hand over and the income, expenses and pr
 
     ($this->page)()->assertInertia(fn (Assert $page) => $page
         ->where('summary.campBoss', ['received' => 1200, 'spent' => 300, 'settled' => 300, 'broughtForward' => 200, 'toHandOver' => 800])
-        ->where('summary.income', ['cheques' => 5000, 'transfers' => 1000, 'cash' => 1200, 'total' => 7200])
-        ->where('summary.expenses', ['landlord' => 2500, 'contracts' => 600, 'bills' => 250, 'others' => 50, 'total' => 3400])
+        ->where('summary.income', ['contractCheques' => 5000, 'chequesSettled' => 0, 'rentalCheques' => 0, 'transfers' => 1000, 'cash' => 1200, 'propertyIncome' => 0, 'total' => 7200, 'notVerified' => 700])
+        ->where('summary.expenses', ['landlord' => 2500, 'contracts' => 600, 'bills' => 250, 'utilities' => 0, 'others' => 50, 'total' => 3400])
         ->where('summary.profit', 3800)
     );
 });
@@ -550,7 +597,93 @@ test('an admin settles the cash collected less the bills the camp boss paid out 
     expect($tanker->fresh()->handed_over_at)->toBeNull();
 });
 
-test('only an admin can confirm cash received', function () {
+test('a bank transfer the camp boss records counts only once an admin approves it, and one sent back is owed again', function () {
+    $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
+    $rental = ($this->rentalAt)(3000);
+    // The pop-up asks for the day paid, a reference and the transfer photo, which a transfer cannot go without.
+    ($this->collectFrom)($rental, ['amount' => 3000, 'method' => 'bank_transfer'])->assertSessionHasErrors('proof_image');
+    ($this->collectFrom)($rental, ['amount' => 3000, 'method' => 'bank_transfer', 'paid_on' => '2026-10-15', 'reference' => 'FT-2210', ...($this->proof)()])->assertSessionHasNoErrors();
+    $transfer = $rental->payments()->sole();
+
+    expect($transfer->awaitsVerification())->toBeTrue()
+        ->and($transfer->paid_on->toDateString())->toBe('2026-10-15')
+        ->and($transfer->reference)->toBe('FT-2210')
+        ->and($transfer->proof_image_path)->not->toBeNull();
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->where('summary.income.transfers', 0)
+        ->where('summary.income.notVerified', 3000)
+        ->where('summary.cash.toCollect', 0)
+        ->where('can.verifyBank', false)
+    );
+    $this->actingAs($this->user)->post(route('rental-payments.verify', $transfer))->assertForbidden();
+
+    $this->actingAs($admin)->post(route('rental-payments.verify', $transfer))->assertSessionHasNoErrors();
+    expect($transfer->fresh())->verified_by->toBe($admin->id);
+    ($this->page)()->assertInertia(fn (Assert $page) => $page->where('summary.income.transfers', 3000)->where('summary.income.notVerified', 0));
+
+    $this->actingAs($admin)->post(route('rental-payments.send-back', $transfer), ['reason' => 'Not in the statement.'])->assertSessionHasNoErrors();
+    expect($transfer->fresh())->status->toBe('void')->sent_back_by->toBe($admin->id)->void_reason->toBe('Not in the statement.');
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->has('incoming.bankReceipts', 0)
+        ->missing('incoming.sentBack')
+        ->where('incoming.rentals.0.id', $rental->id)
+        ->where('incoming.rentals.0.statement.toPay', 3000)
+        ->where('summary.income.transfers', 0)
+        ->where('summary.cash.toCollect', 3000)
+    );
+
+    // Even one an admin records comes in as submitted, waiting to be approved.
+    expect($rental->recordPayment(['paid_on' => '2026-10-17', 'amount' => 100, 'purpose' => 'rent', 'method' => 'bank_transfer'], $admin)->awaitsVerification())->toBeTrue();
+});
+
+test('each section of the page has its own permission: a camp boss works only in unpaid amounts & cash unless given more', function () {
+    $boss = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
+    $boss->properties()->sync([$this->property->id]);
+    $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
+    $sections = fn (User $user) => collect($this->actingAs($user)->get(route('properties.payments', $this->property))->assertOk()->inertiaProps('can'))
+        ->only(['manageContractCheques', 'verifyBank', 'workUnpaidCash'])
+        ->all();
+
+    expect($sections($boss))->toEqual(['manageContractCheques' => false, 'verifyBank' => false, 'workUnpaidCash' => true])
+        ->and($sections($admin))->toEqual(['manageContractCheques' => true, 'verifyBank' => true, 'workUnpaidCash' => true]);
+
+    $boss->forceFill(['permissions' => ['properties.view', 'property_payments.view', 'property_payments.contract_cheques', 'property_payments.short_term_bank', 'cheques.status', 'rent_collections.create']])->save();
+
+    expect($sections($boss->fresh()))->toEqual(['manageContractCheques' => true, 'verifyBank' => true, 'workUnpaidCash' => false]);
+
+    $rental = RoomRental::factory()->forRooms(($this->room)('R-8'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000]);
+
+    $this->actingAs($boss->fresh())
+        ->post(route('properties.billing.store', $this->property), ['account' => 'rental', 'account_id' => $rental->id, 'through' => '2026-10-31', 'amount' => 500, 'method' => 'cash'])
+        ->assertForbidden();
+});
+
+test('each payments out section has its own view and edit permission, and one not viewed is left out', function () {
+    $job = ($this->job)('2026-10-10', ['amount' => 450, 'payment_method' => 'cash', 'paid_on' => '2026-10-10']);
+    $out = fn () => ($this->page)()->inertiaProps();
+
+    // The default: everything, for an account with every permission.
+    expect($out()['can']['out']['cash'])->toBe(['view' => true, 'edit' => true]);
+
+    $this->user->forceFill(['user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id, 'permissions' => ['properties.view', 'property_payments.view', 'out_cash.view', 'out_expenses.view', 'out_expenses.edit']])->save();
+    $this->user->properties()->sync([$this->property->id]);
+    $this->user = $this->user->fresh();
+
+    $props = $out();
+    expect($props['can']['out'])->toEqual([
+        'agreements' => ['view' => false, 'edit' => false],
+        'utilities' => ['view' => false, 'edit' => false],
+        'bank' => ['view' => false, 'edit' => false],
+        'cash' => ['view' => true, 'edit' => false],
+        'expenses' => ['view' => true, 'edit' => true],
+    ])
+        ->and(collect($props['outgoing']['cashBills'])->pluck('id')->all())->toBe([$job->id])
+        ->and($props['outgoing']['bankBills'])->toBe([])
+        ->and($props['outgoing']['meters'])->toBe([])
+        ->and($props['outgoing']['agreements'])->toBe([]);
+});
+
+test('only an admin can confirm cash received, never a camp boss even with it ticked', function () {
     $rental = RoomRental::factory()->forRooms(($this->room)('R-7'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000]);
     $cash = $rental->recordPayment(['paid_on' => '2026-10-05', 'amount' => 800, 'purpose' => 'rent', 'method' => 'cash']);
 
@@ -558,7 +691,60 @@ test('only an admin can confirm cash received', function () {
         ->post(route('properties.cash-handover.store', $this->property), ['receipts' => [$cash->id]])
         ->assertForbidden();
 
+    $boss = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
+    $boss->properties()->sync([$this->property->id]);
+    $boss->forceFill(['permissions' => ['properties.view', 'property_payments.view', 'property_payments.confirm_cash']])->save();
+
+    $this->actingAs($boss)->get(route('properties.payments', $this->property))->assertOk()->assertInertia(fn (Assert $page) => $page->where('can.confirmCash', false));
+    $this->actingAs($boss)
+        ->post(route('properties.cash-handover.store', $this->property), ['receipts' => [$cash->id]])
+        ->assertForbidden();
+
     expect($cash->fresh()->handed_over_at)->toBeNull();
+});
+
+test('a collected contract cheque settled by cash instead is paid on the contract, kept in the office, then handed back', function () {
+    $contract = Contract::factory()->active()->create(['client_id' => ($this->client)('Al Hajar Contracting')->id, 'start_date' => '2026-08-01', 'end_date' => '2027-07-31']);
+    ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $this->property->id, 'unit_type' => 'room', 'room_id' => ($this->room)('R-1')->id, 'monthly_rate' => 2000]);
+    $cheque = Cheque::factory()->forAgreement($contract)->held()->create(['sequence' => 3, 'cheque_date' => '2026-10-01', 'amount' => 2000, 'cheque_number' => '771204']);
+    $pending = Cheque::factory()->forAgreement($contract)->create(['sequence' => 4, 'cheque_date' => '2026-11-01', 'amount' => 2000]);
+
+    $settle = fn (Cheque $cheque) => $this->actingAs($this->user)->post(route('cheques.settle-otherwise', $cheque), [
+        'method' => 'cash',
+        'date' => '2026-10-16',
+        'custody' => 'office',
+        'proof' => UploadedFile::fake()->image('receipt.jpg'),
+    ]);
+
+    $settle($cheque)->assertSessionHasNoErrors();
+    // Only a collected or submitted cheque can be settled another way.
+    $settle($pending)->assertSessionHasErrors('cheque');
+
+    $cheque->refresh();
+    expect($cheque->status)->toBe('returned')
+        ->and($cheque->settled_by)->toBe('cash')
+        ->and($cheque->custody)->toBe('office')
+        ->and($cheque->payment)->not->toBeNull()
+        ->and($cheque->payment->method)->toBe('cash')
+        ->and($cheque->payment->cheque_number)->toBeNull()
+        ->and((float) $cheque->payment->amount)->toBe(2000.0)
+        ->and($cheque->payment->contract_id)->toBe($contract->id);
+    Storage::disk(Cheque::IMAGE_DISK)->assertExists($cheque->settlement_proof_path);
+
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->has('incoming.contractCheques', 0)
+        ->has('incoming.settledCheques', 1)
+        ->where('incoming.settledCheques.0.settlement.by', 'cash')
+        ->where('incoming.settledCheques.0.settlement.custody', 'office')
+        ->where('summary.cheques.received.amount', 2000)
+        ->where('summary.cheques.settled.amount', 2000)
+        ->where('summary.cheques.failed.amount', 0)
+        ->where('summary.income.chequesSettled', 2000));
+
+    $this->actingAs($this->user)->post(route('cheques.hand-back', $cheque), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
+    expect($cheque->fresh()->custody)->toBe('client')
+        ->and($cheque->updates()->pluck('note')->filter()->values()->all())->toContain('Cheque handed back to the client');
+    $this->actingAs($this->user)->post(route('cheques.hand-back', $cheque), ['date' => '2026-10-17'])->assertSessionHasErrors('cheque');
 });
 
 test('hides another company\'s property', function () {

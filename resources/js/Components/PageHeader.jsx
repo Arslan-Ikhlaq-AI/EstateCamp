@@ -24,13 +24,13 @@ export default function PageHeader({ breadcrumbs = [], title, count, badge, desc
                 {Icon && (
                     <span
                         aria-hidden="true"
-                        className="hidden size-13 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand-cyan to-brand-navy text-white shadow-lg shadow-brand-navy/20 inset-ring inset-ring-white/20 sm:flex rtl:bg-linear-to-bl"
+                        className="hidden size-13 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand-cyan to-brand-blue text-white shadow-lg shadow-brand-blue/25 inset-ring inset-ring-white/20 sm:flex rtl:bg-linear-to-bl"
                     >
                         <Icon className="size-6" />
                     </span>
                 )}
                 <div className="flex min-w-0 flex-col gap-1">
-                    <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-heading text-2xl font-bold tracking-tight sm:text-[1.875rem] sm:leading-10">
+                    <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-display text-[1.625rem] leading-tight font-extrabold tracking-[-0.03em] text-heading sm:text-[2rem] sm:leading-10">
                         <span dir="auto" className="min-w-0 break-words">{title}</span>
                         {count !== undefined && count !== null && (
                             <Badge variant="info" className="h-7 rounded-lg px-2.5 text-[0.875rem] font-semibold tabular-nums">
@@ -39,7 +39,7 @@ export default function PageHeader({ breadcrumbs = [], title, count, badge, desc
                         )}
                         {badge}
                     </h1>
-                    {description && <div className="max-w-3xl text-[0.9375rem] text-pretty text-muted-foreground">{description}</div>}
+                    {description && <div className="max-w-3xl text-[0.9375rem] leading-relaxed text-pretty text-muted-foreground">{description}</div>}
                 </div>
             </div>
             {actions && <div className={cn('flex flex-wrap items-center gap-2 sm:max-w-[60%] sm:justify-end', actionsClassName)}>{actions}</div>}

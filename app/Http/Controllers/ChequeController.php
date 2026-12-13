@@ -6,7 +6,10 @@ use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\ChequeBulkStatusRequest;
 use App\Http\Requests\ChequeDetailsRequest;
+use App\Http\Requests\ChequeHandBackRequest;
+use App\Http\Requests\ChequeReopenRequest;
 use App\Http\Requests\ChequeReplaceRequest;
+use App\Http\Requests\ChequeSettleOtherwiseRequest;
 use App\Http\Requests\ChequeSettleRequest;
 use App\Http\Requests\ChequeStatusChangeRequest;
 use App\Models\Cheque;
@@ -23,7 +26,9 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -41,15 +46,15 @@ class ChequeController extends Controller
 {
     use FiltersByPeriod, ListsRecords;
 
-    public const DUE_FILTERS = ['overdue', 'this_week', 'next_30_days', 'to_collect'];
+    public const DUE_FILTERS = ['overdue', 'this_week', 'next_30_days'];
 
     /**
      * List the cheques: those still to deal with first, soonest dated on top.
      * A period narrows them to those dated in it; `party` to the cheques of
      * chosen clients, tenants or landlords (`client:12`, `landlord:3`). The
-     * status filter holds the slugs of the company's cheque statuses; links
-     * from elsewhere can ask for a `stage` instead, which becomes the slugs
-     * of that stage's statuses.
+     * status filter holds the shown statuses (pending, cleared, bounced,
+     * cancelled); links from elsewhere can ask for a `stage` instead, which
+     * becomes the status it is shown as.
      */
     public function index(Request $request): Response
     {
@@ -59,12 +64,11 @@ class ChequeController extends Controller
             return Inertia::render('Cheques/Index', ['company' => null]);
         }
 
-        $statuses = ChequeStatus::query()->orderBy('sort_order')->orderBy('name')->get();
         $period = $this->periodFilter($request);
         $filters = [
             ...$this->listFilters($request, [
                 'direction' => Cheque::DIRECTIONS,
-                'status' => $statuses->pluck('slug')->all(),
+                'status' => Cheque::SHOWN_STATUSES,
                 'due' => self::DUE_FILTERS,
                 'purpose' => Cheque::PURPOSES,
                 'party' => null,
@@ -75,12 +79,9 @@ class ChequeController extends Controller
         $stages = $this->listFilters($request, ['stage' => Cheque::STATUSES])['stage'];
 
         if ($stages !== []) {
-            $filters['status'] = array_values(array_unique([...$filters['status'], ...$statuses->whereIn('stage', $stages)->pluck('slug')->all()]));
+            $filters['status'] = array_values(array_unique([...$filters['status'], ...array_map(fn (string $stage) => Cheque::SHOWN_AS[$stage], $stages)]));
         }
 
-        $listedStatuses = count($filters['direction']) === 1
-            ? $statuses->filter(fn (ChequeStatus $status) => in_array($filters['direction'][0], $status->directions(), true))
-            : $statuses;
         $dueQuery = fn () => $this->filteredQuery($company, $filters, $period, except: 'due');
 
         return Inertia::render('Cheques/Index', [
@@ -88,7 +89,7 @@ class ChequeController extends Controller
             'filters' => $filters,
             'period' => $period,
             'facets' => [
-                'status' => $this->statusFacet($listedStatuses, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'status'), 'cheque_status_id')),
+                'status' => $this->statusFacet($this->countBy($this->filteredQuery($company, $filters, $period, except: 'status'), 'status')),
                 'due' => array_map(fn (string $due) => ['value' => $due, 'count' => $this->whereDue($dueQuery(), $due)->count()], self::DUE_FILTERS),
                 'purpose' => $this->facetOptions(Cheque::PURPOSES, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'purpose'), 'purpose')),
                 'party' => $this->partyFacet($company, $filters, $period),
@@ -140,22 +141,77 @@ class ChequeController extends Controller
     }
 
     /**
-     * Mark a cheque's money as moved in one step: a client's cheque cashed
-     * (deposited first when it is still in hand), or one the company handed
-     * over paid.
+     * Approve a cheque in one step: its money moved, recorded as the
+     * client's payment or the tenant's receipt when it was received.
      */
     public function settle(ChequeSettleRequest $request, Cheque $cheque): RedirectResponse
     {
         $cheque->settle($request->date('date'), $request->validated('note'), $request->user());
 
         $message = match (true) {
-            $cheque->payment !== null => "Cheque {$this->label($cheque)} was cashed and recorded as payment {$cheque->payment->payment_number}.",
-            $cheque->rentalPayment !== null => "Cheque {$this->label($cheque)} was cashed and recorded as receipt {$cheque->rentalPayment->receipt_number}.",
-            $cheque->direction === 'received' => "Cheque {$this->label($cheque)} was cashed.",
-            default => "Cheque {$this->label($cheque)} was paid.",
+            $cheque->payment !== null => "Cheque {$this->label($cheque)} was approved and recorded as payment {$cheque->payment->payment_number}.",
+            $cheque->rentalPayment !== null => "Cheque {$this->label($cheque)} was approved and recorded as receipt {$cheque->rentalPayment->receipt_number}.",
+            default => "Cheque {$this->label($cheque)} was approved.",
         };
 
         return back()->with('success', $message);
+    }
+
+    /**
+     * Settle a client contract cheque by cash or bank transfer instead: the
+     * payment is recorded on the contract and the cheque kept in the office
+     * or handed back.
+     */
+    public function settleOtherwise(ChequeSettleOtherwiseRequest $request, Cheque $cheque): RedirectResponse
+    {
+        $cheque->settleOtherwise(
+            $request->validated('method'),
+            $request->date('date'),
+            $request->validated('custody'),
+            $request->file('proof'),
+            $request->validated('note'),
+            $request->user(),
+        );
+
+        $how = $request->validated('method') === 'cash' ? 'cash' : 'bank transfer';
+        $payment = $cheque->payment()->value('payment_number');
+
+        return back()->with('success', "Cheque {$this->label($cheque)} was settled by {$how} and recorded as payment {$payment}.");
+    }
+
+    /**
+     * Hand a settled cheque kept in the office back to the client.
+     */
+    public function handBack(ChequeHandBackRequest $request, Cheque $cheque): RedirectResponse
+    {
+        $cheque->handBackToClient($request->date('date'), $request->validated('note'), $request->user());
+
+        return back()->with('success', "Cheque {$this->label($cheque)} was handed back to the client.");
+    }
+
+    /**
+     * The proof of a cheque settled by cash or transfer, for the company's own users only.
+     */
+    public function settlementProof(Request $request, Cheque $cheque): StreamedResponse
+    {
+        $this->ensureSameCompany($request, $cheque);
+
+        $path = $cheque->settlement_proof_path;
+
+        abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
+
+        return Storage::disk(Cheque::IMAGE_DISK)->response($path, $cheque->settlement_proof_name, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    /**
+     * Take a cheque approved or bounced by mistake back to pending,
+     * undoing the payment made from it. For super admins only.
+     */
+    public function reopen(ChequeReopenRequest $request, Cheque $cheque): RedirectResponse
+    {
+        $cheque->reopen($request->date('date'), $request->validated('note'), $request->user());
+
+        return back()->with('success', "Cheque {$this->label($cheque)} is pending again.");
     }
 
     /**
@@ -171,6 +227,13 @@ class ChequeController extends Controller
         $left = 0;
 
         foreach ($request->cheques() as $cheque) {
+            // Putting a cheque back a step is done one cheque at a time.
+            if ($cheque->stepsBackTo($status)) {
+                $left++;
+
+                continue;
+            }
+
             try {
                 $cheque->moveTo($status, $request->date('date'), $request->validated('note'), $request->validated('reason'), $request->user());
                 $moved++;
@@ -213,7 +276,28 @@ class ChequeController extends Controller
 
         abort_unless($path && Storage::disk(Cheque::IMAGE_DISK)->exists($path), 404);
 
+        if ($request->boolean('download')) {
+            return Storage::disk(Cheque::IMAGE_DISK)->download($path, $cheque->photoFileName()."-{$side}.".(pathinfo($path, PATHINFO_EXTENSION) ?: 'jpg'));
+        }
+
         return Storage::disk(Cheque::IMAGE_DISK)->response($path, null, ['Cache-Control' => 'private, max-age=3600']);
+    }
+
+    /**
+     * Both photos of a cheque on one page of a PDF, as a download.
+     */
+    public function imagesPdf(Request $request, Cheque $cheque): HttpResponse
+    {
+        $this->ensureSameCompany($request, $cheque);
+
+        $pdf = $cheque->photosPdf();
+
+        abort_if($pdf === null, 404);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$cheque->photoFileName().'.pdf"',
+        ]);
     }
 
     /**
@@ -318,6 +402,7 @@ class ChequeController extends Controller
     /**
      * The cheque statuses offered when updating cheques, in order, with the
      * stage each means and which cheques (received, issued) it applies to.
+     * Only those shown: pending, approved, bounced and cancelled.
      *
      * @return list<array<string, mixed>>
      */
@@ -325,6 +410,7 @@ class ChequeController extends Controller
     {
         return ChequeStatus::query()
             ->where('is_active', true)
+            ->whereIn('stage', Cheque::SHOWN_STATUSES)
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
@@ -341,6 +427,7 @@ class ChequeController extends Controller
     {
         $agreement = $cheque->chequeable;
         $version = $cheque->updated_at?->timestamp;
+
         $receipt = match (true) {
             $cheque->payment !== null => ['id' => $cheque->payment->id, 'payment_number' => $cheque->payment->payment_number, 'url' => route('payments.show', $cheque->payment->id)],
             $cheque->rentalPayment !== null => ['id' => $cheque->rentalPayment->id, 'payment_number' => $cheque->rentalPayment->receipt_number, 'url' => route('rental-payments.show', $cheque->rentalPayment->id)],
@@ -372,9 +459,20 @@ class ChequeController extends Controller
             'frontImageUrl' => $cheque->front_image_path ? route('cheques.image', [$cheque, 'front', 'v' => $version]) : null,
             'backImageUrl' => $cheque->back_image_path ? route('cheques.image', [$cheque, 'back', 'v' => $version]) : null,
             'actions' => $cheque->allowedActions(),
+            'backTo' => $cheque->stagesBack(),
             'canEdit' => $cheque->isEditable(),
             'canReplace' => $cheque->status === 'bounced' && $cheque->replacement === null,
             'canSettle' => $cheque->canBeSettled(),
+            'canSettleOtherwise' => $cheque->canBeSettledOtherwise(),
+            'settlement' => $cheque->isSettledOtherwise() ? [
+                'by' => $cheque->settled_by,
+                'on' => $cheque->settled_on?->toDateString(),
+                'custody' => $cheque->custody,
+                'returnedOn' => $cheque->returned_to_client_on?->toDateString(),
+                'proofUrl' => $cheque->settlement_proof_path ? route('cheques.settlement-proof', [$cheque, 'v' => $version]) : null,
+            ] : null,
+            // Only a super admin takes a cheque back to pending.
+            'canReopen' => $cheque->canBeReopened() && Gate::allows('put-cheques-straight'),
             'replacesId' => $cheque->replaces_id,
             'replacementId' => $cheque->replacement?->id,
             'payment' => $receipt,
@@ -444,8 +542,9 @@ class ChequeController extends Controller
     }
 
     /**
-     * Headline figures across every cheque: what to bank, what is in hand,
-     * what goes out soon and what bounced.
+     * Headline figures across every cheque: what is pending from clients
+     * (and of that, overdue or due in the next 30 days), what goes out
+     * soon, what bounced and what was approved this month.
      *
      * @return array<string, array{count: int, amount: float}>
      */
@@ -455,39 +554,28 @@ class ChequeController extends Controller
         $today = today();
 
         return [
-            'toDeposit' => $totals($company->cheques()->where('direction', 'received')->where('status', 'received')->whereDate('cheque_date', '<=', $today)),
-            'inHand' => $totals($company->cheques()->where('direction', 'received')->where('status', 'received')->whereDate('cheque_date', '>', $today)),
-            'atBank' => $totals($company->cheques()->where('direction', 'received')->where('status', 'deposited')),
-            'toCollect' => $totals($company->cheques()->where('direction', 'received')->where('status', 'pending')->whereDate('cheque_date', '<=', $today->copy()->addDays(30))),
-            'dueToPay' => $totals($company->cheques()->where('direction', 'issued')->whereIn('status', ['pending', 'issued'])->whereDate('cheque_date', '<=', $today->copy()->addDays(30))),
-            'toWrite' => $totals($company->cheques()->where('direction', 'issued')->where('status', 'pending')->whereDate('cheque_date', '<=', $today->copy()->addDays(30))),
+            'pending' => $totals($company->cheques()->where('direction', 'received')->open()),
+            'overdue' => $totals($company->cheques()->where('direction', 'received')->open()->whereDate('cheque_date', '<', $today)),
+            'upcoming' => $totals($company->cheques()->where('direction', 'received')->open()->whereBetween('cheque_date', [$today, $today->copy()->addDays(30)])),
+            'dueToPay' => $totals($company->cheques()->where('direction', 'issued')->open()->whereDate('cheque_date', '<=', $today->copy()->addDays(30))),
             'bounced' => $totals($company->cheques()->where('status', 'bounced')->whereDoesntHave('replacement')),
             'clearedThisMonth' => $totals($company->cheques()->where('direction', 'received')->where('status', 'cleared')->whereBetween('cleared_on', [$today->copy()->startOfMonth(), $today])),
         ];
     }
 
     /**
-     * The cheque statuses as filter options, by slug, with each one's name,
-     * colour and stage and how many listed cheques are in it. A switched-off
-     * status is listed only while cheques are in it.
+     * The shown statuses (pending, collected, approved, bounced, cancelled) as filter
+     * options, with how many listed cheques are in each.
      *
-     * @param  Collection<int, ChequeStatus>  $statuses
-     * @param  Collection<array-key, int>  $counts  by status id
-     * @return list<array<string, mixed>>
+     * @param  Collection<array-key, int>  $counts  by stage
+     * @return list<array{value: string, count: int}>
      */
-    private function statusFacet(Collection $statuses, Collection $counts): array
+    private function statusFacet(Collection $counts): array
     {
-        return $statuses
-            ->filter(fn (ChequeStatus $status) => $status->is_active || $counts->get($status->id, 0) > 0)
-            ->map(fn (ChequeStatus $status) => [
-                'value' => $status->slug,
-                'label' => $status->name,
-                'color' => $status->color,
-                'stage' => $status->stage,
-                'count' => $counts->get($status->id, 0),
-            ])
-            ->values()
-            ->all();
+        return array_map(fn (string $shown) => [
+            'value' => $shown,
+            'count' => (int) $counts->only(Cheque::stagesShownAs([$shown]))->sum(),
+        ], Cheque::SHOWN_STATUSES);
     }
 
     /**
@@ -601,7 +689,7 @@ class ChequeController extends Controller
                 }
             }))
             ->when($filters['direction'] !== [], fn (Builder $query) => $query->whereIn('direction', $filters['direction']))
-            ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query->whereIn('cheque_status_id', ChequeStatus::query()->whereIn('slug', $filters['status'])->select('id')))
+            ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query->whereIn('status', Cheque::stagesShownAs($filters['status'])))
             ->when($except !== 'purpose' && $filters['purpose'] !== [], fn (Builder $query) => $query->whereIn('purpose', $filters['purpose']))
             ->when($except !== 'due' && $filters['due'] !== [], fn (Builder $query) => $query->where(function (Builder $query) use ($filters) {
                 foreach ($filters['due'] as $due) {
@@ -621,10 +709,9 @@ class ChequeController extends Controller
         $today = today();
 
         return match ($due) {
-            'overdue' => $query->whereIn('status', ['pending', 'received'])->whereDate('cheque_date', '<', $today),
+            'overdue' => $query->open()->whereDate('cheque_date', '<', $today),
             'this_week' => $query->open()->whereBetween('cheque_date', [$today, $today->copy()->addDays(7)]),
-            'next_30_days' => $query->open()->whereBetween('cheque_date', [$today, $today->copy()->addDays(30)]),
-            default => $query->where('status', 'pending')->whereDate('cheque_date', '<=', $today->copy()->addDays(30)),
+            default => $query->open()->whereBetween('cheque_date', [$today, $today->copy()->addDays(30)]),
         };
     }
 

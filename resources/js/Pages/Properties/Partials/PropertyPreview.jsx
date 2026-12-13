@@ -102,6 +102,9 @@ export default function PropertyPreview({ data, coverUrl, propertyTypes, landlor
                     {isLeased && data.lease_start_date && data.lease_end_date && (
                         <Row icon={CalendarRangeIcon}>
                             {formatDate(data.lease_start_date)} – {formatDate(data.lease_end_date)}
+                            {Number(data.rent_free_months) > 0 && (
+                                <span className="text-success"> · {t('leasing.rentFree.badge', { count: Number(data.rent_free_months) })}</span>
+                            )}
                         </Row>
                     )}
                     {size.length > 0 && <Row icon={LayersIcon}>{size.join(' · ')}</Row>}

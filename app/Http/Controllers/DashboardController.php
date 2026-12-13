@@ -158,11 +158,11 @@ class DashboardController extends Controller
      */
     private function finance(Company $company): array
     {
-        $open = fn () => $company->invoices()->whereIn('status', ['issued', 'partially_paid']);
+        $open = fn () => $company->invoices()->ofContracts()->whereIn('status', ['issued', 'partially_paid']);
         $overdue = fn () => $open()->whereDate('due_date', '<', today());
         $start = today()->startOfMonth()->subMonths(self::TREND_MONTHS - 1);
 
-        $invoiced = $company->invoices()
+        $invoiced = $company->invoices()->ofContracts()
             ->whereNot('status', 'void')
             ->whereDate('issue_date', '>=', $start)
             ->get(['issue_date', 'total'])
@@ -266,7 +266,7 @@ class DashboardController extends Controller
      */
     private function invoiceStatus(Company $company): array
     {
-        $invoices = $company->invoices()->whereNot('status', 'void')->get(['status', 'due_date']);
+        $invoices = $company->invoices()->ofContracts()->whereNot('status', 'void')->get(['status', 'due_date']);
         $isOverdue = fn (Invoice $invoice) => $invoice->status !== 'paid' && $invoice->due_date->isBefore(today());
 
         return [
@@ -285,7 +285,7 @@ class DashboardController extends Controller
      */
     private function topDebtors(Company $company): array
     {
-        return $company->invoices()
+        return $company->invoices()->ofContracts()
             ->whereIn('status', ['issued', 'partially_paid'])
             ->with('client:id,name')
             ->get(['id', 'client_id', 'total', 'amount_paid', 'due_date'])
@@ -339,7 +339,7 @@ class DashboardController extends Controller
                 'url' => route('payments.show', $payment),
             ]));
 
-        $invoices = $company->invoices()
+        $invoices = $company->invoices()->ofContracts()
             ->with('client:id,name')
             ->whereNot('status', 'void')
             ->whereDate('issue_date', '<=', today())

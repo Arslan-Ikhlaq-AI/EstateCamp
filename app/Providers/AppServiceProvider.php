@@ -8,6 +8,7 @@ use App\Models\Deposit;
 use App\Models\ExtraIncome;
 use App\Models\HeadLease;
 use App\Models\MaintenanceContract;
+use App\Models\PropertyIncome;
 use App\Models\RoomRental;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -43,6 +44,7 @@ class AppServiceProvider extends ServiceProvider
             'extra_income' => ExtraIncome::class,
             'head_lease' => HeadLease::class,
             'maintenance_contract' => MaintenanceContract::class,
+            'property_income' => PropertyIncome::class,
             'room_rental' => RoomRental::class,
         ]);
 
@@ -73,6 +75,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-admin-dashboard', fn (User $user): bool => (bool) $user->is_admin);
         // Adding to the configuration lists: platform admins, and a company's super admins for their company.
         Gate::define('manage-configuration', fn (User $user): bool => $user->hasFullAccess());
+        // Taking an approved or bounced cheque back to pending: super admins.
+        Gate::define('put-cheques-straight', fn (User $user): bool => $user->hasFullAccess());
 
         // Whether a staff member's sign-in reaches beyond the staff pages; only such a sign-in may open them to another.
         Gate::define('use-app', fn (User $user): bool => $user->canUseApp());

@@ -25,6 +25,7 @@ import {
     TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
 import {
     ArrowDownNarrowWideIcon,
     ArrowDownWideNarrowIcon,
@@ -69,9 +70,14 @@ export function ListSearch({ id, value, onChange, placeholder, label, isLoading,
     }, [id]);
 
     return (
-        <InputGroup className={className}>
+        <InputGroup
+            className={cn(
+                'h-9 rounded-full border-slate-200 bg-card ps-1 shadow-[0_1px_2px_rgb(11_26_92/0.05)] has-[[data-slot=input-group-control]:focus-visible]:border-brand-blue/40 dark:border-border [&_input]:font-medium [&_input]:placeholder:font-normal [&_input]:placeholder:text-slate-400',
+                className,
+            )}
+        >
             <InputGroupAddon>
-                <SearchIcon />
+                <SearchIcon className="text-brand-royal dark:text-brand-cyan" />
             </InputGroupAddon>
             <InputGroupInput
                 id={id}
@@ -109,10 +115,10 @@ export function SortMenu({ options, sort, direction, onSortChange }) {
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" />}>
+            <DropdownMenuTrigger render={<Button variant="outline" className="h-9 rounded-full border-slate-200 bg-card px-3.5 font-semibold text-slate-700 shadow-[0_1px_2px_rgb(11_26_92/0.05)] hover:border-brand-blue/30 hover:bg-blue-50 hover:text-brand-royal aria-expanded:border-brand-blue/30 aria-expanded:bg-blue-50 aria-expanded:text-brand-royal dark:border-border dark:text-foreground [&_svg]:text-brand-royal dark:[&_svg]:text-brand-cyan" />}>
                 <ArrowUpDownIcon data-icon="inline-start" />
                 <span className="hidden xl:inline">{t('properties.toolbar.sort')}:</span>
-                <span className="font-normal text-muted-foreground xl:-ms-0.5">{current?.label}</span>
+                <span className="font-semibold text-brand-royal xl:-ms-0.5 dark:text-brand-cyan">{current?.label}</span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuGroup>
@@ -152,7 +158,7 @@ export function ColumnsMenu({ columns, hiddenColumns, onHiddenColumnsChange }) {
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" aria-label={t('properties.toolbar.columns')} />}>
+            <DropdownMenuTrigger render={<Button variant="outline" className="h-9 rounded-full border-slate-200 bg-card px-3.5 font-semibold text-slate-700 shadow-[0_1px_2px_rgb(11_26_92/0.05)] hover:border-brand-blue/30 hover:bg-blue-50 hover:text-brand-royal aria-expanded:border-brand-blue/30 aria-expanded:bg-blue-50 aria-expanded:text-brand-royal dark:border-border dark:text-foreground [&_svg]:text-brand-royal dark:[&_svg]:text-brand-cyan" aria-label={t('properties.toolbar.columns')} />}>
                 <Columns3Icon data-icon="inline-start" />
                 <span className="hidden 2xl:inline">{t('properties.toolbar.columns')}</span>
             </DropdownMenuTrigger>
@@ -191,14 +197,22 @@ export function LayoutToggle({ layout, onLayoutChange }) {
     return (
         <ToggleGroup
             aria-label={t('properties.toolbar.layout')}
-            variant="outline"
             spacing={0}
             value={[layout]}
             onValueChange={([value]) => value && onLayoutChange(value)}
+            className="gap-0.5 rounded-full bg-card p-0.5 shadow-[0_1px_2px_rgb(11_26_92/0.05)] ring-1 ring-slate-200 dark:ring-border"
         >
             {layouts.map(({ value, icon: Icon, label }) => (
                 <Tooltip key={value}>
-                    <TooltipTrigger render={<ToggleGroupItem value={value} aria-label={label} />}>
+                    <TooltipTrigger
+                        render={
+                            <ToggleGroupItem
+                                value={value}
+                                aria-label={label}
+                                className="size-8 min-w-8 rounded-full! px-0 text-slate-500 hover:bg-blue-50 hover:text-brand-royal aria-pressed:bg-brand-royal aria-pressed:text-white aria-pressed:shadow-md aria-pressed:shadow-brand-royal/25 aria-pressed:hover:bg-brand-royal dark:aria-pressed:bg-brand-cyan dark:aria-pressed:text-brand-navy"
+                            />
+                        }
+                    >
                         <Icon />
                     </TooltipTrigger>
                     <TooltipContent>{label}</TooltipContent>

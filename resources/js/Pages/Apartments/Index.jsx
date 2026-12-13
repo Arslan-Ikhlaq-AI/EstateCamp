@@ -10,7 +10,7 @@ import {
 } from '@/Components/ListToolbar';
 import PageHeader from '@/Components/PageHeader';
 import { NoCompany } from '@/Components/RecordList';
-import StatCard from '@/Components/StatCard';
+import FigureCard from '@/Components/FigureCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardFooter } from '@/components/ui/card';
@@ -64,29 +64,32 @@ function ApartmentStats({ summary, currency }) {
     const { t, formatNumber, formatPercent, formatCurrency } = useTranslation();
 
     return (
-        <section aria-label={t('apartmentList.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard
+        <section aria-label={t('apartmentList.stats.label')} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <FigureCard
                 icon={HouseIcon}
+                tone="royal"
                 label={t('apartmentList.stats.apartments')}
                 value={formatNumber(summary.apartments)}
                 detail={t('apartmentList.stats.apartmentsDetail', { reserved: summary.reserved, maintenance: summary.maintenance })}
             />
-            <StatCard
+            <FigureCard
                 icon={PercentIcon}
+                tone="emerald"
                 label={t('apartmentList.stats.occupancy')}
                 value={summary.occupancyRate === null ? '—' : formatPercent(summary.occupancyRate)}
                 meter={summary.occupancyRate ?? 0}
                 detail={t('apartmentList.stats.occupancyDetail', { occupied: summary.occupied, total: summary.inService })}
             />
-            <StatCard
+            <FigureCard
                 icon={DoorOpenIcon}
-                tone={summary.vacant > 0 ? 'success' : 'primary'}
+                tone="sky"
                 label={t('apartmentList.stats.vacant')}
                 value={formatNumber(summary.vacant)}
                 detail={t('apartmentList.stats.vacantDetail')}
             />
-            <StatCard
+            <FigureCard
                 icon={BanknoteIcon}
+                tone="amber"
                 label={t('apartmentList.stats.rentRoll')}
                 value={formatCurrency(summary.rentRoll, currency)}
                 detail={t('apartmentList.stats.rentRollDetail')}
@@ -110,12 +113,12 @@ function EmptyState({ hasApartments, onReset }) {
             </EmptyHeader>
             <EmptyContent>
                 {hasApartments ? (
-                    <Button variant="outline" onClick={onReset}>
+                    <Button variant="outline" className="rounded-full px-4" onClick={onReset}>
                         {t('properties.filters.clearAll')}
                     </Button>
                 ) : (
                     can('apartments.create') && (
-                        <Button nativeButton={false} render={<Link href={route('apartments.create')} />}>
+                        <Button nativeButton={false} className="rounded-full px-4" render={<Link href={route('apartments.create')} />}>
                             <PlusIcon data-icon="inline-start" />
                             {t('apartmentList.add')}
                         </Button>
@@ -151,7 +154,7 @@ function ApartmentList({ company, filters, facets, summary, apartments }) {
         content = <EmptyState hasApartments={summary.apartments > 0} onReset={reset} />;
     } else if (layout === 'grid') {
         content = (
-            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:p-6 2xl:grid-cols-3">
+            <div className="grid gap-4 bg-canvas p-4 sm:grid-cols-2 sm:p-5 lg:p-6 2xl:grid-cols-3">
                 {apartments.data.map((apartment) => (
                     <ApartmentCard
                         key={apartment.id}
@@ -175,8 +178,8 @@ function ApartmentList({ company, filters, facets, summary, apartments }) {
     }
 
     return (
-        <Card className="gap-0 py-0">
-            <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 lg:px-6">
+        <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-(--elevated-shadow) ring-slate-200/90 dark:ring-border">
+            <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 py-3 sm:px-5 lg:px-6 dark:border-border dark:bg-white/[0.02]">
                 <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex flex-1 flex-wrap items-center gap-2">
                         <ListSearch
@@ -237,7 +240,7 @@ function ApartmentList({ company, filters, facets, summary, apartments }) {
             </div>
 
             {apartments.total > 0 && (
-                <CardFooter className="bg-transparent px-4 py-3 sm:px-5 lg:px-6">
+                <CardFooter className="border-slate-200/80 bg-card px-4 py-3 sm:px-5 lg:px-6 dark:border-border">
                     <ListPagination
                         paginator={apartments}
                         perPage={query.perPage}
@@ -266,7 +269,11 @@ export default function Index({ company, filters, facets, summary, apartments })
                 actions={
                     company !== null &&
                     can('apartments.create') && (
-                        <Button nativeButton={false} render={<Link href={route('apartments.create')} />}>
+                        <Button
+                            nativeButton={false}
+                            className="h-11 rounded-full px-6 text-[0.9375rem] font-semibold shadow-lg shadow-brand-royal/25 hover:-translate-y-px hover:shadow-xl hover:shadow-brand-royal/30 motion-reduce:hover:translate-y-0"
+                            render={<Link href={route('apartments.create')} />}
+                        >
                             <PlusIcon data-icon="inline-start" />
                             {t('apartmentList.add')}
                         </Button>

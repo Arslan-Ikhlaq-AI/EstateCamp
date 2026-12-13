@@ -42,7 +42,10 @@ trait HasBillingStatement
      * Record `$amount` received today towards what has fallen due by
      * `$through`; anything beyond it is paid ahead.
      */
-    abstract protected function recordCollection(float $amount, CarbonInterface $through, string $method, ?User $by): Model;
+    /**
+     * @param  array{paid_on?: string, reference?: ?string, notes?: ?string, proof_image?: mixed}  $details
+     */
+    abstract protected function recordCollection(float $amount, CarbonInterface $through, string $method, ?User $by, array $details = []): Model;
 
     /**
      * The last day the agreement can bill for, or null when it has none.
@@ -124,11 +127,16 @@ trait HasBillingStatement
      * shows as credit and comes off the next bill. Two people collecting at
      * once wait for each other.
      *
+     * `$details` adds the day paid, a reference, a note and a proof photo,
+     * where the agreement keeps them.
+     *
+     * @param  array{paid_on?: string, reference?: ?string, notes?: ?string, proof_image?: mixed}  $details
+     *
      * @throws ValidationException When the amount would pay beyond the end of the agreement.
      */
-    public function collectPayment(float $amount, CarbonInterface $through, string $method, ?User $by = null): Model
+    public function collectPayment(float $amount, CarbonInterface $through, string $method, ?User $by = null, array $details = []): Model
     {
-        return DB::transaction(function () use ($amount, $through, $method, $by) {
+        return DB::transaction(function () use ($amount, $through, $method, $by, $details) {
             static::query()->whereKey($this->getKey())->lockForUpdate()->first();
 
             $this->prepareCollection($through);
@@ -140,7 +148,7 @@ trait HasBillingStatement
                     : 'Nothing is left to pay up to the end of the agreement.']);
             }
 
-            return $this->recordCollection(round($amount, 2), $through, $method, $by);
+            return $this->recordCollection(round($amount, 2), $through, $method, $by, $details);
         });
     }
 

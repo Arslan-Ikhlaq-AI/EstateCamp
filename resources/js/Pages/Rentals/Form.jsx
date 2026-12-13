@@ -14,10 +14,15 @@ import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { Building2Icon, CheckIcon, ClockIcon, DoorOpenIcon, InfoIcon, LayersIcon, ListChecksIcon, LockIcon, WalletIcon, XIcon } from 'lucide-react';
+import { BanknoteIcon, Building2Icon, CalendarRangeIcon, CheckIcon, ClockIcon, DoorOpenIcon, InfoIcon, LayersIcon, ListChecksIcon, LockIcon, UserRoundIcon, WalletIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 
 const amount = (value) => Number.parseFloat(value) || 0;
+
+/**
+ * What a month costs: the rent with its VAT, as each monthly invoice charges it.
+ */
+const withVat = (rent, rate) => Math.round(rent * (1 + amount(rate) / 100) * 100) / 100;
 
 /**
  * Quick picks offered when a property has more free rooms than this.
@@ -40,7 +45,8 @@ function standardRent(rooms) {
  */
 function AtAGlance({ data, currency, isEdit, roomCount }) {
     const { t, formatMoney } = useTranslation();
-    const rent = amount(data.monthly_rent);
+    const rent = withVat(amount(data.monthly_rent), data.vat_rate);
+    const vatRate = amount(data.vat_rate);
     const deposit = amount(data.security_deposit);
     const isPaidNow = !isEdit && data.first_payment === 'now';
 
@@ -60,6 +66,12 @@ function AtAGlance({ data, currency, isEdit, roomCount }) {
                         <dt className="text-muted-foreground">{t('finance.rentals.form.summary.everyMonth')}</dt>
                         <dd className="tabular-nums">{formatMoney(rent, currency)}</dd>
                     </div>
+                    {vatRate > 0 && (
+                        <div className="flex items-center justify-between gap-3">
+                            <dt className="text-muted-foreground">{t('finance.rentals.form.summary.vatIncluded', { rate: vatRate })}</dt>
+                            <dd className="tabular-nums">{formatMoney(rent - amount(data.monthly_rent), currency)}</dd>
+                        </div>
+                    )}
                     {roomCount > 1 && (
                         <div className="flex items-center justify-between gap-3">
                             <dt className="text-muted-foreground">{t('finance.rentals.form.summary.perRoom')}</dt>
@@ -243,7 +255,7 @@ function RenterSection({ clients, idTypes, data, setData, errors }) {
     const { t } = useTranslation();
 
     return (
-        <FormSection title={t('finance.rentals.form.renter.title')} description={t('finance.rentals.form.renter.description')}>
+        <FormSection title={t('finance.rentals.form.renter.title')} icon={UserRoundIcon} description={t('finance.rentals.form.renter.description')}>
             <FieldGroup className="grid gap-4 sm:grid-cols-2">
                 <RenterFields clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />
             </FieldGroup>
@@ -275,6 +287,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                   room_ids: defaults?.room_ids ?? [],
                   start_date: todayIso(),
                   monthly_rent: standardRent(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
+                  vat_rate: 0,
                   people_count: sleepsOf(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
                   security_deposit: '',
                   ...extraPaymentValues(),
@@ -294,7 +307,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
     const bind = (field) => ({ id: field, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
     const roomsError = errors.room_ids ?? Object.entries(errors).find(([key]) => key.startsWith('room_ids.'))?.[1];
     const chosenRent = standardRent(rooms.filter((room) => data.room_ids.includes(room.id)));
-    const paidNow = amount(data.monthly_rent);
+    const paidNow = withVat(amount(data.monthly_rent), data.vat_rate);
     const isPaidByCheque = data.payment_method === 'cheque';
     const isPaidByTransfer = data.payment_method === 'bank_transfer';
     const methodHint = { cash: 'cashHint', cheque: 'chequeHint' }[data.payment_method];
@@ -364,7 +377,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                 {!isEdit && <RenterSection clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />}
 
                 {!isEdit && (
-                    <FormSection title={t('finance.rentals.form.rooms.title')} description={t('finance.rentals.form.rooms.description')}>
+                    <FormSection title={t('finance.rentals.form.rooms.title')} icon={DoorOpenIcon} description={t('finance.rentals.form.rooms.description')}>
                         {properties.length === 0 ? (
                             <Alert>
                                 <InfoIcon />
@@ -384,7 +397,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                     </FormSection>
                 )}
 
-                <FormSection title={t('finance.rentals.form.terms.title')} description={t('finance.rentals.form.terms.description')}>
+                <FormSection title={t('finance.rentals.form.terms.title')} icon={CalendarRangeIcon} description={t('finance.rentals.form.terms.description')}>
                     {isEdit && !rental.canChangeRent && (
                         <Alert className="mb-4">
                             <LockIcon />
@@ -400,6 +413,17 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                             currency={currency}
                             suffix={t('finance.rentals.form.perMonth')}
                             description={chosenRent !== '' ? t('finance.rentals.form.rentHint', { amount: formatMoney(chosenRent, currency) }) : undefined}
+                        />
+                        <TextField
+                            {...bind('vat_rate')}
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            max={100}
+                            step="0.01"
+                            label={t('finance.rentals.form.vatRate')}
+                            description={t('finance.rentals.form.vatHint')}
+                            disabled={isEdit && !rental.canChangeRent}
                         />
                         <TextField
                             {...bind('people_count')}
@@ -429,7 +453,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                 />
 
                 {!isEdit && (
-                    <FormSection title={t('finance.rentals.form.payment.title')} description={t('finance.rentals.form.payment.description')}>
+                    <FormSection title={t('finance.rentals.form.payment.title')} icon={BanknoteIcon} description={t('finance.rentals.form.payment.description')}>
                         <FieldGroup className="grid gap-4 sm:grid-cols-2">
                             <ChoiceField
                                 id="first_payment"

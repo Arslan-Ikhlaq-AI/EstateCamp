@@ -594,6 +594,9 @@ class Contract extends Model
             ]);
             $invoice->forceFill([
                 'company_id' => $this->company_id,
+                'kind' => 'contract',
+                'billable_type' => $this->getMorphClass(),
+                'billable_id' => $this->id,
                 'contract_id' => $this->id,
                 'client_id' => $this->client_id,
                 'invoice_number' => Invoice::nextNumber($this->company_id, $issued),
@@ -758,7 +761,7 @@ class Contract extends Model
      * invoices oldest first. What is left over stays on the payment as
      * credit, which settles the contract's next invoices as they are issued.
      */
-    protected function recordCollection(float $amount, CarbonInterface $through, string $method, ?User $by): Payment
+    protected function recordCollection(float $amount, CarbonInterface $through, string $method, ?User $by, array $details = []): Payment
     {
         $receivedOn = today();
         $payment = new Payment(['received_on' => $receivedOn, 'amount' => $amount, 'method' => $method, 'status' => 'cleared', 'reference' => $this->contract_number]);
@@ -785,6 +788,67 @@ class Contract extends Model
         $payment->allocate($amounts);
 
         return $payment;
+    }
+
+    /**
+     * The contract's lines on a room, apartment or shop that have not ended
+     * yet: the ones that move when the client changes unit.
+     *
+     * @return Collection<int, ContractLine>
+     */
+    public function linesStillOn(Room|Apartment|Shop $unit): Collection
+    {
+        return $this->lines()
+            ->where(self::unitColumn($unit), $unit->id)
+            ->whereDate('end_date', '>=', today())
+            ->get();
+    }
+
+    /**
+     * Move the client from one unit to another of the same kind: every line
+     * still on `$from` now rents `$to` at the same rate. Lines that already
+     * ended stay on `$from`. `$to` is priced at the line's rate, `$from`
+     * goes back to vacant when no other contract holds it, and both
+     * rooms recount whether they are occupied.
+     */
+    public function moveUnit(Room|Apartment|Shop $from, Room|Apartment|Shop $to): void
+    {
+        $column = self::unitColumn($from);
+
+        DB::transaction(function () use ($from, $to, $column): void {
+            foreach ($this->linesStillOn($from) as $line) {
+                $line->update([$column => $to->id, 'property_id' => $to->property_id]);
+                $line->priceUnit();
+            }
+
+            $isHeldByAnother = ContractLine::query()
+                ->where($column, $from->id)
+                ->whereDate('end_date', '>=', today())
+                ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('status', ['draft', 'active']))
+                ->exists();
+
+            if (! $from instanceof Room && ! $isHeldByAnother && in_array($from->status, ['occupied', 'reserved'], true)) {
+                $from->update(['status' => 'vacant']);
+            }
+
+            $this->syncUnitStatuses();
+
+            if ($from instanceof Room) {
+                $from->recalculateOccupancy();
+            }
+        });
+    }
+
+    /**
+     * The contract line column that points at a unit of this kind.
+     */
+    public static function unitColumn(Room|Apartment|Shop $unit): string
+    {
+        return match (true) {
+            $unit instanceof Room => 'room_id',
+            $unit instanceof Apartment => 'apartment_id',
+            $unit instanceof Shop => 'shop_id',
+        };
     }
 
     /**

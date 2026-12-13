@@ -14,7 +14,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { chequePayload, emptyChequeEntry, initialChequeEntries, maintenancePaymentCount, planMaintenanceCheques, scheduleRows, termMonths } from '@/lib/cheques';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { BellRingIcon, CalendarDaysIcon, CalendarRangeIcon, CircleCheckIcon, CircleXIcon, HandCoinsIcon, InfoIcon, RefreshCwIcon, WalletCardsIcon, WalletIcon } from 'lucide-react';
+import { BellRingIcon, CalendarDaysIcon, CalendarRangeIcon, CircleCheckIcon, CircleXIcon, FileTextIcon, HandCoinsIcon, HardHatIcon, InfoIcon, NotebookPenIcon, RefreshCwIcon, WalletCardsIcon, WalletIcon, WrenchIcon } from 'lucide-react';
 
 const STATUS_ICONS = { active: CircleCheckIcon, cancelled: CircleXIcon };
 
@@ -290,7 +290,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                     </p>
                 )}
 
-                <FormSection title={t('amcs.form.contractor.title')} description={t('amcs.form.contractor.description')}>
+                <FormSection title={t('amcs.form.contractor.title')} icon={HardHatIcon} description={t('amcs.form.contractor.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             {...bind('property_id')}
@@ -318,7 +318,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('amcs.form.term.title')} description={t('amcs.form.term.description')}>
+                <FormSection title={t('amcs.form.term.title')} icon={CalendarRangeIcon} description={t('amcs.form.term.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('start_date')} onChange={changeStart} type="date" label={t('amcs.form.fields.startDate')} />
                         <TextField {...bind('end_date')} type="date" min={data.start_date || undefined} label={t('amcs.form.fields.endDate')} />
@@ -367,7 +367,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('amcs.form.service.title')} description={t('amcs.form.service.description')}>
+                <FormSection title={t('amcs.form.service.title')} icon={WrenchIcon} description={t('amcs.form.service.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             {...bind('visit_frequency')}
@@ -402,7 +402,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('amcs.form.cheques.title')} description={t('amcs.form.cheques.description')}>
+                <FormSection title={t('amcs.form.cheques.title')} icon={WalletCardsIcon} description={t('amcs.form.cheques.description')}>
                     {isPaidPerVisit ? (
                         <p className="rounded-xl bg-muted/50 px-4 py-3 text-[0.8125rem] text-muted-foreground ring-1 ring-foreground/[0.06]">{t('amcs.form.cheques.perVisit')}</p>
                     ) : (
@@ -430,7 +430,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('amcs.form.document.title')} description={t('amcs.form.document.description')}>
+                <FormSection title={t('amcs.form.document.title')} icon={FileTextIcon} description={t('amcs.form.document.description')}>
                     <InvoiceInput
                         id="document"
                         label={t('amcs.form.fields.document')}
@@ -446,7 +446,7 @@ export default function Form({ service, contract, prefill, renewing, properties,
                     />
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>

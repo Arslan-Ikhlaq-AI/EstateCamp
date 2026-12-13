@@ -54,6 +54,7 @@ export const analyze = {
             total: 'Revenue',
             contract_rent: 'Client contracts',
             short_term: 'Short-term rentals',
+            property_income: 'Property income',
         },
         spending: {
             title: 'Where the money goes',
@@ -62,7 +63,8 @@ export const analyze = {
             landlord: 'Landlord rent',
             contracts: 'Maintenance contracts',
             bills: 'Maintenance bills',
-            others: 'Other payments',
+            utilities: 'Electricity & water',
+            others: 'Property expenses',
             none: 'Nothing was paid out in this period.',
         },
         byProperty: {
@@ -163,6 +165,7 @@ export const analyze = {
             total: 'الإيرادات',
             contract_rent: 'عقود العملاء',
             short_term: 'الإيجارات قصيرة الأجل',
+            property_income: 'دخل العقار',
         },
         spending: {
             title: 'أين تذهب الأموال',
@@ -171,7 +174,8 @@ export const analyze = {
             landlord: 'إيجار المالك',
             contracts: 'عقود الصيانة',
             bills: 'فواتير الصيانة',
-            others: 'مدفوعات أخرى',
+            utilities: 'الكهرباء والماء',
+            others: 'مصروفات العقار',
             none: 'لم يُدفع شيء في هذه الفترة.',
         },
         byProperty: {

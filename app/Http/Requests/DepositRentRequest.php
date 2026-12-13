@@ -19,7 +19,7 @@ class DepositRentRequest extends ExtraPaymentRecordRequest
     public function rules(): array
     {
         return [
-            'settled_on' => ['required', 'date', 'before_or_equal:today'],
+            'settled_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];

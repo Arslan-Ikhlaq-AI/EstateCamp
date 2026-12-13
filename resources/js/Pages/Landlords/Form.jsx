@@ -4,7 +4,7 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
-import { Building2Icon, UserIcon } from 'lucide-react';
+import { Building2Icon, IdCardIcon, LandmarkIcon, NotebookPenIcon, PhoneIcon, UserIcon } from 'lucide-react';
 
 const TYPE_ICONS = { company: Building2Icon, individual: UserIcon };
 
@@ -41,7 +41,7 @@ export default function Form({ landlord, types }) {
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('leasing.landlords.form.identity.title')} description={t('leasing.landlords.form.identity.description')}>
+                <FormSection title={t('leasing.landlords.form.identity.title')} icon={IdCardIcon} description={t('leasing.landlords.form.identity.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <ChoiceField
                             id="landlord_type"
@@ -74,7 +74,7 @@ export default function Form({ landlord, types }) {
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.landlords.form.contact.title')} description={t('leasing.landlords.form.contact.description')}>
+                <FormSection title={t('leasing.landlords.form.contact.title')} icon={PhoneIcon} description={t('leasing.landlords.form.contact.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('contact_person_name')} label={t('leasing.landlords.form.fields.contactPerson')} optional />
                         <TextField {...bind('phone')} type="tel" label={t('leasing.landlords.form.fields.phone')} maxLength={40} optional />
@@ -83,7 +83,7 @@ export default function Form({ landlord, types }) {
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.landlords.form.bank.title')} description={t('leasing.landlords.form.bank.description')}>
+                <FormSection title={t('leasing.landlords.form.bank.title')} icon={LandmarkIcon} description={t('leasing.landlords.form.bank.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('bank_name')} label={t('leasing.landlords.form.fields.bankName')} optional />
                         <TextField {...bind('account_name')} label={t('leasing.landlords.form.fields.accountName')} optional />
@@ -91,7 +91,7 @@ export default function Form({ landlord, types }) {
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>

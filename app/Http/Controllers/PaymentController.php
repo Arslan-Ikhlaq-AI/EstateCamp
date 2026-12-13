@@ -76,7 +76,7 @@ class PaymentController extends Controller
             'clients' => $company->clients()->orderBy('name')->get(['id', 'name', 'client_type']),
             'clientId' => $client?->id,
             'invoiceId' => $request->integer('invoice') ?: null,
-            'openInvoices' => $client ? $client->invoices()
+            'openInvoices' => $client ? $client->invoices()->ofContracts()
                 ->whereIn('status', ['issued', 'partially_paid'])
                 ->with('contract:id,contract_number')
                 ->orderBy('due_date')

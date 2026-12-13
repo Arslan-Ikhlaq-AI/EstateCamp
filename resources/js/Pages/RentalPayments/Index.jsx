@@ -136,7 +136,7 @@ export default function Index({ company, filters, period, facets, summary, payme
                             label={t('finance.receipts.stats.chequesWaiting')}
                             value={formatCurrency(summary.chequesWaiting.amount, company.currency)}
                             detail={t('finance.receipts.stats.chequesWaitingDetail', { count: summary.chequesWaiting.count })}
-                            href={route('cheques.index', { direction: ['received'], stage: ['received', 'deposited'] })}
+                            href={route('cheques.index', { direction: ['received'], status: ['pending'] })}
                         />
                     </section>
 

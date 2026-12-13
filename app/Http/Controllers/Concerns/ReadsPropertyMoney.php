@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Concerns;
 
 use App\Models\Company;
+use App\Models\RentalPayment;
 use App\Models\User;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
@@ -13,10 +14,11 @@ use Illuminate\Support\Facades\DB;
  * from the money that actually moved (as in ReadsCashFlow).
  *
  * Earned: client payments towards contracts, shared among the properties
- * a contract rents in by each one's part of its monthly rent; and what
- * short-term rentals paid. Spent: the landlord's and the maintenance
- * contractors' cheques that cleared, maintenance bills paid and one-off
- * payments made. The extra payments are not revenue and stay out. A client
+ * a contract rents in by each one's part of its monthly rent; what
+ * short-term rentals paid; and the property's other income, such as
+ * parking. Spent: the landlord's and the maintenance contractors' cheques
+ * that cleared, maintenance bills paid, the electricity and water meters'
+ * bills paid, and the other expenses paid. The extra payments are not revenue and stay out. A client
  * payment that no contract can be found for has no property. Someone limited
  * to some camps gets only the money of those camps.
  */
@@ -28,8 +30,8 @@ trait ReadsPropertyMoney
      * Where a property's revenue comes from, and what it spends on.
      */
     public const MONEY_KINDS = [
-        'revenue' => ['contract_rent', 'short_term'],
-        'expense' => ['landlord', 'contracts', 'bills', 'others'],
+        'revenue' => ['contract_rent', 'short_term', 'property_income'],
+        'expense' => ['landlord', 'contracts', 'bills', 'utilities', 'others'],
     ];
 
     /**
@@ -55,7 +57,8 @@ trait ReadsPropertyMoney
         $shortTerm = $byProperty($inRange(DB::table('rental_payments'), 'rental_payments.paid_on')
             ->join('room_rentals', 'room_rentals.id', '=', 'rental_payments.room_rental_id')
             ->where('rental_payments.company_id', $company->id)
-            ->where('rental_payments.status', 'cleared'), 'room_rentals.property_id', 'rental_payments.paid_on', 'rental_payments.amount');
+            ->where('rental_payments.status', 'cleared')
+            ->tap(fn (QueryBuilder $receipts) => RentalPayment::whereCountsAsRevenue($receipts)), 'room_rentals.property_id', 'rental_payments.paid_on', 'rental_payments.amount');
 
         $issuedCheques = fn (string $type, string $table) => $byProperty($inRange(DB::table('cheques'), 'cheques.cleared_on')
             ->join($table, fn ($join) => $join->on("{$table}.id", '=', 'cheques.chequeable_id')->where('cheques.chequeable_type', $type))
@@ -68,18 +71,25 @@ trait ReadsPropertyMoney
             ->whereNull('deleted_at')
             ->where('amount', '>', 0), 'property_id', 'paid_on', 'amount');
 
-        $others = $byProperty($inRange(DB::table('other_payments'), 'payment_date')
+        $expenses = fn (bool $isMeterBill) => $byProperty($inRange(DB::table('other_payments'), 'payment_date')
             ->where('company_id', $company->id)
-            ->where('status', 'paid'), 'property_id', 'payment_date', 'amount');
+            ->where('status', 'paid')
+            ->when($isMeterBill, fn (QueryBuilder $query) => $query->whereNotNull('utility_meter_id'), fn (QueryBuilder $query) => $query->whereNull('utility_meter_id')), 'property_id', 'payment_date', 'amount');
+
+        $incomes = $byProperty($inRange(DB::table('property_incomes'), 'received_on')
+            ->where('company_id', $company->id)
+            ->where('status', 'received'), 'property_id', 'received_on', 'amount');
 
         $camps = User::signedInCampIds();
 
         return $this->contractRent($company, $from, $to)
             ->concat($shortTerm->map($row('revenue', 'short_term')))
+            ->concat($incomes->map($row('revenue', 'property_income')))
             ->concat($issuedCheques('head_lease', 'head_leases')->map($row('expense', 'landlord')))
             ->concat($issuedCheques('maintenance_contract', 'maintenance_contracts')->map($row('expense', 'contracts')))
             ->concat($bills->map($row('expense', 'bills')))
-            ->concat($others->map($row('expense', 'others')))
+            ->concat($expenses(true)->map($row('expense', 'utilities')))
+            ->concat($expenses(false)->map($row('expense', 'others')))
             // Read straight from the tables, so an area manager's or camp boss's camps are kept to here.
             ->when($camps !== null, fn (Collection $money) => $money->filter(fn (array $money) => in_array($money['property'], $camps, true)))
             ->values();

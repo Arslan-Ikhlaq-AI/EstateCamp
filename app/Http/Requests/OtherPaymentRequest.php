@@ -7,8 +7,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
 
 /**
- * A one-off payment for a property, added or corrected on its form: what
- * it was for, who is paid, how much, the day, and its receipt. A new one is
+ * An expense for a property, added or corrected on its form: its type,
+ * what it was for, who is paid, how much, the day, and its receipt. A new one is
  * paid now or left to pay; after that its status changes through
  * OtherPaymentStatusRequest. A paid one needs how it was paid, on a day
  * not after today.
@@ -29,11 +29,12 @@ class OtherPaymentRequest extends CompanyScopedRequest
         return [
             'property_id' => ['required', 'integer', $this->existsInCompany('properties')],
             ...($this->route('otherPayment') ? [] : ['status' => ['required', Rule::in(['paid', 'pending'])]]),
+            'type' => ['required', Rule::in(OtherPayment::TYPES)],
             'title' => ['required', 'string', 'max:255'],
             'paid_to' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
-            'payment_date' => ['required', 'date', ...($isPaid ? ['before_or_equal:today'] : [])],
-            'method' => [$isPaid ? 'required' : 'nullable', Rule::in(OtherPayment::METHODS)],
+            'payment_date' => ['required', 'date', ...($isPaid ? ['before_or_equal:'.$this->companyToday()] : [])],
+            'method' => [$isPaid ? 'required' : 'nullable', Rule::in(OtherPayment::METHODS), $this->paidOutInCash()],
             'reference' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:5000'],
             'receipt' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
@@ -56,7 +57,7 @@ class OtherPaymentRequest extends CompanyScopedRequest
      */
     public function details(): array
     {
-        return $this->safe()->only(['title', 'paid_to', 'amount', 'payment_date', 'method', 'reference', 'notes']);
+        return $this->safe()->only(['type', 'title', 'paid_to', 'amount', 'payment_date', 'method', 'reference', 'notes']);
     }
 
     /**

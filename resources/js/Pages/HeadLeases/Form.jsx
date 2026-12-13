@@ -2,13 +2,14 @@ import ChequeScheduleFields, { ChequeCountPicker, ChequePlanCard, TermPicker } f
 import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
+import RentFreeFields from '@/Components/RentFreeFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { chequePayload, emptyChequeEntry, initialChequeEntries, planLeaseCheques, scheduleRows } from '@/lib/cheques';
 import { Head, useForm } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
-import { FilePlusIcon } from 'lucide-react';
+import { ActivityIcon, CalendarRangeIcon, FilePlusIcon, FileTextIcon, HandshakeIcon, NotebookPenIcon, PiggyBankIcon, WalletCardsIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import DocumentFields from '../Properties/Partials/DocumentFields';
 import LandlordPicker, { emptyLandlord } from '../Properties/Partials/LandlordPicker';
@@ -61,6 +62,8 @@ function initialData(lease, prefill, landlords) {
         ejari_number: source.ejari_number ?? '',
         start_date: source.start_date ?? '',
         end_date: source.end_date ?? '',
+        rent_free_months: source.rent_free_months ?? 0,
+        rent_free_at: source.rent_free_at ?? null,
         annual_rent: source.annual_rent ?? '',
         payments_per_year: source.payments_per_year ?? 4,
         security_deposit: source.security_deposit ?? '',
@@ -80,6 +83,7 @@ export default function Form({
     landlords,
     statuses,
     paymentsPerYear,
+    maxRentFreeMonths,
     documentTypes,
     requiredDocumentTypes,
     propertyDocuments,
@@ -142,7 +146,7 @@ export default function Form({
                 aside={<ChequePlanCard rows={rows} startDate={data.start_date} endDate={data.end_date} perYear={Number(data.payments_per_year)} currency={currency} />}
             >
 
-                <FormSection title={t('leasing.headLeases.form.parties.title')} description={t('leasing.headLeases.form.parties.description')}>
+                <FormSection title={t('leasing.headLeases.form.parties.title')} icon={HandshakeIcon} description={t('leasing.headLeases.form.parties.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             {...bind('property_id')}
@@ -155,11 +159,12 @@ export default function Form({
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.headLeases.form.terms.title')} description={t('leasing.headLeases.form.terms.description')}>
+                <FormSection title={t('leasing.headLeases.form.terms.title')} icon={CalendarRangeIcon} description={t('leasing.headLeases.form.terms.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('start_date')} type="date" label={t('leasing.common.startDate')} />
                         <TextField {...bind('end_date')} type="date" label={t('leasing.common.endDate')} />
                         <TermPicker startDate={data.start_date} endDate={data.end_date} onChange={(value) => setData('end_date', value)} />
+                        <RentFreeFields data={data} setData={setData} errors={errors} max={maxRentFreeMonths} className="sm:col-span-2" />
                         <MoneyField {...bind('annual_rent')} label={t('leasing.headLeases.form.fields.annualRent')} currency={currency} suffix={t('leasing.common.perYear')} placeholder="780000" />
                         <ChequeCountPicker
                             id="payments_per_year"
@@ -183,11 +188,11 @@ export default function Form({
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.deposit.title')} description={t('leasing.deposit.description')}>
+                <FormSection title={t('leasing.deposit.title')} icon={PiggyBankIcon} description={t('leasing.deposit.description')}>
                     <LeaseDepositFields data={data} setData={setData} errors={errors} currency={currency} banks={banks} saved={lease} />
                 </FormSection>
 
-                <FormSection title={t('leasing.cheques.schedule.title')} description={t('leasing.cheques.schedule.formDescription.issued')}>
+                <FormSection title={t('leasing.cheques.schedule.title')} icon={WalletCardsIcon} description={t('leasing.cheques.schedule.formDescription.issued')}>
                     <ChequeScheduleFields
                         rows={rows}
                         startDate={data.start_date}
@@ -202,7 +207,7 @@ export default function Form({
                     />
                 </FormSection>
 
-                <FormSection title={t('leasing.headLeases.form.documents.title')} description={t('leasing.headLeases.form.documents.description')}>
+                <FormSection title={t('leasing.headLeases.form.documents.title')} icon={FileTextIcon} description={t('leasing.headLeases.form.documents.description')}>
                     {!data.property_id ? (
                         <p className="text-sm text-muted-foreground">{t('leasing.headLeases.form.documents.choose')}</p>
                     ) : (
@@ -251,7 +256,7 @@ export default function Form({
                     )}
                 </FormSection>
 
-                <FormSection title={t('leasing.common.status')} description={t('leasing.headLeases.form.statusDescription')}>
+                <FormSection title={t('leasing.common.status')} icon={ActivityIcon} description={t('leasing.headLeases.form.statusDescription')}>
                     <ChoiceField
                         id="status"
                         label={t('leasing.common.status')}
@@ -262,7 +267,7 @@ export default function Form({
                     />
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>

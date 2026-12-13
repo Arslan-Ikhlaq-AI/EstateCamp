@@ -21,6 +21,7 @@ use App\Models\PropertyType;
 use App\Models\Room;
 use App\Models\RoomRental;
 use App\Models\Shop;
+use App\Models\UtilityMeter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -117,6 +118,7 @@ class PropertyController extends Controller
         [$property, $added] = DB::transaction(function () use ($request, $company) {
             $property = $company->properties()->create($this->propertyAttributes($request, $company));
             $this->syncDocuments($property, $request, $this->syncLease($property, $request));
+            $this->syncMeters($property, $request);
 
             return [$property, $property->addUnits($request->validated('units', []))];
         });
@@ -143,7 +145,7 @@ class PropertyController extends Controller
             ->with([
                 'propertyType:id,name,slug',
                 'landlord',
-                'company:id,default_currency',
+                'company:id,default_currency,timezone',
                 'documents' => fn ($query) => $query->orderBy('id'),
                 'documents.headLease:id,lease_number',
             ])
@@ -179,8 +181,17 @@ class PropertyController extends Controller
                 'totalUnits' => $property->total_units,
                 'facilities' => $property->only(PropertyRequest::FACILITIES),
                 'notes' => $property->notes,
-                'lease' => $lease ? ['id' => $lease->id, 'number' => $lease->lease_number] : null,
+                'lease' => $lease ? [
+                    'id' => $lease->id,
+                    'number' => $lease->lease_number,
+                    'status' => $lease->status,
+                    'startDate' => $lease->start_date->toDateString(),
+                    'endDate' => $lease->end_date->toDateString(),
+                    'possessionEndDate' => $lease->possession_end_date->toDateString(),
+                    'rentFree' => HeadLeaseController::rentFreeDetails($lease),
+                ] : null,
             ],
+            'meters' => $this->meters($property),
             'rent' => $this->rentStatement($property, $lease),
             'tenancy' => $this->tenancy($property, $clients, $contracts),
             'landlord' => $this->landlordDetails($property),
@@ -227,8 +238,9 @@ class PropertyController extends Controller
                 ]),
                 'latitude' => $property->latitude,
                 'longitude' => $property->longitude,
-                'lease_start_date' => $property->lease_start_date?->toDateString(),
-                'lease_end_date' => $property->lease_end_date?->toDateString(),
+                // The form edits the contract dates; the property's own are when the lease holds it, free months included.
+                'lease_start_date' => ($lease?->start_date ?? $property->lease_start_date)?->toDateString(),
+                'lease_end_date' => ($lease?->end_date ?? $property->lease_end_date)?->toDateString(),
                 ...($lease?->only(PropertyRequest::LEASE_TERMS) ?? []),
                 ...($lease?->depositDetails() ?? []),
                 'lease' => $lease ? [
@@ -237,6 +249,7 @@ class PropertyController extends Controller
                     'hasLockedCheques' => $lease->cheques()->whereNotIn('status', Cheque::EDITABLE_STATUSES)->exists(),
                     'cheques' => $lease->cheques()->whereNull('replaces_id')->with('chequeStatus:id,name,slug,color,stage')->get()->map(fn (Cheque $cheque) => ChequeController::formDetails($cheque)),
                 ] : null,
+                'meters' => $property->utilityMeters()->inListOrder()->get(['id', 'kind', 'meter_number', 'account_number', 'provider', 'location']),
                 'documents' => $property->documents->map(fn (PropertyDocument $document) => [
                     'id' => $document->id,
                     'document_type' => $document->document_type,
@@ -262,6 +275,7 @@ class PropertyController extends Controller
             $property->update($this->propertyAttributes($request, $property->company));
             $this->syncDocuments($property, $request, $this->syncLease($property, $request));
             Property::syncStatusWithLeases([$property->id]);
+            $this->syncMeters($property, $request);
 
             $counts = $property->changeUnits($request->validated('unit_edits', []), $request->validated('removed_units', []));
 
@@ -364,6 +378,7 @@ class PropertyController extends Controller
             'documentTypes' => PropertyDocument::TYPES,
             'requiredDocumentTypes' => PropertyDocument::REQUIRED_TYPES,
             'paymentsPerYear' => HeadLease::PAYMENTS_PER_YEAR,
+            'maxRentFreeMonths' => HeadLease::MAX_RENT_FREE_MONTHS,
             'countries' => array_column(CompanyOnboardingController::countries(), 'code'),
             'defaultLocation' => ['country_code' => $company->country_code ?: 'AE', 'city' => $company->city ?? ''],
             'places' => $company->knownPlaces(),
@@ -522,7 +537,7 @@ class PropertyController extends Controller
      */
     private function propertyAttributes(PropertyRequest $request, Company $company): array
     {
-        $attributes = Arr::except($request->validated(), ['cover_image', 'documents', 'cheques', 'landlord_mode', 'new_landlord', 'units', 'unit_edits', 'removed_units', ...PropertyRequest::LEASE_TERMS]);
+        $attributes = Arr::except($request->validated(), ['cover_image', 'documents', 'cheques', 'landlord_mode', 'new_landlord', 'units', 'unit_edits', 'removed_units', 'meters', ...PropertyRequest::LEASE_TERMS]);
 
         if ($request->validated('landlord_mode') === 'new') {
             $attributes['landlord_id'] = $company->landlords()->create($request->validated('new_landlord'))->id;
@@ -580,6 +595,32 @@ class PropertyController extends Controller
                 $document->update($attributes);
             } elseif ($file) {
                 $property->documents()->create([...$attributes, 'head_lease_id' => $lease?->id]);
+            }
+        }
+    }
+
+    /**
+     * Make the property's electricity and water meters match the submitted
+     * list: listed ones are updated, new ones created and any left out
+     * removed. A removed meter's paid bills stay as plain expenses.
+     */
+    private function syncMeters(Property $property, PropertyRequest $request): void
+    {
+        $submitted = collect($request->validated('meters', []));
+        $existing = $property->utilityMeters()->get()->keyBy('id');
+
+        $property->utilityMeters()
+            ->whereNotIn('id', $submitted->pluck('id')->filter()->all())
+            ->delete();
+
+        foreach ($submitted as $input) {
+            $attributes = Arr::only($input, ['kind', 'meter_number', 'account_number', 'provider', 'location']);
+            $meter = isset($input['id']) ? $existing->get($input['id']) : null;
+
+            if ($meter) {
+                $meter->update($attributes);
+            } elseif (! isset($input['id'])) {
+                $property->utilityMeters()->make($attributes)->forceFill(['company_id' => $property->company_id])->save();
             }
         }
     }
@@ -830,9 +871,10 @@ class PropertyController extends Controller
      * This month's rent at the property: the estimate, what came in and
      * what is pending (as on the list), the estimate's part from contracts
      * and from short-term rentals, and for a property rented under a
-     * running lease what that lease costs a month.
+     * running lease what that lease costs a month: nothing while today falls in
+     * the landlord's free months.
      *
-     * @return array{expected: float, received: float, pending: float, contracts: float, shortTerm: float, landlord: float|null}
+     * @return array{expected: float, received: float, pending: float, contracts: float, shortTerm: float, landlord: float|null, landlordFree: bool}
      */
     private function rentStatement(Property $property, ?HeadLease $lease): array
     {
@@ -843,7 +885,8 @@ class PropertyController extends Controller
             ...$this->rentThisMonth($property->company, [$property->id])[$property->id],
             'contracts' => round((float) ($running['contracts'][$property->id] ?? 0), 2),
             'shortTerm' => round((float) ($running['shortTerm'][$property->id] ?? 0), 2),
-            'landlord' => $lease?->status === 'active' ? round((float) $lease->annual_rent / 12, 2) : null,
+            'landlord' => $lease?->status === 'active' ? ($lease->isRentFreeOn() ? 0.0 : round((float) $lease->annual_rent / 12, 2)) : null,
+            'landlordFree' => $lease?->status === 'active' && $lease->isRentFreeOn(),
         ];
     }
 
@@ -906,6 +949,31 @@ class PropertyController extends Controller
             ->get()
             ->map(fn (RoomRental $rental) => RoomRentalController::listDetails($rental, $rental->rentStanding()))
             ->all();
+    }
+
+    /**
+     * The property's electricity and water meters, electricity first, and
+     * for those who may see the bills, each meter's bill this month (in the
+     * company's time zone) once it is paid.
+     *
+     * @return array{month: string, showsBills: bool, list: list<array<string, mixed>>}
+     */
+    private function meters(Property $property): array
+    {
+        $month = $property->company->localNow()->startOfMonth()->startOfDay();
+        $meters = $property->utilityMeters()->inListOrder()->get();
+        $showsBills = Gate::allows('utility_bills.view');
+        $bills = $showsBills ? collect(UtilityBillController::rows($meters, collect([$month])))->keyBy('meter.id') : collect();
+
+        return [
+            'month' => $month->format('Y-m'),
+            'showsBills' => $showsBills,
+            'list' => $meters->map(fn (UtilityMeter $meter) => [
+                'id' => $meter->id,
+                ...$meter->only(['kind', 'meter_number', 'account_number', 'provider', 'location']),
+                'bill' => ($bill = $bills->get($meter->id)['bill'] ?? null) ? ['amount' => $bill['amount'], 'date' => $bill['date']] : null,
+            ])->all(),
+        ];
     }
 
     /**

@@ -1,6 +1,7 @@
 import { SectionCard } from '@/Components/DetailCards';
 import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
+import RentFreeBanner from '@/Components/RentFreeBanner';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { useCan } from '@/hooks/use-can';
@@ -15,6 +16,7 @@ import OccupancyRent from './Partials/OccupancyRent';
 import { ClientContracts } from './Partials/PropertyContracts';
 import { StatusBadge } from './Partials/PropertyBadges';
 import PropertyFacts from './Partials/PropertyFacts';
+import PropertyMeters from './Partials/PropertyMeters';
 import ShortTermRentals from './Partials/ShortTermRentals';
 import UpkeepPanel from './Partials/UpkeepPanel';
 
@@ -45,7 +47,8 @@ function Documents({ property, documents }) {
 }
 
 /**
- * One property, top to bottom: what and where it is, how full it is with
+ * One property, top to bottom: the landlord's free months on its lease
+ * and its electricity and water meters up front, then what and where it is, how full it is with
  * this month's rent and who rents here; then the landlord with every head
  * lease and its cheques, every client contract with its cheques (both
  * payable, cancellable and recordable in place) and the short-term
@@ -68,6 +71,7 @@ export default function Show({
     money,
     upkeep,
     documents,
+    meters,
     currency,
 }) {
     const { t, tOr } = useTranslation();
@@ -95,6 +99,10 @@ export default function Show({
             />
 
             <FlashMessages errorKeys={['action', 'cheque']} />
+
+            {property.lease?.rentFree && <RentFreeBanner lease={property.lease} showNumber />}
+
+            <PropertyMeters property={property} meters={meters} currency={currency} />
 
             <PropertyFacts property={property} />
 

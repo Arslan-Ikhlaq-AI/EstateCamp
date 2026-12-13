@@ -145,7 +145,7 @@ describe('renting rooms short-term', function () {
             ->and(RoomRental::sole()->rentStanding()['nextDue']->toDateString())->toBe('2026-11-01');
     });
 
-    test('takes a cheque for the first month into the cheque register with both sides photographed, a deposit cheque on the deposit alone, but not a card', function () {
+    test('takes a cheque for the first month in submitted with both sides photographed, a deposit cheque on the deposit alone, but not a card', function () {
         $byCheque = ['first_payment' => 'now', 'payment_method' => 'cheque', 'cheque_number' => '204417', 'bank_name' => 'Emirates NBD', 'cheque_date' => '2026-10-17', 'deposit_payment' => 'cheque', 'deposit_cheque_number' => '204418', 'deposit_bank_name' => 'Emirates NBD', 'deposit_cheque_date' => '2026-10-17', ...proofPhotos('deposit', 'cheque'), ...proofPhotos('payment', 'cheque')];
 
         $this->actingAs($this->admin)
@@ -159,7 +159,7 @@ describe('renting rooms short-term', function () {
         $this->actingAs($this->admin)
             ->post(route('rentals.store'), rentalInput($byCheque))
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('success', fn (string $message) => str_ends_with($message, 'The cheque for the first month’s rent is in the cheque register.'));
+            ->assertSessionHas('success', fn (string $message) => str_ends_with($message, 'The cheque for the first month’s rent was submitted; an admin approves it on the property’s payments page.'));
 
         $rental = RoomRental::sole();
 
@@ -169,6 +169,7 @@ describe('renting rooms short-term', function () {
             ->toBe([
                 ['rent', '204417', 'Emirates NBD', 'BrightPath Events L.L.C.', 3700.0, '2026-10-17'],
             ])
+            ->and($rental->cheques()->sole()->status)->toBe('deposited')
             ->and($rental->deposit()->sole()->only(['method', 'cheque_number', 'bank_name']))->toBe(['method' => 'cheque', 'cheque_number' => '204418', 'bank_name' => 'Emirates NBD']);
         Storage::disk(Cheque::IMAGE_DISK)->assertExists([$rental->cheques()->sole()->front_image_path, $rental->cheques()->sole()->back_image_path]);
     });
@@ -426,7 +427,7 @@ describe('rent', function () {
             ->and($rental->rentStanding()['paidThrough']->toDateString())->toBe('2026-11-30');
     });
 
-    test('takes a cheque into the register, makes it a receipt when it clears and voids it when it bounces', function () {
+    test('takes a cheque in submitted, makes it a receipt when it clears and voids it when it bounces', function () {
         $rental = rentedRooms($this->dormRoom, ['start_date' => '2026-10-01', 'monthly_rent' => 1000]);
 
         $this->actingAs($this->admin)
@@ -435,11 +436,10 @@ describe('rent', function () {
 
         $cheque = Cheque::sole();
         expect($cheque->direction)->toBe('received')
-            ->and($cheque->status)->toBe('received')
+            ->and($cheque->status)->toBe('deposited')
             ->and($cheque->chequeable->is($rental))->toBeTrue()
             ->and(RentalPayment::count())->toBe(0);
 
-        $this->actingAs($this->admin)->post(route('cheques.status', $cheque), ['cheque_status_id' => ChequeStatus::where('slug', 'submitted')->value('id'), 'date' => '2026-10-16']);
         $this->actingAs($this->admin)->post(route('cheques.status', $cheque), ['cheque_status_id' => ChequeStatus::where('slug', 'approved')->value('id'), 'date' => '2026-10-17'])->assertSessionHasNoErrors();
 
         $receipt = RentalPayment::sole();

@@ -50,7 +50,7 @@ class Client extends Model
      */
     public function outstandingBalance(): float
     {
-        return round((float) $this->invoices()->whereNot('status', 'void')->sum(DB::raw('total - amount_paid')), 2);
+        return round((float) $this->invoices()->ofContracts()->whereNot('status', 'void')->sum(DB::raw('total - amount_paid')), 2);
     }
 
     /**

@@ -38,7 +38,7 @@ it('seeds landlords, clients, contracts, invoices and payments for the demo comp
         ->and(Contract::count())->toBe(11)
         ->and(ContractLine::count())->toBe(16)
         ->and(Contract::where('people_count', '<', 1)->exists())->toBeFalse()
-        ->and(Invoice::count())->toBe(50)
+        ->and(Invoice::ofContracts()->count())->toBe(50)
         ->and(Payment::count())->toBe(47);
 });
 
@@ -125,7 +125,7 @@ it('can be run again without duplicating leasing records', function () {
         ->and(Cheque::count())->toBe($cheques)
         ->and(Contract::count())->toBe(11)
         ->and(Occupant::count())->toBe($occupants)
-        ->and(Invoice::count())->toBe(50)
+        ->and(Invoice::ofContracts()->count())->toBe(50)
         ->and(Payment::count())->toBe(47);
 });
 

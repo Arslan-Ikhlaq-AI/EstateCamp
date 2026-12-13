@@ -72,14 +72,14 @@ class SummaryReportController extends Controller
             ],
             'tenancy' => $this->tenancy($company, $period),
             'billing' => [
-                'invoiced' => $this->totals($this->wherePeriod($company->invoices()->whereNot('status', 'void'), 'issue_date', $period), 'total'),
+                'invoiced' => $this->totals($this->wherePeriod($company->invoices()->ofContracts()->whereNot('status', 'void'), 'issue_date', $period), 'total'),
                 'receivables' => $this->receivableTotals($company),
             ],
             'cheques' => [
                 'cleared' => $this->totals($this->wherePeriod($company->cheques()->where('direction', 'received')->where('status', 'cleared'), 'cleared_on', $period)),
                 'paid' => $this->totals($this->wherePeriod($company->cheques()->where('direction', 'issued')->where('status', 'cleared'), 'cleared_on', $period)),
                 'bounced' => $this->totals($this->wherePeriod($company->cheques()->where('status', 'bounced'), 'bounced_on', $period)),
-                'held' => $this->totals($company->cheques()->where('direction', 'received')->whereIn('status', ['received', 'deposited'])),
+                'held' => $this->totals($company->cheques()->where('direction', 'received')->open()),
                 'dueToPay' => $this->totals($company->cheques()->where('direction', 'issued')->whereIn('status', ['pending', 'issued'])->whereDate('cheque_date', '<=', today()->addDays(30))),
             ],
             'maintenance' => [

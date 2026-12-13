@@ -37,7 +37,7 @@ trait AgesReceivables
      */
     protected function openInvoices(Company $company): Collection
     {
-        return $company->invoices()
+        return $company->invoices()->ofContracts()
             ->whereIn('status', ['issued', 'partially_paid'])
             ->with('client:id,name,client_type')
             ->orderBy('due_date')

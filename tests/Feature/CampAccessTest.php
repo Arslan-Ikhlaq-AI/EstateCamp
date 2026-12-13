@@ -57,7 +57,7 @@ test('shows a camp boss only their camp, and everything at it', function () {
     expect(Property::pluck('id')->all())->toBe([$this->alQuoz->id])
         ->and(Room::query()->pluck('property_id')->unique()->values()->all())->toBe([$this->alQuoz->id])
         ->and(Contract::query()->get()->every(fn (Contract $contract) => $contract->lines()->where('property_id', $this->alQuoz->id)->exists()))->toBeTrue()
-        ->and(Invoice::query()->with('contract.lines')->get()->every(fn (Invoice $invoice) => $invoice->contract->lines->contains('property_id', $this->alQuoz->id)))->toBeTrue()
+        ->and(Invoice::query()->with('contract.lines')->get()->every(fn (Invoice $invoice) => $invoice->contract ? $invoice->contract->lines->contains('property_id', $this->alQuoz->id) : $invoice->property_id === $this->alQuoz->id))->toBeTrue()
         ->and(StaffMember::query()->pluck('property_id')->unique()->values()->all())->toBe([$this->alQuoz->id]);
 });
 

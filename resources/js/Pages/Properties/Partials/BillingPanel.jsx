@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
@@ -33,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AllocationPill, KIND_ICONS, unitDetails } from './AllocationPanel';
+import RecordPaymentDialog from './RecordPaymentDialog';
 
 /**
  * Each kind of account in the colours of the allocation tabs: green for a
@@ -208,15 +208,29 @@ function CollectHint({ error, toPay, carriedForward, amount, limit, currency, sh
  * so instead. A short-term rental also has Pay extra, which adds a month's
  * rent to the amount each time it is pressed.
  * With a single method, such as cash only, there is nothing to choose.
- * Where `methods` offers a cheque, choosing it asks for the cheque's
- * number, bank (`banks` are suggested) and date, and the cheque goes to
- * the cheque register to be submitted.
+ * The tick opens a pop-up for the rest: the day paid, a reference and a
+ * photo of the receipt or transfer; or, for a cheque, its number, bank
+ * (`banks` are suggested), date and photos, and the cheque goes to the
+ * cheques to submit. `compact` keeps it to one slim line for a sheet row,
+ * Pay extra included as a small + button.
  */
-export function CollectForm({ account, currency, propertyId, through, methods, banks = [], showsStanding = true }) {
+export function CollectForm({ account, currency, propertyId, through, methods, banks = [], showsStanding = true, compact = false }) {
     const { t, formatCurrency } = useTranslation();
     const [isRecorded, setIsRecorded] = useState(false);
-    const form = useForm({ amount: '', method: methods[0], cheque_number: '', bank_name: '', cheque_date: todayIso() });
-    const isCheque = form.data.method === 'cheque';
+    const [isAsking, setIsAsking] = useState(false);
+    const form = useForm({
+        amount: '',
+        method: methods[0],
+        paid_on: todayIso(),
+        reference: '',
+        notes: '',
+        proof_image: null,
+        cheque_number: '',
+        bank_name: '',
+        cheque_date: todayIso(),
+        front_image: null,
+        back_image: null,
+    });
     const { toPay, carriedForward } = account.statement;
     const limit = account.collectionLimit;
     const amount = Number(form.data.amount) || 0;
@@ -229,7 +243,7 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
         form.setData('amount', String(limit === null ? withExtra : Math.min(withExtra, limit)));
     };
     const methodItems = methods.map((method) => ({ value: method, label: t(`leasing.methods.${method}`), icon: METHOD_ICONS[method] }));
-    const error = Object.values(form.errors)[0];
+    const error = isAsking ? null : Object.values(form.errors)[0];
 
     useEffect(() => {
         if (!isRecorded) {
@@ -241,14 +255,20 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
         return () => clearTimeout(timer);
     }, [isRecorded]);
 
-    const submit = (event) => {
+    // The tick asks for the details first; the pop-up records the payment.
+    const ask = (event) => {
         event.preventDefault();
+        form.clearErrors();
+        setIsAsking(true);
+    };
+    const submit = () => {
         form.transform((data) => ({ ...data, account: account.kind, account_id: account.id, through }));
         form.post(route('properties.billing.store', propertyId), {
             preserveScroll: true,
             preserveState: true,
             onSuccess: () => {
-                form.reset('amount', 'cheque_number');
+                form.reset();
+                setIsAsking(false);
                 setIsRecorded(true);
             },
         });
@@ -262,7 +282,19 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
     );
 
     if (!account.isBilled) {
-        return <p className="max-w-60 text-xs text-pretty text-muted-foreground md:text-end">{t('propertyAllocation.billing.collect.notBilled')}</p>;
+        return (
+            <p className={cn('max-w-60 text-xs text-pretty text-muted-foreground', !compact && 'md:text-end')}>{t('propertyAllocation.billing.collect.notBilled')}</p>
+        );
+    }
+
+    // In a sheet row the standing already shows in its own column, so the cell stays quiet.
+    if (limit !== null && limit <= 0 && compact) {
+        return (
+            <div className="flex items-center gap-2">
+                <span className="text-muted-foreground">—</span>
+                {recorded}
+            </div>
+        );
     }
 
     if (limit !== null && limit <= 0) {
@@ -279,115 +311,115 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
     }
 
     return (
-        <form onSubmit={submit} aria-label={t('propertyAllocation.billing.collect.label', { name: account.client.name })} className="flex flex-col gap-1.5 md:items-end">
-            <div className="flex w-full items-center gap-2">
-                <InputGroup className="min-w-0 flex-1 md:w-48 md:flex-none">
-                    <InputGroupAddon>
-                        <InputGroupText>{currency}</InputGroupText>
-                    </InputGroupAddon>
-                    <InputGroupInput
-                        type="number"
-                        inputMode="decimal"
-                        min="0.01"
-                        step="0.01"
-                        value={form.data.amount}
-                        onChange={(event) => form.setData('amount', event.target.value)}
-                        placeholder={t('propertyAllocation.billing.collect.placeholder')}
-                        aria-label={t('propertyAllocation.billing.collect.amount')}
-                        aria-invalid={Boolean(error)}
-                        className="tabular-nums"
-                    />
-                    {toPay > 0 && (
-                        <InputGroupAddon align="inline-end">
-                            <Tooltip>
-                                <TooltipTrigger render={<InputGroupButton onClick={() => form.setData('amount', String(toPay))} />}>
-                                    {t('propertyAllocation.billing.collect.full')}
-                                </TooltipTrigger>
-                                <TooltipContent>{t('propertyAllocation.billing.collect.fill', { amount: formatCurrency(toPay, currency) })}</TooltipContent>
-                            </Tooltip>
+        <>
+            <form
+                onSubmit={ask}
+                aria-label={t('propertyAllocation.billing.collect.label', { name: account.client.name })}
+                className={cn('flex flex-col gap-1.5', compact ? 'items-start' : 'md:items-end')}
+            >
+                <div className={cn('flex w-full items-center', compact ? 'gap-1.5' : 'gap-2')}>
+                    <InputGroup className={cn('min-w-0 flex-1 md:flex-none', compact ? 'h-8 md:w-44' : 'md:w-48')}>
+                        <InputGroupAddon>
+                            <InputGroupText>{currency}</InputGroupText>
                         </InputGroupAddon>
+                        <InputGroupInput
+                            type="number"
+                            inputMode="decimal"
+                            min="0.01"
+                            step="0.01"
+                            value={form.data.amount}
+                            onChange={(event) => form.setData('amount', event.target.value)}
+                            placeholder={t('propertyAllocation.billing.collect.placeholder')}
+                            aria-label={t('propertyAllocation.billing.collect.amount')}
+                            aria-invalid={Boolean(error)}
+                            className="tabular-nums"
+                        />
+                        {toPay > 0 && (
+                            <InputGroupAddon align="inline-end">
+                                <Tooltip>
+                                    <TooltipTrigger render={<InputGroupButton onClick={() => form.setData('amount', String(toPay))} />}>
+                                        {t('propertyAllocation.billing.collect.full')}
+                                    </TooltipTrigger>
+                                    <TooltipContent>{t('propertyAllocation.billing.collect.fill', { amount: formatCurrency(toPay, currency) })}</TooltipContent>
+                                </Tooltip>
+                            </InputGroupAddon>
+                        )}
+                    </InputGroup>
+                    {methodItems.length > 1 && (
+                        <Select items={methodItems} value={form.data.method} onValueChange={(value) => form.setData('method', value)}>
+                            <SelectTrigger
+                                size={compact ? 'sm' : 'default'}
+                                aria-label={t('propertyAllocation.billing.collect.method')}
+                                className={cn('shrink-0', compact ? 'w-32' : 'w-30 md:w-36')}
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    {methodItems.map((item) => (
+                                        <SelectItem key={item.value} value={item.value}>
+                                            <item.icon />
+                                            {item.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
                     )}
-                </InputGroup>
-                {methodItems.length > 1 && (
-                    <Select items={methodItems} value={form.data.method} onValueChange={(value) => form.setData('method', value)}>
-                        <SelectTrigger aria-label={t('propertyAllocation.billing.collect.method')} className="w-30 shrink-0 md:w-36">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectGroup>
-                                {methodItems.map((item) => (
-                                    <SelectItem key={item.value} value={item.value}>
-                                        <item.icon />
-                                        {item.label}
-                                    </SelectItem>
-                                ))}
-                            </SelectGroup>
-                        </SelectContent>
-                    </Select>
-                )}
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button
-                                type="submit"
-                                variant="brand"
-                                size="icon"
-                                className="shrink-0"
-                                disabled={form.processing || amount <= 0 || isOverLimit || (isCheque && (!form.data.cheque_number.trim() || !form.data.bank_name.trim()))}
-                                aria-label={t('propertyAllocation.billing.collect.record')}
-                            />
-                        }
-                    >
-                        {form.processing ? <Spinner /> : <CheckIcon />}
-                    </TooltipTrigger>
-                    <TooltipContent>{t('propertyAllocation.billing.collect.record')}</TooltipContent>
-                </Tooltip>
-            </div>
-            {isCheque && (
-                <div className="grid w-full grid-cols-2 gap-2 md:w-auto md:grid-cols-[8rem_10rem_9rem]">
-                    <Input
-                        value={form.data.cheque_number}
-                        onChange={(event) => form.setData('cheque_number', event.target.value)}
-                        placeholder={t('propertyAllocation.billing.collect.chequeNumber')}
-                        aria-label={t('propertyAllocation.billing.collect.chequeNumber')}
-                        aria-invalid={Boolean(form.errors.cheque_number)}
-                        className="font-mono"
-                    />
-                    <Input
-                        value={form.data.bank_name}
-                        onChange={(event) => form.setData('bank_name', event.target.value)}
-                        list={`collect-banks-${account.key}`}
-                        placeholder={t('propertyAllocation.billing.collect.bank')}
-                        aria-label={t('propertyAllocation.billing.collect.bank')}
-                        aria-invalid={Boolean(form.errors.bank_name)}
-                    />
-                    <datalist id={`collect-banks-${account.key}`}>
-                        {banks.map((bank) => (
-                            <option key={bank} value={bank} />
-                        ))}
-                    </datalist>
-                    <Input
-                        type="date"
-                        value={form.data.cheque_date}
-                        onChange={(event) => form.setData('cheque_date', event.target.value)}
-                        aria-label={t('propertyAllocation.billing.collect.chequeDate')}
-                        aria-invalid={Boolean(form.errors.cheque_date)}
-                        className="col-span-2 md:col-span-1"
-                    />
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <Button
+                                    type="submit"
+                                    variant="brand"
+                                    size={compact ? 'icon-sm' : 'icon'}
+                                    className="shrink-0"
+                                    disabled={form.processing || amount <= 0 || isOverLimit}
+                                    aria-label={t('propertyAllocation.billing.collect.record')}
+                                />
+                            }
+                        >
+                            {form.processing ? <Spinner /> : <CheckIcon />}
+                        </TooltipTrigger>
+                        <TooltipContent>{t('propertyAllocation.billing.collect.record')}</TooltipContent>
+                    </Tooltip>
+                    {compact && canPayExtra && (
+                        <Tooltip>
+                            <TooltipTrigger
+                                render={
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="icon-sm"
+                                        onClick={payExtra}
+                                        aria-label={t('propertyAllocation.billing.collect.payExtra')}
+                                        className="shrink-0"
+                                    />
+                                }
+                            >
+                                <PlusIcon />
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                {t('propertyAllocation.billing.collect.payExtra')} ·{' '}
+                                {t('propertyAllocation.billing.collect.payExtraHint', { amount: formatCurrency(account.monthly, currency) })}
+                            </TooltipContent>
+                        </Tooltip>
+                    )}
                 </div>
-            )}
-            {canPayExtra && (
-                <Tooltip>
-                    <TooltipTrigger render={<Button type="button" variant="outline" size="xs" onClick={payExtra} />}>
-                        <PlusIcon data-icon="inline-start" />
-                        {t('propertyAllocation.billing.collect.payExtra')}
-                    </TooltipTrigger>
-                    <TooltipContent>{t('propertyAllocation.billing.collect.payExtraHint', { amount: formatCurrency(account.monthly, currency) })}</TooltipContent>
-                </Tooltip>
-            )}
-            <CollectHint error={error} toPay={toPay} carriedForward={carriedForward} amount={amount} limit={limit} currency={currency} showsStanding={showsStanding} />
-            {recorded}
-        </form>
+                {!compact && canPayExtra && (
+                    <Tooltip>
+                        <TooltipTrigger render={<Button type="button" variant="outline" size="xs" onClick={payExtra} />}>
+                            <PlusIcon data-icon="inline-start" />
+                            {t('propertyAllocation.billing.collect.payExtra')}
+                        </TooltipTrigger>
+                        <TooltipContent>{t('propertyAllocation.billing.collect.payExtraHint', { amount: formatCurrency(account.monthly, currency) })}</TooltipContent>
+                    </Tooltip>
+                )}
+                <CollectHint error={error} toPay={toPay} carriedForward={carriedForward} amount={amount} limit={limit} currency={currency} showsStanding={showsStanding} />
+                {recorded}
+            </form>
+            <RecordPaymentDialog open={isAsking} onOpenChange={setIsAsking} form={form} account={account} currency={currency} banks={banks} onSubmit={submit} />
+        </>
     );
 }
 

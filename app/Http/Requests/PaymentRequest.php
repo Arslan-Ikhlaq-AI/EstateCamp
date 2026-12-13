@@ -22,7 +22,7 @@ class PaymentRequest extends CompanyScopedRequest
     {
         return [
             'client_id' => ['required', 'integer', $this->existsInCompany('clients')],
-            'received_on' => ['required', 'date', 'before_or_equal:today'],
+            'received_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
             'method' => ['required', Rule::in(Payment::METHODS)],
             'status' => ['required_if:method,cheque', 'nullable', Rule::in(['pending', 'cleared'])],
@@ -57,7 +57,7 @@ class PaymentRequest extends CompanyScopedRequest
                 foreach ($allocations as $index => $allocation) {
                     $invoice = $invoices->get($allocation['invoice_id']);
 
-                    if ($invoice->client_id !== $this->integer('client_id') || $invoice->status === 'void') {
+                    if (! $invoice->isForContract() || $invoice->client_id !== $this->integer('client_id') || $invoice->status === 'void') {
                         $validator->errors()->add("allocations.{$index}.invoice_id", "Invoice {$invoice->invoice_number} is not an open invoice of this client.");
                     } elseif ((float) $allocation['amount'] > $invoice->balance()) {
                         $validator->errors()->add("allocations.{$index}.amount", "Invoice {$invoice->invoice_number} has only {$invoice->balance()} left to pay.");

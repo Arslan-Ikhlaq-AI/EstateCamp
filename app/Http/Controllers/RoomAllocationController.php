@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\ReadsUnitHoldings;
-use App\Http\Requests\BillingPaymentRequest;
 use App\Models\Property;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -26,8 +25,7 @@ class RoomAllocationController extends Controller
      * or range of days, past or future), what each was set up at and actually
      * brings in, and a summary of each kind. A holder counts when they hold
      * the unit on any day of the period, so a contract ending this month
-     * leaves its unit available next month. The billing tab has each
-     * holder's bill for the period (see billingAccounts()).
+     * leaves its unit available next month.
      */
     public function show(Request $request, Property $property): Response
     {
@@ -59,8 +57,6 @@ class RoomAllocationController extends Controller
             'period' => $period,
             ...$kinds,
             'summaries' => array_map(fn (array $rows) => $this->summary($rows, $from, $to), $kinds),
-            'accounts' => $this->billingAccounts($property, $kinds, $from, $to),
-            'collectionMethods' => BillingPaymentRequest::METHODS,
         ]);
     }
 
@@ -71,9 +67,11 @@ class RoomAllocationController extends Controller
      * what contracts and short-term rentals pay a month under the latest holdings
      * and how that compares with the standard rent; and the rent due for the
      * period, each holding charged for the days of each month it covers.
+     * For rooms, `people` is how many live in the let rooms: a room let
+     * under a contract or rental counts as full, so as many as it is for.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{total: int, contract: int, short_term: int, empty: int, available: int, freeing: int, clients: array{contract: int, short_term: int}, standardRent: array{let: float, available: float}, rent: array{contract: float, short_term: float, overall: float}, difference: float, expected: float}
+     * @return array{total: int, people: int, contract: int, short_term: int, empty: int, available: int, freeing: int, clients: array{contract: int, short_term: int}, standardRent: array{let: float, available: float}, rent: array{contract: float, short_term: float, overall: float}, difference: float, expected: float}
      */
     private function summary(array $rows, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -89,6 +87,7 @@ class RoomAllocationController extends Controller
 
         return [
             'total' => $rows->count(),
+            'people' => (int) $let->sum(fn (array $row) => $row['capacity'] ?? 0),
             'contract' => $rows->where('allocation', 'contract')->count(),
             'short_term' => $rows->where('allocation', 'short_term')->count(),
             'empty' => $rows->where('allocation', 'empty')->count(),

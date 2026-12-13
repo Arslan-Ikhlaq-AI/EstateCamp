@@ -37,7 +37,7 @@ export default function QuickCreateMenu() {
                     <Button
                         variant="brand"
                         aria-label={t('header.create')}
-                        className="max-sm:size-8 max-sm:px-0"
+                        className="rounded-full px-4 shadow-lg ring-4 shadow-brand-blue/25 ring-brand-blue/10 max-sm:size-8 max-sm:px-0"
                     />
                 }
             >

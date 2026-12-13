@@ -19,6 +19,9 @@ use Illuminate\Validation\Validator;
  * current year must be in hand, so they need a number, a bank and a photo of
  * the front; later cheques can be added when they arrive. A draft can be
  * saved without them.
+ *
+ * A form that marks each cheque collected or not (the client contract's)
+ * instead needs everything for a collected cheque and nothing for the rest.
  */
 trait ValidatesChequeSchedule
 {
@@ -39,6 +42,7 @@ trait ValidatesChequeSchedule
             'cheques.*.back_image' => ['nullable', 'image', 'max:8192'],
             'cheques.*.remove_front_image' => ['nullable', 'boolean'],
             'cheques.*.remove_back_image' => ['nullable', 'boolean'],
+            'cheques.*.collected' => ['nullable', 'boolean'],
         ];
     }
 
@@ -72,6 +76,10 @@ trait ValidatesChequeSchedule
                 'front_image' => $this->file("cheques.{$index}.front_image"),
                 'back_image' => $this->file("cheques.{$index}.back_image"),
             ];
+
+            if (isset($entry['collected'])) {
+                $entries[$entry['key']]['collected'] = (bool) $entry['collected'];
+            }
         }
 
         return $entries;
@@ -117,6 +125,54 @@ trait ValidatesChequeSchedule
 
             if (! $hasFront) {
                 $validator->errors()->add("cheques.{$index}.front_image", 'Add a photo of the front of the cheque.');
+            }
+        }
+    }
+
+    /**
+     * Check that every cheque marked collected has its number, bank, amount
+     * and photos of both sides; one not collected needs nothing. `$saved` is
+     * the stored agreement, if any, whose cheques may already have photos or
+     * have reached the bank (and so are left alone).
+     */
+    protected function checkCollectedCheques(Validator $validator, ?Model $saved): void
+    {
+        /** @var Collection<string, Cheque> $existing */
+        $existing = $saved ? $saved->cheques()->whereNull('replaces_id')->get()->keyBy(fn (Cheque $cheque) => $cheque->scheduleKey()) : collect();
+
+        foreach ($this->input('cheques', []) as $index => $entry) {
+            if (! is_array($entry) || ! isset($entry['key']) || ! filter_var($entry['collected'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                continue;
+            }
+
+            $cheque = $existing->get($entry['key']);
+
+            if ($cheque && ! $cheque->isEditable()) {
+                continue;
+            }
+
+            $value = fn (string $field) => array_key_exists($field, $entry) ? $entry[$field] : $cheque?->{$field};
+            $hasPhoto = fn (string $side) => $this->file("cheques.{$index}.{$side}_image") instanceof UploadedFile
+                || ($cheque?->{"{$side}_image_path"} && empty($entry["remove_{$side}_image"]));
+
+            if (blank($value('cheque_number'))) {
+                $validator->errors()->add("cheques.{$index}.cheque_number", 'Enter the cheque number of a collected cheque.');
+            }
+
+            if (blank($value('bank_name'))) {
+                $validator->errors()->add("cheques.{$index}.bank_name", 'Enter the bank.');
+            }
+
+            if (blank($value('amount'))) {
+                $validator->errors()->add("cheques.{$index}.amount", 'Enter the amount.');
+            }
+
+            if (! $hasPhoto('front')) {
+                $validator->errors()->add("cheques.{$index}.front_image", 'Add a photo of the front of the cheque.');
+            }
+
+            if (! $hasPhoto('back')) {
+                $validator->errors()->add("cheques.{$index}.back_image", 'Add a photo of the back of the cheque.');
             }
         }
     }

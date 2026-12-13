@@ -51,9 +51,9 @@ const CHEQUE_HEADINGS = {
 };
 
 const TONES = {
-    critical: 'bg-destructive/10 text-destructive',
-    warning: 'bg-warning/10 text-warning',
-    info: 'bg-primary/10 text-primary',
+    critical: 'bg-red-50 text-red-600 ring-red-500/15 dark:bg-red-400/10 dark:text-red-300 dark:ring-red-400/20',
+    warning: 'bg-amber-50 text-amber-600 ring-amber-500/20 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/20',
+    info: 'bg-blue-50 text-brand-royal ring-brand-blue/15 dark:bg-brand-cyan/10 dark:text-brand-cyan dark:ring-brand-cyan/20',
 };
 
 /**
@@ -151,14 +151,14 @@ export default function NotificationItem({ notification, className }) {
         <div className={cn('flex min-w-0 items-start gap-3', className)}>
             <span
                 className={cn(
-                    'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg',
+                    'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ring-1',
                     TONES[notification.severity],
                 )}
             >
                 <Icon className="size-4" />
             </span>
             <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate text-sm font-medium text-foreground">
+                <span className="truncate text-sm font-semibold text-heading">
                     {heading}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">

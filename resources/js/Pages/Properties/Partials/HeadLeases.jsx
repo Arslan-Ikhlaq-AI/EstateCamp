@@ -8,7 +8,7 @@ import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { Building2Icon, CalendarClockIcon, ChevronDownIcon, CircleAlertIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, PenLineIcon, PlusIcon } from 'lucide-react';
+import { Building2Icon, CalendarClockIcon, ChevronDownIcon, CircleAlertIcon, ExternalLinkIcon, GiftIcon, InfoIcon, KeyRoundIcon, PenLineIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import LandlordCard from './LandlordCard';
 import { LEASE_WARNING_DAYS } from './PropertyBadges';
@@ -182,10 +182,15 @@ function LeaseTerms({ lease, currency }) {
  * more than one.
  */
 export function LeaseRow({ lease, currency, chequeStatuses, banks, isOpen, onOpenChange, showProperty = false }) {
-    const { t, formatCurrency } = useTranslation();
+    const { t, formatCurrency, formatDate } = useTranslation();
     const { period } = useLeasingFormat();
     const can = useCan();
     const hasCheques = lease.cheques !== null;
+    const terms = [
+        period(lease.startDate, lease.endDate),
+        ...(lease.rentFree ? [t('leasing.rentFree.holdsUntilShort', { date: formatDate(lease.possessionEndDate) })] : []),
+        t('propertyShow.lease.perYear', { amount: formatCurrency(lease.annualRent, currency) }),
+    ];
     const endsSoon = lease.status === 'active' && lease.daysLeft >= 0 && lease.daysLeft <= LEASE_WARNING_DAYS;
     const number = can('head_leases.view') ? (
         <Link href={route('head-leases.show', lease.id)} className="font-mono text-[0.9375rem] font-bold tracking-tight underline-offset-4 hover:text-brand-ink hover:underline">
@@ -216,6 +221,11 @@ export function LeaseRow({ lease, currency, chequeStatuses, banks, isOpen, onOpe
                                     {t('leasing.common.daysLeft', { count: lease.daysLeft })}
                                 </ToneBadge>
                             )}
+                            {lease.rentFree && (
+                                <ToneBadge tone="success" icon={GiftIcon}>
+                                    {lease.rentFree.isNow ? t('leasing.rentFree.now') : t('leasing.rentFree.badge', { count: lease.rentFree.months })}
+                                </ToneBadge>
+                            )}
                         </div>
                         {showProperty && (
                             <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-semibold">
@@ -231,8 +241,14 @@ export function LeaseRow({ lease, currency, chequeStatuses, banks, isOpen, onOpe
                             </span>
                         )}
                         <span className="text-xs text-muted-foreground tabular-nums">
-                            {[period(lease.startDate, lease.endDate), t('propertyShow.lease.perYear', { amount: formatCurrency(lease.annualRent, currency) })].join(' · ')}
+                            {terms.join(' · ')}
                         </span>
+                        {lease.rentFree && (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success tabular-nums">
+                                <GiftIcon aria-hidden="true" className="size-3.5" />
+                                {t('leasing.rentFree.period', { period: period(lease.rentFree.from, lease.rentFree.until) })}
+                            </span>
+                        )}
                         {hasCheques && <PaidBar lease={lease} />}
                     </div>
                 </div>

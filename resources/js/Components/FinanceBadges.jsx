@@ -1,16 +1,55 @@
 import { ToneBadge } from '@/Components/LeasingBadges';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { BanIcon, BanknoteIcon, CircleAlertIcon, CircleCheckIcon, ClockIcon, CreditCardIcon, FileSignatureIcon, FileStackIcon, HandCoinsIcon, KeyRoundIcon, LandmarkIcon, ReceiptIcon, ScrollTextIcon, ShieldCheckIcon, UsersRoundIcon, WrenchIcon } from 'lucide-react';
+import {
+    BanIcon,
+    BanknoteIcon,
+    CarIcon,
+    CircleAlertIcon,
+    CircleCheckIcon,
+    ClockIcon,
+    CoinsIcon,
+    CreditCardIcon,
+    DropletsIcon,
+    FileSignatureIcon,
+    FileStackIcon,
+    FlameIcon,
+    GavelIcon,
+    HammerIcon,
+    HandCoinsIcon,
+    KeyRoundIcon,
+    LandmarkIcon,
+    MegaphoneIcon,
+    PackageIcon,
+    ReceiptIcon,
+    RecycleIcon,
+    ScrollTextIcon,
+    ShieldCheckIcon,
+    ShieldIcon,
+    SofaIcon,
+    SparklesIcon,
+    StampIcon,
+    Trash2Icon,
+    TruckIcon,
+    UsersRoundIcon,
+    UtensilsIcon,
+    WashingMachineIcon,
+    WavesIcon,
+    WifiIcon,
+    WrenchIcon,
+    ZapIcon,
+} from 'lucide-react';
 
 /**
  * Each kind of money movement in the payments overview: its icon, its
  * colour (fixed per kind, so a filter never repaints the others) and the
- * page that lists it. One-off payments are the "other" bucket.
+ * page that lists it. A property's own expenses and income are the
+ * "other" bucket of their side.
  */
 export const CASH_CATEGORIES = {
     client_payment: { icon: FileSignatureIcon, color: 'var(--cash-clients)', routeName: 'payments.index' },
     rental_payment: { icon: KeyRoundIcon, color: 'var(--cash-rentals)', routeName: 'rental-payments.index' },
+    property_income: { icon: CoinsIcon, color: 'var(--cash-other)', routeName: null },
     landlord_rent: { icon: LandmarkIcon, color: 'var(--cash-landlords)', routeName: 'cheques.index' },
     maintenance: { icon: WrenchIcon, color: 'var(--cash-maintenance)', routeName: 'maintenance-bills.index' },
     maintenance_contract: { icon: FileStackIcon, color: 'var(--cash-contracts)', routeName: 'cheques.index' },
@@ -18,12 +57,48 @@ export const CASH_CATEGORIES = {
     other_payment: { icon: ReceiptIcon, color: 'var(--cash-other)', routeName: null },
 };
 
+/**
+ * What a property expense is for, as an icon beside its name.
+ */
+export const EXPENSE_TYPE_ICONS = {
+    electricity: ZapIcon,
+    water: DropletsIcon,
+    electricity_water: ZapIcon,
+    gas: FlameIcon,
+    drainage: WavesIcon,
+    internet_phone: WifiIcon,
+    cleaning: SparklesIcon,
+    supplies: PackageIcon,
+    furniture: SofaIcon,
+    transport: TruckIcon,
+    government_fees: StampIcon,
+    security: ShieldIcon,
+    waste: Trash2Icon,
+    other: ReceiptIcon,
+};
+
+/**
+ * Where a property's income comes from, as an icon beside its name.
+ */
+export const INCOME_TYPE_ICONS = {
+    parking: CarIcon,
+    laundry: WashingMachineIcon,
+    canteen: UtensilsIcon,
+    utility_charges: ZapIcon,
+    damages: HammerIcon,
+    fines: GavelIcon,
+    keys_cards: KeyRoundIcon,
+    advertising: MegaphoneIcon,
+    scrap_sale: RecycleIcon,
+    other: CoinsIcon,
+};
+
 export const METHOD_ICONS = { cash: BanknoteIcon, bank_transfer: LandmarkIcon, cheque: ScrollTextIcon, card: CreditCardIcon, deposit: ShieldCheckIcon };
 
 /**
  * Where a transaction in the ledger opens: the payment, receipt, voucher,
  * lease, maintenance contract, staff member or rental behind it, or for
- * a one-off payment its property's payments.
+ * a property's own expense or income its property's payments.
  */
 export function transactionHref(row) {
     switch (row.category) {
@@ -41,6 +116,8 @@ export function transactionHref(row) {
             return route('staff.show', row.parentId);
         case 'other_payment':
             return route('properties.payments', { property: row.parentId, tab: 'out' });
+        case 'property_income':
+            return route('properties.payments', row.parentId);
         default:
             return route('rentals.show', row.recordId);
     }
@@ -102,6 +179,22 @@ export function OtherPaymentStatusBadge({ status, isOverdue = false }) {
     return (
         <ToneBadge tone={OTHER_PAYMENT_TONES[status]} icon={OTHER_PAYMENT_ICONS[status]}>
             {t(`finance.otherPayments.status.${status}`)}
+        </ToneBadge>
+    );
+}
+
+const PROPERTY_INCOME_TONES = { received: 'success', cancelled: 'muted' };
+const PROPERTY_INCOME_ICONS = { received: CircleCheckIcon, cancelled: BanIcon };
+
+/**
+ * A property's income is received, or cancelled when added by mistake.
+ */
+export function PropertyIncomeStatusBadge({ status }) {
+    const { t } = useTranslation();
+
+    return (
+        <ToneBadge tone={PROPERTY_INCOME_TONES[status]} icon={PROPERTY_INCOME_ICONS[status]}>
+            {t(`finance.propertyIncome.status.${status}`)}
         </ToneBadge>
     );
 }

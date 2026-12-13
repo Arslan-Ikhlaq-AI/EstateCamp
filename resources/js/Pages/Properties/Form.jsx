@@ -1,8 +1,9 @@
 import ChequeScheduleFields, { ChequeCountPicker, ChequePlanCard, TermPicker } from '@/Components/ChequeScheduleFields';
 import { MoneyField, TextareaField, TextField } from '@/Components/FormFields';
-import { FormActions } from '@/Components/FormShell';
+import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
 import PageHeader from '@/Components/PageHeader';
+import RentFreeFields from '@/Components/RentFreeFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -24,6 +25,7 @@ import {
     CircleAlertIcon,
     FilePlusIcon,
     FileTextIcon,
+    GaugeIcon,
     HandshakeIcon,
     KeyRoundIcon,
     LayoutGridIcon,
@@ -40,11 +42,13 @@ import DocumentFields from './Partials/DocumentFields';
 import { ChoiceCards, StepBar, StepSection, useCurrentStep } from './Partials/FormSteps';
 import LandlordPicker, { emptyLandlord } from './Partials/LandlordPicker';
 import LocationFields from './Partials/LocationFields';
+import MeterFields, { initialMeters, isFilledMeter } from './Partials/MeterFields';
 import PropertyPreview from './Partials/PropertyPreview';
 import RequiredDocuments, { hasFile } from './Partials/RequiredDocuments';
 import { emptyRemovedUnits, emptyUnitEdits, newUnitCount, removedUnitCount, unitEditsPayload } from './Partials/SavedUnits';
 import UnitBatches, { emptyUnits } from './Partials/UnitBatches';
 import { unitCount, unitNumbers } from '@/lib/unitNumbering';
+
 
 const PROPERTY_FIELDS = {
     name: '',
@@ -74,6 +78,8 @@ const PROPERTY_FIELDS = {
     washrooms: '',
     supervisor_rooms: '',
     ejari_number: '',
+    rent_free_months: 0,
+    rent_free_at: null,
     annual_rent: '',
     payments_per_year: 4,
     security_deposit: '',
@@ -133,6 +139,7 @@ function initialData(property, landlords, requiredTypes, defaultLocation) {
         landlord_mode: property && (property.landlord_id || landlords.length > 0) ? 'existing' : 'new',
         new_landlord: emptyLandlord(),
         ...depositPaymentValues(property),
+        meters: initialMeters(property?.meters),
         units: emptyUnits(),
         unit_edits: emptyUnitEdits(),
         removed_units: emptyRemovedUnits(),
@@ -175,6 +182,7 @@ const STEPS = [
     { key: 'basics', icon: Building2Icon },
     { key: 'location', icon: MapPinIcon },
     { key: 'units', icon: LayoutGridIcon, optional: true },
+    { key: 'meters', icon: GaugeIcon, optional: true },
     { key: 'ownership', icon: KeyRoundIcon },
     { key: 'lease', icon: WalletCardsIcon, leasedOnly: true },
     { key: 'documents', icon: FileTextIcon },
@@ -190,10 +198,11 @@ const STEP_FIELDS = {
         'contact_person_name', 'contact_person_phone', 'notes',
     ],
     ownership: ['ownership_type', 'landlord_mode', 'landlord_id', 'new_landlord'],
+    meters: ['meters'],
     units: ['units', 'unit_edits', 'removed_units', 'total_floors', 'total_units', ...FACILITIES.map((facility) => facility.key)],
     documents: ['documents'],
     lease: [
-        'lease_start_date', 'lease_end_date', 'ejari_number', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days', 'cheques',
+        'lease_start_date', 'lease_end_date', 'rent_free_months', 'rent_free_at', 'ejari_number', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days', 'cheques',
         'deposit_method', 'deposit_cheque_number', 'deposit_bank_name', 'deposit_cheque_date', 'deposit_front_image', 'deposit_back_image',
     ],
 };
@@ -223,6 +232,7 @@ function stepStates(data, errors, requiredTypes, defaults) {
             Object.values(data.unit_edits).some((edits) => Object.keys(edits).length > 0) ||
             removedUnitCount(data.removed_units) > 0,
         documents: data.documents.some(hasFile) || data.documents.length > requiredTypes.length,
+        meters: data.meters.some(isFilledMeter),
         lease: isEntered(STEP_FIELDS.lease.filter((field) => field !== 'cheques')),
     };
     const isDone = {
@@ -233,6 +243,7 @@ function stepStates(data, errors, requiredTypes, defaults) {
             isEntered(STEP_FIELDS.units.filter((field) => !['units', 'unit_edits', 'removed_units'].includes(field))) ||
             Object.values(data.units).some((batches) => batches.some((batch) => unitNumbers(batch.first_number, batch.count).length > 0)),
         documents: requiredTypes.every((type) => data.documents.some((document) => document.document_type === type && hasFile(document))),
+        meters: data.meters.some((meter) => String(meter.meter_number).trim() !== ''),
         lease: !isLeased || Boolean(data.lease_start_date && data.lease_end_date && data.annual_rent !== '' && data.payments_per_year),
     };
 
@@ -264,6 +275,7 @@ export default function Form({
     requiredDocumentTypes,
     landlords,
     paymentsPerYear,
+    maxRentFreeMonths,
     currency,
     banks,
     unitSummary,
@@ -355,10 +367,10 @@ export default function Form({
 
     const actions = (
         <div className="flex gap-2">
-            <Button variant="outline" nativeButton={false} render={<Link href={route('properties.index')} />}>
+            <Button variant="outline" nativeButton={false} className={CANCEL_PILL} render={<Link href={route('properties.index')} />}>
                 {t('propertyForm.cancel')}
             </Button>
-            <Button type="submit" variant="brand" disabled={processing}>
+            <Button type="submit" className={SAVE_PILL} disabled={processing}>
                 {processing && <Spinner data-icon="inline-start" />}
                 {isEditing ? t('propertyForm.saveChanges') : t('propertyForm.save')}
             </Button>
@@ -376,7 +388,7 @@ export default function Form({
         <DashboardLayout>
             <Head title={title} />
 
-            <form onSubmit={submit} className="flex flex-1 flex-col gap-6" noValidate>
+            <form onSubmit={submit} className="form-theme flex flex-1 flex-col gap-6" noValidate>
                 <PageHeader
                     breadcrumbs={[
                         { label: t('properties.title'), href: route('properties.index') },
@@ -489,6 +501,10 @@ export default function Form({
                             </div>
                         </StepSection>
 
+                        <StepSection {...section('meters')}>
+                            <MeterFields meters={data.meters} onChange={(meters) => setData('meters', meters)} errors={errors} />
+                        </StepSection>
+
                         <StepSection {...section('ownership')}>
                             <FieldGroup className="grid gap-5 sm:grid-cols-2">
                                 <div className="sm:col-span-2">
@@ -527,6 +543,15 @@ export default function Form({
                                         {months !== null && (
                                             <p className="-mt-2 text-[0.8125rem] text-muted-foreground sm:col-span-2">{t('propertyForm.leaseLength', { count: months })}</p>
                                         )}
+                                        <RentFreeFields
+                                            data={data}
+                                            setData={setData}
+                                            errors={errors}
+                                            startField="lease_start_date"
+                                            endField="lease_end_date"
+                                            max={maxRentFreeMonths}
+                                            className="sm:col-span-2"
+                                        />
                                         <MoneyField
                                             {...bind('annual_rent')}
                                             label={t('leasing.headLeases.form.fields.annualRent')}

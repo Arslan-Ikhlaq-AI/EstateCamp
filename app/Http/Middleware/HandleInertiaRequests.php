@@ -81,6 +81,8 @@ class HandleInertiaRequests extends Middleware
                 'access' => $user ? ['app' => $user->canUseApp(), 'staff' => $user->staffAccess(), 'self' => $member !== null] : null,
                 // Everything the user may do (see config/permissions.php), which decides what the menus and pages offer.
                 'permissions' => $permissions,
+                // A camp boss pays money out of the company in cash only.
+                'paysOutInCashOnly' => (bool) $user?->paysOutInCashOnly(),
                 // The parent super admin's company switcher: every company, and whether they are in someone else's.
                 'switcher' => $user?->is_admin ? fn () => [
                     'companies' => Company::query()->orderBy('name')->get()->map(fn (Company $company) => $company->only(['id', 'name', 'short_name', 'logo_url'])),
@@ -109,7 +111,8 @@ class HandleInertiaRequests extends Middleware
         return $company->cheques()
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => $query->where('status', 'bounced')->whereDoesntHave('replacement'))
-                ->orWhere(fn (Builder $query) => $query->whereIn('status', ['pending', 'received'])->whereDate('cheque_date', '<=', $today->copy()->addDays(self::CHEQUE_WARNING_DAYS)))
+                ->orWhere(fn (Builder $query) => $query->where('direction', 'received')->open()->whereDate('cheque_date', '<=', $today->copy()->addDays(self::CHEQUE_WARNING_DAYS)))
+                ->orWhere(fn (Builder $query) => $query->where('direction', 'issued')->where('status', 'pending')->whereDate('cheque_date', '<=', $today->copy()->addDays(self::CHEQUE_WARNING_DAYS)))
                 ->orWhere(fn (Builder $query) => $query->where('status', 'issued')->whereBetween('cheque_date', [$today, $today->copy()->addDays(self::CHEQUE_WARNING_DAYS)])))
             ->with(['chequeable' => fn (MorphTo $morph) => $morph->morphWith([
                 Contract::class => ['client:id,name'],
@@ -127,7 +130,6 @@ class HandleInertiaRequests extends Middleware
 
                 $type = match ($cheque->status) {
                     'bounced' => 'cheque_bounced',
-                    'received' => 'cheque_deposit_due',
                     'issued' => 'cheque_clearing',
                     default => $cheque->direction === 'issued' ? 'cheque_to_write' : 'cheque_to_collect',
                 };

@@ -4,7 +4,7 @@ import { FieldDescription, FieldGroup } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
-import { BanknoteIcon, ClockIcon, LandmarkIcon, ScrollTextIcon } from 'lucide-react';
+import { BanknoteIcon, ClockIcon, HandCoinsIcon, LandmarkIcon, ScrollTextIcon } from 'lucide-react';
 
 const round2 = (value) => Math.round(value * 100) / 100;
 
@@ -164,7 +164,7 @@ export default function ExtraPaymentFields({ data, setData, errors, currency, co
     const bind = (field) => ({ id: field, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
 
     return (
-        <FormSection title={t('extraPayments.form.title')} description={t('extraPayments.form.description')}>
+        <FormSection title={t('extraPayments.form.title')} icon={HandCoinsIcon} description={t('extraPayments.form.description')}>
             <datalist id="extra-payment-banks">
                 {banks.map((bank) => (
                     <option key={bank} value={bank} />

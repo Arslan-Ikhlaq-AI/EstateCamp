@@ -94,6 +94,22 @@ class Payment extends Model
     }
 
     /**
+     * Delete a payment recorded by mistake, such as from a cheque marked
+     * cleared that was not, and refresh the invoices it was paying.
+     */
+    public function discard(): void
+    {
+        DB::transaction(function () {
+            $invoiceIds = $this->allocations()->pluck('invoice_id');
+
+            $this->allocations()->delete();
+            $this->delete();
+
+            Invoice::query()->whereKey($invoiceIds)->get()->each->recalculatePaid();
+        });
+    }
+
+    /**
      * How much of the payment is allocated to invoices.
      */
     public function allocatedAmount(): float

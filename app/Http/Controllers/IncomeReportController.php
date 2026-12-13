@@ -44,7 +44,7 @@ class IncomeReportController extends Controller
         $period = $this->periodFilter($request, 'this_month');
         $previous = $this->previousPeriod($period);
         $inPeriod = fn () => $this->wherePeriod($this->cashLedger($company, $withSalaries), 'date', $period);
-        $invoices = fn () => $this->wherePeriod($company->invoices()->whereNot('status', 'void'), 'issue_date', $period);
+        $invoices = fn () => $this->wherePeriod($company->invoices()->ofContracts()->whereNot('status', 'void'), 'issue_date', $period);
 
         return Inertia::render('Reports/Income', [
             'company' => $this->reportCompany($company),

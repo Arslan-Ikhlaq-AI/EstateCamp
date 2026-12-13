@@ -1,5 +1,5 @@
 import { FormSection, TextField } from '@/Components/FormFields';
-import { FormActions } from '@/Components/FormShell';
+import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
 import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -29,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { TagIcon } from 'lucide-react';
+import { ActivityIcon, BanknoteIcon, MapPinIcon, NotebookPenIcon, SparklesIcon, StoreIcon, TagIcon } from 'lucide-react';
 import ShopCard from './Partials/ShopCard';
 import {
     AMENITY_ICONS,
@@ -37,6 +37,7 @@ import {
     TYPE_ICONS,
     useShopTypeLabel,
 } from './Partials/shopOptions';
+
 
 function initialData(shop, propertyId) {
     return {
@@ -156,10 +157,10 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
 
     const actions = (
         <div className="flex gap-2">
-            <Button variant="outline" nativeButton={false} render={<Link href={cancelHref} />}>
+            <Button variant="outline" nativeButton={false} className={CANCEL_PILL} render={<Link href={cancelHref} />}>
                 {t('shopForm.cancel')}
             </Button>
-            <Button type="submit" disabled={processing}>
+            <Button type="submit" className={SAVE_PILL} disabled={processing}>
                 {processing && <Spinner data-icon="inline-start" />}
                 {isEditing ? t('shopForm.saveChanges') : t('shopForm.save')}
             </Button>
@@ -170,7 +171,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
         <DashboardLayout>
             <Head title={title} />
 
-            <form onSubmit={submit} className="flex flex-1 flex-col gap-6" noValidate>
+            <form onSubmit={submit} className="form-theme flex flex-1 flex-col gap-6" noValidate>
                 <PageHeader
                     breadcrumbs={[
                         { label: t('nav.properties'), href: route('properties.index') },
@@ -193,7 +194,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                 <div className="grid items-start gap-6 xl:grid-cols-3">
                     <div className="flex flex-col gap-6 xl:col-span-2">
                         <FormSection
-                            title={t('shopForm.sections.placement.title')}
+                            title={t('shopForm.sections.placement.title')} icon={MapPinIcon}
                             description={t('shopForm.sections.placement.description')}
                         >
                             <FieldGroup className="grid gap-4 sm:grid-cols-3">
@@ -231,7 +232,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                             </FieldGroup>
                         </FormSection>
 
-                        <FormSection title={t('shopForm.sections.type.title')} description={t('shopForm.sections.type.description')}>
+                        <FormSection title={t('shopForm.sections.type.title')} icon={StoreIcon} description={t('shopForm.sections.type.description')}>
                             <FieldGroup className="grid gap-4 sm:grid-cols-2">
                                 <Field className="sm:col-span-2" data-invalid={errors.shop_type ? true : undefined}>
                                     <FieldLabel id="shop-type-label">{t('shopForm.fields.type')}</FieldLabel>
@@ -283,7 +284,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                         </FormSection>
 
                         <FormSection
-                            title={t('shopForm.sections.pricing.title')}
+                            title={t('shopForm.sections.pricing.title')} icon={BanknoteIcon}
                             description={t('shopForm.sections.pricing.description')}
                         >
                             <FieldGroup className="grid gap-4 sm:grid-cols-2">
@@ -310,7 +311,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                             </FieldGroup>
                         </FormSection>
 
-                        <FormSection title={t('shopForm.sections.status.title')} description={t('shopForm.sections.status.description')}>
+                        <FormSection title={t('shopForm.sections.status.title')} icon={ActivityIcon} description={t('shopForm.sections.status.description')}>
                             <Field data-invalid={errors.status ? true : undefined}>
                                 <FieldLabel id="status-label" className="sr-only">
                                     {t('shopForm.fields.status')}
@@ -342,7 +343,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                         </FormSection>
 
                         <FormSection
-                            title={t('shopForm.sections.amenities.title')}
+                            title={t('shopForm.sections.amenities.title')} icon={SparklesIcon}
                             description={t('shopForm.sections.amenities.description')}
                         >
                             <ToggleGroup
@@ -371,7 +372,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                             <FieldError>{errors.amenities}</FieldError>
                         </FormSection>
 
-                        <FormSection title={t('shopForm.sections.notes.title')} description={t('shopForm.sections.notes.description')}>
+                        <FormSection title={t('shopForm.sections.notes.title')} icon={NotebookPenIcon} description={t('shopForm.sections.notes.description')}>
                             <Field data-invalid={errors.notes ? true : undefined}>
                                 <FieldLabel htmlFor="notes" className="sr-only">
                                     {t('shopForm.fields.notes')}
@@ -390,7 +391,7 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
 
                     <aside className="flex flex-col gap-3 xl:sticky xl:top-22">
                         <div className="flex flex-col gap-0.5">
-                            <h2 className="font-heading text-base font-medium">{t('shopForm.sections.preview.title')}</h2>
+                            <h2 className="font-display text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading">{t('shopForm.sections.preview.title')}</h2>
                             <p className="text-sm text-muted-foreground">{t('shopForm.sections.preview.description')}</p>
                         </div>
                         <ShopCard shop={previewShop} currency={currency} />

@@ -80,18 +80,18 @@ export function StepSection({ step, index, total, state, action, children }) {
 
     return (
         <Card id={`step-${step.key}`} className="scroll-mt-24 gap-0 overflow-hidden py-0 lg:scroll-mt-40">
-            <div className="flex flex-wrap items-center gap-3.5 border-b px-5 py-4 lg:px-6">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-cyan/10 text-brand-ink">
+            <div className="flex flex-wrap items-center gap-3.5 border-b border-slate-100 bg-slate-50/60 px-5 py-4 lg:px-6 dark:border-white/10 dark:bg-white/[0.02]">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-cyan to-brand-blue text-white shadow-md shadow-brand-blue/20 inset-ring inset-ring-white/20 rtl:bg-linear-to-bl">
                     <step.icon className="size-5" />
                 </span>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <h2 className="font-heading text-base font-bold tracking-tight">
+                    <h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 font-display text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading">
                         {t(`propertyForm.steps.${step.key}.title`)}
-                        <span className="ms-2 text-xs font-medium text-muted-foreground tabular-nums">
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[0.6875rem] font-bold tracking-normal text-brand-royal tabular-nums ring-1 ring-brand-blue/10 dark:bg-brand-cyan/10 dark:text-brand-cyan">
                             {t('propertyForm.steps.stepOf', { number: formatNumber(index + 1), total: formatNumber(total) })}
                         </span>
                     </h2>
-                    <p className="text-[0.8125rem] text-muted-foreground">{t(`propertyForm.steps.${step.key}.description`)}</p>
+                    <p className="text-[0.8125rem] text-slate-500 dark:text-muted-foreground">{t(`propertyForm.steps.${step.key}.description`)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                     <StateChip state={state} isOptional={step.optional} />
@@ -156,7 +156,7 @@ export function StepBar({ steps, states, current }) {
     return (
         <nav
             aria-label={t('propertyForm.steps.title')}
-            className="relative z-[5] rounded-xl bg-surface shadow-(--card-shadow) ring-1 ring-foreground/[0.07] lg:sticky lg:top-[4.75rem]"
+            className="relative z-[5] rounded-2xl bg-surface shadow-(--elevated-shadow) ring-1 ring-slate-200/90 lg:sticky lg:top-[4.75rem] dark:ring-white/10"
         >
             <div className="flex items-center gap-3 p-1.5">
                 <ol className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
@@ -171,10 +171,10 @@ export function StepBar({ steps, states, current }) {
                                     onClick={jumpTo(step.key)}
                                     aria-current={isCurrent ? 'step' : undefined}
                                     className={cn(
-                                        'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[0.8125rem] whitespace-nowrap outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50',
-                                        isCurrent ? 'bg-muted font-semibold text-foreground' : 'font-medium text-muted-foreground',
-                                        state === 'started' && 'text-foreground',
-                                        state === 'done' && 'text-brand-ink',
+                                        'flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-[0.8125rem] whitespace-nowrap outline-none transition-colors hover:bg-blue-50/70 focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5',
+                                        isCurrent ? 'bg-blue-50 font-bold text-brand-royal ring-1 ring-brand-blue/15 dark:bg-brand-cyan/10 dark:text-brand-cyan' : 'font-semibold text-slate-500 dark:text-muted-foreground',
+                                        state === 'started' && !isCurrent && 'text-slate-800 dark:text-foreground',
+                                        state === 'done' && !isCurrent && 'text-brand-ink',
                                         state === 'error' && 'text-destructive',
                                     )}
                                 >
@@ -191,7 +191,7 @@ export function StepBar({ steps, states, current }) {
                         );
                     })}
                 </ol>
-                <span className="hidden shrink-0 items-center gap-1.5 pe-2.5 text-xs font-medium text-muted-foreground 2xl:flex">
+                <span className="hidden shrink-0 items-center gap-1.5 pe-2.5 text-xs font-semibold text-slate-500 2xl:flex">
                     {isReady && <CheckIcon className="size-3.5 text-success" strokeWidth={3} />}
                     {isReady ? t('propertyForm.steps.ready') : t('propertyForm.steps.progress', { done, total: required.length })}
                 </span>
@@ -222,9 +222,9 @@ export function ChoiceCards({ name, label, value, onChange, options, error, colu
                         <label
                             key={option.value}
                             className={cn(
-                                'group/choice relative flex cursor-pointer items-start gap-3 rounded-xl bg-surface p-3.5 ring-1 ring-foreground/10 transition-[box-shadow,background-color,translate] duration-150 hover:-translate-y-px hover:shadow-(--raised-shadow) motion-reduce:hover:translate-y-0',
+                                'group/choice relative flex cursor-pointer items-start gap-3 rounded-xl bg-surface p-3.5 ring-1 ring-slate-200 transition-[box-shadow,background-color,translate] duration-150 hover:-translate-y-px hover:shadow-(--elevated-shadow) hover:ring-brand-blue/30 motion-reduce:hover:translate-y-0 dark:ring-white/10',
                                 'has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50',
-                                isSelected && 'bg-accent ring-2 ring-brand-cyan shadow-(--raised-shadow)',
+                                isSelected && 'bg-blue-50/70 shadow-(--elevated-shadow) ring-2 ring-brand-blue hover:ring-brand-blue dark:bg-brand-cyan/10 dark:ring-brand-cyan',
                                 compact && 'items-center p-3',
                             )}
                         >
@@ -240,14 +240,14 @@ export function ChoiceCards({ name, label, value, onChange, options, error, colu
                                 <option.icon className={compact ? 'size-4' : 'size-5'} />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span className="text-sm font-semibold">{option.title}</span>
-                                {option.description && <span className="text-xs leading-snug text-muted-foreground">{option.description}</span>}
+                                <span className="font-display text-sm font-bold text-heading">{option.title}</span>
+                                {option.description && <span className="text-xs leading-snug text-slate-500 dark:text-muted-foreground">{option.description}</span>}
                             </span>
                             <span
                                 aria-hidden="true"
                                 className={cn(
                                     'absolute end-2.5 top-2.5 flex size-5 items-center justify-center rounded-full transition-all',
-                                    isSelected ? 'scale-100 bg-brand-cyan text-white' : 'scale-0',
+                                    isSelected ? 'scale-100 bg-brand-royal text-white shadow-sm shadow-brand-royal/30' : 'scale-0',
                                 )}
                             >
                                 <CheckIcon className="size-3" strokeWidth={3} />

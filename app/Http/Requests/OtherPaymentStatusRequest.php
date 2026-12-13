@@ -24,8 +24,8 @@ class OtherPaymentStatusRequest extends CompanyScopedRequest
     {
         return [
             'status' => ['required', Rule::in(OtherPayment::STATUSES)],
-            'date' => ['nullable', 'required_if:status,paid', 'date', 'before_or_equal:today'],
-            'method' => ['nullable', 'required_if:status,paid', Rule::in(OtherPayment::METHODS)],
+            'date' => ['nullable', 'required_if:status,paid', 'date', 'before_or_equal:'.$this->companyToday()],
+            'method' => ['nullable', 'required_if:status,paid', Rule::in(OtherPayment::METHODS), $this->paidOutInCash()],
         ];
     }
 

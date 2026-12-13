@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LookupTypeRequest;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,12 +54,23 @@ abstract class LookupTypeController extends Controller
     abstract protected function isInUse(Model $type): bool;
 
     /**
+     * Narrow the types the list shows; all of them by default.
+     *
+     * @param  Builder<Model>  $types
+     * @return Builder<Model>
+     */
+    protected function listed(Builder $types): Builder
+    {
+        return $types;
+    }
+
+    /**
      * List the types with how many of the company's records use each.
      */
     public function index(Request $request): Response
     {
         $companyId = $request->user()->company_id;
-        $types = $this->model()::query()->orderBy('sort_order')->orderBy('name')->get();
+        $types = $this->listed($this->model()::query())->orderBy('sort_order')->orderBy('name')->get();
 
         return Inertia::render('Configuration/Types', [
             'kind' => $this->kind(),

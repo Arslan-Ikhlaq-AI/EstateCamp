@@ -14,11 +14,13 @@ import { Kicker, StatementLine } from './Statement';
 const INCOME = [
     { key: 'contract_rent', swatch: 'bg-(--cash-clients)' },
     { key: 'short_term', swatch: 'bg-(--cash-rentals)' },
+    { key: 'property_income', swatch: 'bg-(--cash-other)' },
 ];
 const EXPENSES = [
     { key: 'landlord', swatch: 'bg-(--cash-landlords)' },
     { key: 'contracts', swatch: 'bg-(--cash-contracts)' },
     { key: 'bills', swatch: 'bg-(--cash-maintenance)' },
+    { key: 'utilities', swatch: 'bg-(--cash-utilities)' },
     { key: 'others', swatch: 'bg-(--cash-other)' },
 ];
 

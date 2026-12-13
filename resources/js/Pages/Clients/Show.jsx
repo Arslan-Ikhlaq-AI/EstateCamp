@@ -193,7 +193,13 @@ export default function Show({ client, contracts, invoices, cheques, chequeTotal
                                             </Link>
                                         ),
                                     },
-                                    { id: 'period', header: t('leasing.invoices.columns.period'), cell: (invoice) => <span className="text-sm">{period(invoice.periodStart, invoice.periodEnd)}</span> },
+                                    {
+                                        id: 'period',
+                                        header: t('leasing.invoices.columns.period'),
+                                        cell: (invoice) => (
+                                            <span className="text-sm">{invoice.hasPeriod ? period(invoice.periodStart, invoice.periodEnd) : t(`leasing.invoices.kinds.${invoice.kind}`)}</span>
+                                        ),
+                                    },
                                     {
                                         id: 'total',
                                         header: t('leasing.invoices.columns.total'),
@@ -271,18 +277,18 @@ export default function Show({ client, contracts, invoices, cheques, chequeTotal
                         <div className="flex flex-col gap-4">
                             <dl className="grid grid-cols-2 gap-2.5">
                                 <div className="flex flex-col gap-0.5 rounded-xl bg-muted/50 px-3 py-2.5 ring-1 ring-foreground/[0.06]">
-                                    <dt className="text-xs text-muted-foreground">{t('leasing.cheques.party.inHand')}</dt>
-                                    <dd className="font-heading text-base font-bold tabular-nums">{formatCurrency(chequeTotals.inHand, currency)}</dd>
+                                    <dt className="text-xs text-muted-foreground">{t('leasing.cheques.status.pending')}</dt>
+                                    <dd className="font-heading text-base font-bold tabular-nums">{formatCurrency(chequeTotals.pending, currency)}</dd>
                                 </div>
                                 <div className="flex flex-col gap-0.5 rounded-xl bg-success/[0.06] px-3 py-2.5 ring-1 ring-success/20">
                                     <dt className="text-xs text-muted-foreground">{t('leasing.cheques.party.clearedThisYear')}</dt>
                                     <dd className="font-heading text-base font-bold tabular-nums">{formatCurrency(chequeTotals.clearedThisYear, currency)}</dd>
                                 </div>
                             </dl>
-                            {(chequeTotals.toCollect > 0 || chequeTotals.bounced > 0) && (
+                            {(chequeTotals.overdue > 0 || chequeTotals.bounced > 0) && (
                                 <p className="text-[0.8125rem] font-medium text-warning">
                                     {[
-                                        chequeTotals.toCollect > 0 && t('leasing.cheques.party.toCollect', { count: chequeTotals.toCollect }),
+                                        chequeTotals.overdue > 0 && t('leasing.cheques.party.overdue', { count: chequeTotals.overdue }),
                                         chequeTotals.bounced > 0 && t('leasing.cheques.party.bounced', { count: chequeTotals.bounced }),
                                     ]
                                         .filter(Boolean)

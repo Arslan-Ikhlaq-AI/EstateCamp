@@ -5,8 +5,10 @@ import { LeaseStatusBadge } from '@/Components/LeasingBadges';
 import PostButton from '@/Components/PostButton';
 import PageHeader from '@/Components/PageHeader';
 import PropertyCover from '@/Components/PropertyCover';
+import RentFreeBanner from '@/Components/RentFreeBanner';
 import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useLeasingFormat } from '@/hooks/use-leasing-format';
 import { useCan } from '@/hooks/use-can';
@@ -19,6 +21,7 @@ import {
     DoorOpenIcon,
     ExternalLinkIcon,
     FilePlusIcon,
+    GiftIcon,
     HouseIcon,
     PencilIcon,
     PercentIcon,
@@ -142,6 +145,8 @@ export default function Show({ lease, property, documents, stats, cheques, banks
             />
 
             <FlashMessages errorKeys={['action', 'cheques']} />
+
+            {lease.rentFree && <RentFreeBanner lease={lease} />}
 
             <section aria-label={t('leasing.headLeases.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 <StatCard
@@ -306,12 +311,33 @@ export default function Show({ lease, property, documents, stats, cheques, banks
                                 },
                                 { label: t('leasing.common.startDate'), value: formatDate(lease.startDate) },
                                 { label: t('leasing.common.endDate'), value: formatDate(lease.endDate) },
+                                ...(lease.rentFree
+                                    ? [
+                                          {
+                                              label: t('leasing.rentFree.title'),
+                                              value: (
+                                                  <span className="flex flex-col gap-0.5">
+                                                      <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                                                          <GiftIcon className="size-3.5 text-success" />
+                                                          {t('leasing.rentFree.months', { count: lease.rentFree.months })} · {t(`leasing.rentFree.at.${lease.rentFree.at}`)}
+                                                          {lease.rentFree.isNow && <Badge variant="success">{t('leasing.rentFree.now')}</Badge>}
+                                                      </span>
+                                                      <span className="text-muted-foreground tabular-nums">
+                                                          {t('leasing.rentFree.period', { period: period(lease.rentFree.from, lease.rentFree.until) })}
+                                                      </span>
+                                                  </span>
+                                              ),
+                                          },
+                                          { label: t('leasing.rentFree.holdsUntil'), value: formatDate(lease.possessionEndDate) },
+                                      ]
+                                    : []),
                                 {
                                     label: t('leasing.headLeases.show.length'),
                                     value: [
                                         t('leasing.headLeases.show.months', { count: leaseMonths(lease.startDate, lease.endDate) }),
+                                        ...(lease.rentFree ? [t('leasing.rentFree.badge', { count: lease.rentFree.months })] : []),
                                         lease.daysLeft < 0
-                                            ? t('leasing.headLeases.show.ended', { date: formatDate(lease.endDate) })
+                                            ? t('leasing.headLeases.show.ended', { date: formatDate(lease.possessionEndDate) })
                                             : t('leasing.common.daysLeft', { count: lease.daysLeft }),
                                     ].join(' · '),
                                 },

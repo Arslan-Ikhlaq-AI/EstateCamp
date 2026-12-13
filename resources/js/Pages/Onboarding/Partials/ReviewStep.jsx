@@ -17,10 +17,10 @@ function SummaryCard({ step, onEdit, children }) {
     return (
         <section className="not-first:border-t not-first:pt-8">
             <header className="flex items-center gap-3 pb-4">
-                <span className="flex size-9 items-center justify-center rounded-xl bg-linear-to-br from-brand-cyan/15 to-brand-navy/10 text-brand-ink ring-1 ring-brand-cyan/20">
+                <span className="flex size-9 items-center justify-center rounded-xl bg-blue-50 text-brand-blue ring-brand-blue/10 ring-1">
                     <Icon className="size-4.5" aria-hidden="true" />
                 </span>
-                <h2 className="flex-1 text-[0.95rem] font-bold tracking-tight">{label}</h2>
+                <h2 className="flex-1 font-display text-base font-bold tracking-[-0.015em] text-heading">{label}</h2>
                 <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(step)} aria-label={`Edit ${label.toLowerCase()} details`}>
                     <PencilIcon data-icon="inline-start" /> Edit
                 </Button>
@@ -99,7 +99,7 @@ export default function ReviewStep({ form, roles, logoPreview, termsVersion, onE
                                 <span
                                     className={cn(
                                         'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1',
-                                        person.role === 'super_admin' ? 'bg-gold/15 text-gold-ink ring-gold/30' : 'bg-brand-cyan/10 text-brand-ink ring-brand-cyan/25',
+                                        person.role === 'super_admin' ? 'bg-amber-50 text-amber-700 ring-amber-500/20' : 'bg-blue-50 text-brand-royal ring-brand-blue/15',
                                     )}
                                 >
                                     {index === 0 ? <CrownIcon className="size-3.5" aria-hidden="true" /> : <Icon className="size-3.5" aria-hidden="true" />}

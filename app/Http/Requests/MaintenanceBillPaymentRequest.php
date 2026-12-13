@@ -30,8 +30,8 @@ class MaintenanceBillPaymentRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            'paid_on' => ['required', 'date', 'before_or_equal:today'],
-            'payment_method' => ['required', Rule::in(MaintenanceJob::PAYMENT_METHODS)],
+            'paid_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
+            'payment_method' => ['required', Rule::in(MaintenanceJob::PAYMENT_METHODS), $this->paidOutInCash()],
             'reference' => ['nullable', 'string', 'max:100'],
             'amount' => ['nullable', 'numeric', 'gt:0', 'max:100000000'],
             'invoice_number' => ['nullable', 'string', 'max:100'],

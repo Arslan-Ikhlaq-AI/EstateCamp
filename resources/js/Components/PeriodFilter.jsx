@@ -149,9 +149,10 @@ function RangeDialog({ period, onApply, open, onOpenChange }) {
  * `period` is the server's resolved period; `onChange` gets the new value
  * as the URL carries it, '' for the page's default (`period.default`).
  * `presets` replaces the named periods offered, and `allowsAll` false
- * leaves out all time.
+ * leaves out all time. `compact` sets the arrows and the menu on one
+ * slim white track that leads with the dates.
  */
-export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESETS, allowsAll = true, className }) {
+export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESETS, allowsAll = true, compact = false, className }) {
     const { t } = useTranslation();
     const { name, range } = usePeriodLabel();
     const [dialog, setDialog] = useState(null);
@@ -168,19 +169,49 @@ export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESET
     };
 
     const subtitle = period?.kind === 'preset' ? range(period) : null;
+    const stepButton = (months, label, Icon) => (
+        <Button
+            variant={compact ? 'ghost' : 'outline'}
+            size={compact ? 'icon-sm' : 'icon'}
+            aria-label={label}
+            onClick={() => step(months)}
+            className={cn(compact && 'rounded-lg text-muted-foreground hover:text-foreground')}
+        >
+            <Icon className="rtl:-scale-x-100" />
+        </Button>
+    );
 
     return (
-        <div className={cn('flex items-center gap-1', className)}>
-            {canStep && (
-                <Button variant="outline" size="icon" aria-label={t('finance.period.previous')} onClick={() => step(-1)}>
-                    <ChevronLeftIcon className="rtl:-scale-x-100" />
-                </Button>
+        <div
+            className={cn(
+                'flex items-center',
+                compact ? 'h-10 w-fit gap-0.5 rounded-xl bg-card p-1 shadow-xs ring-1 ring-foreground/10 dark:bg-muted/60' : 'gap-1',
+                className,
             )}
+        >
+            {canStep && stepButton(-1, t('finance.period.previous'), ChevronLeftIcon)}
             <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="outline" className={cn(period?.kind !== 'all' && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')} />}>
+                <DropdownMenuTrigger
+                    render={
+                        compact ? (
+                            <Button variant="ghost" size="sm" className="gap-2 rounded-lg px-2.5 text-[0.875rem] data-popup-open:bg-muted" />
+                        ) : (
+                            <Button variant="outline" className={cn(period?.kind !== 'all' && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')} />
+                        )
+                    }
+                >
                     <CalendarDaysIcon data-icon="inline-start" className={cn(period?.kind !== 'all' && 'text-brand-cyan')} />
-                    <span className="font-medium">{name(period)}</span>
-                    {subtitle && <span className="hidden font-normal text-muted-foreground sm:inline">· {subtitle}</span>}
+                    {compact ? (
+                        <>
+                            <span className="font-semibold tabular-nums">{subtitle ?? name(period)}</span>
+                            {subtitle && <span className="hidden font-normal text-muted-foreground sm:inline">{name(period)}</span>}
+                        </>
+                    ) : (
+                        <>
+                            <span className="font-medium">{name(period)}</span>
+                            {subtitle && <span className="hidden font-normal text-muted-foreground sm:inline">· {subtitle}</span>}
+                        </>
+                    )}
                     <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-60">
@@ -208,11 +239,7 @@ export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESET
                     </DropdownMenuGroup>
                 </DropdownMenuContent>
             </DropdownMenu>
-            {canStep && (
-                <Button variant="outline" size="icon" aria-label={t('finance.period.next')} onClick={() => step(1)}>
-                    <ChevronRightIcon className="rtl:-scale-x-100" />
-                </Button>
-            )}
+            {canStep && stepButton(1, t('finance.period.next'), ChevronRightIcon)}
 
             {dialog === 'month' && (
                 <MonthDialog

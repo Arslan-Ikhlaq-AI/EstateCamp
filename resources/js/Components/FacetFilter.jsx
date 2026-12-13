@@ -33,7 +33,10 @@ export default function FacetFilter({ title, options, selected, onChange }) {
                 render={
                     <Button
                         variant="outline"
-                        className={cn(selected.length === 0 && 'border-dashed')}
+                        className={cn(
+                            'h-9 rounded-full border-slate-200 bg-card px-3.5 font-semibold text-slate-700 shadow-[0_1px_2px_rgb(11_26_92/0.05)] hover:border-brand-blue/30 hover:bg-blue-50 hover:text-brand-royal aria-expanded:border-brand-blue/30 aria-expanded:bg-blue-50 aria-expanded:text-brand-royal dark:border-border dark:text-foreground [&_svg]:text-brand-royal dark:[&_svg]:text-brand-cyan',
+                            selected.length === 0 ? 'border-dashed border-slate-300' : 'border-brand-blue/30 bg-blue-50 text-brand-royal dark:bg-brand-cyan/10 dark:text-brand-cyan',
+                        )}
                     />
                 }
             >
@@ -47,7 +50,7 @@ export default function FacetFilter({ title, options, selected, onChange }) {
                         />
                         <Badge
                             variant="default"
-                            className="min-w-5 rounded-sm px-1 tabular-nums"
+                            className="min-w-5 rounded-full bg-brand-royal px-1.5 text-white tabular-nums dark:bg-brand-cyan dark:text-brand-navy"
                             aria-label={t('properties.filters.selected', { count: selected.length })}
                         >
                             {formatNumber(selected.length)}

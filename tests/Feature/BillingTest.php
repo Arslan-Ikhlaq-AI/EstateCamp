@@ -25,13 +25,13 @@ beforeEach(function () {
  */
 function octoberInvoice(Client $client): Invoice
 {
-    return $client->invoices()->whereDate('period_start', '>=', '2026-10-01')->sole();
+    return $client->invoices()->ofContracts()->whereDate('period_start', '>=', '2026-10-01')->sole();
 }
 
 describe('invoices', function () {
     test('lists invoices with what is outstanding and overdue', function () {
         $this->actingAs($this->superAdmin)
-            ->get(route('invoices.index'))
+            ->get(route('invoices.index', ['kind' => ['contract']]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Invoices/Index')
@@ -44,7 +44,7 @@ describe('invoices', function () {
 
     test('narrows the list to overdue invoices', function () {
         $this->actingAs($this->superAdmin)
-            ->get(route('invoices.index', ['due' => ['overdue']]))
+            ->get(route('invoices.index', ['kind' => ['contract'], 'due' => ['overdue']]))
             ->assertInertia(fn (Assert $page) => $page->where('invoices.total', 4));
     });
 
@@ -112,7 +112,7 @@ describe('invoices', function () {
     });
 
     test('refuses to void an invoice that has payments', function () {
-        $paid = ($this->client)(ClientSeeder::GULF_BUILDERS)->invoices()->where('status', 'paid')->first();
+        $paid = ($this->client)(ClientSeeder::GULF_BUILDERS)->invoices()->ofContracts()->where('status', 'paid')->first();
 
         $this->actingAs($this->superAdmin)->post(route('invoices.void', $paid))->assertSessionHasErrors('invoice');
 
@@ -166,7 +166,7 @@ describe('payments', function () {
 
     test('a cheque only counts once it clears', function () {
         $freshFold = ($this->client)(ClientSeeder::FRESHFOLD);
-        $invoice = $freshFold->invoices()->where('status', 'issued')->sole();
+        $invoice = $freshFold->invoices()->ofContracts()->where('status', 'issued')->sole();
 
         $this->actingAs($this->superAdmin)->post(route('payments.store'), [
             'client_id' => $freshFold->id,
@@ -188,7 +188,7 @@ describe('payments', function () {
 
     test('a bounced cheque reopens its invoice', function () {
         $daniel = ($this->client)(ClientSeeder::DANIEL);
-        $september = $daniel->invoices()->whereDate('period_start', '2026-09-15')->sole();
+        $september = $daniel->invoices()->ofContracts()->whereDate('period_start', '2026-09-15')->sole();
         $payment = $september->allocations()->sole()->payment;
 
         $this->actingAs($this->superAdmin)->patch(route('payments.update', $payment), ['status' => 'bounced'])->assertSessionHasNoErrors();

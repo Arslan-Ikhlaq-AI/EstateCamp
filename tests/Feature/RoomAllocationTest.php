@@ -77,8 +77,11 @@ test('shows who holds each room and shop, with the rent of contracts and short-t
             ->where('shops.0.holdings.0.client.name', 'Sajid Khan')
             ->where('shops.1.allocation', 'empty')
             ->has('apartments', 0)
+            ->where('rooms.0.capacity', 4)
             ->where('summaries.rooms', [
                 'total' => 4,
+                // The two let rooms count as full: 4 people each.
+                'people' => 8,
                 'contract' => 1,
                 'short_term' => 1,
                 'empty' => 2,

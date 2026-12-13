@@ -41,10 +41,15 @@ use Illuminate\Validation\ValidationException;
  * began is overdue. The commission and security deposit are extra payments,
  * kept apart from the rent and its receipts.
  *
+ * Each month of rent is invoiced by itself as it begins (syncInvoices()),
+ * with the rental's VAT; rent owed is the rent with its VAT. Rent receipts
+ * pay the invoices oldest month first.
+ *
  * The end_date column is left from when rentals had a term and is not read.
  */
 #[Fillable([
     'monthly_rent',
+    'vat_rate',
     'people_count',
     'security_deposit',
     'start_date',
@@ -99,6 +104,7 @@ class RoomRental extends Model
             'start_date' => 'date',
             'moved_out_on' => 'date',
             'monthly_rent' => 'decimal:2',
+            'vat_rate' => 'decimal:2',
             'security_deposit' => 'decimal:2',
             'people_count' => 'integer',
         ];
@@ -133,11 +139,30 @@ class RoomRental extends Model
     }
 
     /**
+     * What a whole month costs: the rent with its VAT.
+     */
+    public function monthlyCharge(): float
+    {
+        $rent = round((float) $this->monthly_rent, 2);
+
+        return round($rent + $this->vatOn($rent), 2);
+    }
+
+    /**
+     * The VAT on `$rent` at the rental's rate.
+     */
+    public function vatOn(float $rent): float
+    {
+        return round($rent * (float) $this->vat_rate / 100, 2);
+    }
+
+    /**
      * The monthly rent periods from the start date, each with what it
      * costs, that begin on or before `$through`. A month cut short by
-     * moving out is charged for its share of days.
+     * moving out is charged for its share of days. `amount` is what is
+     * owed: the `rent` with its `vat`.
      *
-     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, amount: float}>
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, rent: float, vat: float, amount: float}>
      */
     public function rentPeriods(CarbonInterface $through): array
     {
@@ -158,9 +183,10 @@ class RoomRental extends Model
             }
 
             $fullEnd = $from->addMonthsNoOverflow(1)->subDay();
-            $amount = $to->equalTo($fullEnd) ? $rent : round($rent * ($from->diffInDays($to) + 1) / ($from->diffInDays($fullEnd) + 1), 2);
+            $amount = $to->equalTo($fullEnd) ? round($rent, 2) : round($rent * ($from->diffInDays($to) + 1) / ($from->diffInDays($fullEnd) + 1), 2);
+            $vat = $this->vatOn($amount);
 
-            $periods[] = ['start' => $from, 'end' => $to, 'amount' => $amount];
+            $periods[] = ['start' => $from, 'end' => $to, 'rent' => $amount, 'vat' => $vat, 'amount' => round($amount + $vat, 2)];
         }
 
         return $periods;
@@ -406,15 +432,18 @@ class RoomRental extends Model
     }
 
     /**
-     * The rent receipts not voided. Uses loaded `payments` when present.
+     * The rent receipts not voided, and the rent cheques submitted to the
+     * bank and not yet cleared: a submitted cheque pays the bill like a
+     * submitted transfer, and is owed again if it bounces or is cancelled
+     * (a cleared one is a receipt already). Uses loaded `payments` and
+     * `cheques` when present.
      *
      * @return list<array{key: string, id: int, number: string, paidOn: CarbonImmutable, method: string, amount: float}>
      */
     public function billingPayments(): array
     {
-        return ($this->relationLoaded('payments') ? $this->payments : $this->payments()->get())
+        $receipts = ($this->relationLoaded('payments') ? $this->payments : $this->payments()->get())
             ->filter(fn (RentalPayment $payment) => $payment->status === 'cleared' && $payment->purpose === 'rent')
-            ->sortBy([['paid_on', 'asc'], ['id', 'asc']])
             ->map(fn (RentalPayment $payment) => [
                 'key' => "receipt-{$payment->id}",
                 'id' => $payment->id,
@@ -422,7 +451,20 @@ class RoomRental extends Model
                 'paidOn' => $payment->paid_on->toImmutable(),
                 'method' => $payment->method,
                 'amount' => (float) $payment->amount,
-            ])
+            ]);
+        $submitted = ($this->relationLoaded('cheques') ? $this->cheques : $this->cheques()->get())
+            ->filter(fn (Cheque $cheque) => $cheque->status === 'deposited' && $cheque->purpose === 'rent')
+            ->map(fn (Cheque $cheque) => [
+                'key' => "cheque-{$cheque->id}",
+                'id' => $cheque->id,
+                'number' => "Cheque {$cheque->cheque_number}",
+                'paidOn' => CarbonImmutable::parse($cheque->deposited_on ?? $cheque->cheque_date)->startOfDay(),
+                'method' => 'cheque',
+                'amount' => (float) $cheque->amount,
+            ]);
+
+        return $receipts->concat($submitted)
+            ->sortBy([['paidOn', 'asc'], ['id', 'asc']])
             ->values()
             ->all();
     }
@@ -437,19 +479,30 @@ class RoomRental extends Model
     }
 
     /**
-     * A rent receipt dated today. Paying more than is due pays the coming
-     * months ahead.
+     * A rent receipt, dated today unless `$details` says when it was paid,
+     * with any reference, note and proof photo. Paying more than is due
+     * pays the coming months ahead.
      */
-    protected function recordCollection(float $amount, CarbonInterface $through, string $method, ?User $by): RentalPayment
+    protected function recordCollection(float $amount, CarbonInterface $through, string $method, ?User $by, array $details = []): RentalPayment
     {
         $this->unsetRelation('payments');
 
-        return $this->recordPayment(['paid_on' => today(), 'amount' => $amount, 'purpose' => 'rent', 'method' => $method], $by);
+        return $this->recordPayment([
+            'paid_on' => $details['paid_on'] ?? today(),
+            'amount' => $amount,
+            'purpose' => 'rent',
+            'method' => $method,
+            'reference' => $details['reference'] ?? null,
+            'notes' => $details['notes'] ?? null,
+            'proof_image' => $details['proof_image'] ?? null,
+        ], $by);
     }
 
     /**
      * Record money paid in cash, by card or transfer as a receipt, with any
      * photo proving it was paid. Rent receipts note the months they pay for.
+     * Money into the bank is submitted, waiting for an admin to find it in
+     * the account and approve it, whoever records it.
      *
      * @param  array{paid_on: mixed, amount: mixed, purpose: string, method: string, reference?: ?string, notes?: ?string, proof_image?: ?UploadedFile}  $details
      */
@@ -487,8 +540,9 @@ class RoomRental extends Model
     }
 
     /**
-     * Take a cheque from the tenant into the cheque register, in hand. It
-     * counts towards the rent only once it clears.
+     * Take a cheque from the tenant into the cheque register. Taken with its
+     * photos, it is submitted to the bank at once, for an admin to approve
+     * or bounce; it counts towards the rent only once it clears.
      *
      * @param  array{cheque_date: mixed, amount: mixed, cheque_number: string, bank_name: string, account_holder?: ?string, front_image?: ?UploadedFile, back_image?: ?UploadedFile, notes?: ?string}  $entry
      */
@@ -515,6 +569,10 @@ class RoomRental extends Model
                 'front_image' => $entry['front_image'] ?? null,
                 'back_image' => $entry['back_image'] ?? null,
             ], $by);
+
+            if ($cheque->status === 'received') {
+                $cheque->deposit(today());
+            }
 
             return $cheque;
         });
@@ -563,6 +621,7 @@ class RoomRental extends Model
                 'notes' => filled($note) ? trim(implode("\n", array_filter([$this->notes, trim($note)]))) : $this->notes,
             ])->save();
             $this->recountRooms();
+            $this->syncInvoices();
 
             if ($amount > 0) {
                 $this->deposit()->first()->settle([
@@ -626,6 +685,94 @@ class RoomRental extends Model
     public function undoRentFromDeposit(Settlement $settlement): void
     {
         $settlement->rentalPayment?->void(today(), 'The deposit was taken back from the rent.');
+    }
+
+    /**
+     * Invoice every month of rent begun by today, each issued on the day it
+     * begins and due GRACE_DAYS later. An invoice whose month no longer
+     * reads the same, such as the last month cut short by moving out, or a
+     * month past it, is voided and the month invoiced again. Then the rent
+     * receipts are set against the invoices.
+     */
+    public function syncInvoices(): void
+    {
+        DB::transaction(function () {
+            $periods = collect($this->rentPeriods(today()))->keyBy(fn (array $period) => $period['start']->toDateString());
+            $open = $this->invoices()->whereNot('status', 'void')->get()->keyBy(fn (Invoice $invoice) => $invoice->period_start->toDateString());
+
+            foreach ($open as $start => $invoice) {
+                $period = $periods->get($start);
+
+                if ($period === null || $invoice->period_end->toDateString() !== $period['end']->toDateString() || (float) $invoice->total !== $period['amount']) {
+                    $invoice->void();
+                    $open->forget($start);
+                }
+            }
+
+            $rooms = $periods->diffKeys($open)->isEmpty() ? '' : $this->roomsLabel();
+
+            foreach ($periods->diffKeys($open) as $period) {
+                Invoice::raise($this, [
+                    'kind' => 'rental',
+                    'client_id' => $this->client_id,
+                    'property_id' => $this->property_id,
+                    'issue_date' => $period['start'],
+                    'due_date' => $period['start']->addDays(self::GRACE_DAYS),
+                    'period_start' => $period['start'],
+                    'period_end' => $period['end'],
+                ], [[
+                    'item_type' => 'rent',
+                    'description' => "Rent · {$rooms} · {$period['start']->format('j M Y')} – {$period['end']->format('j M Y')}",
+                    'amount' => $period['rent'],
+                    'vat_rate' => (float) $this->vat_rate,
+                ]]);
+            }
+
+            $this->refreshInvoicePayments();
+        });
+    }
+
+    /**
+     * Set the rent receipts not voided against the invoices, oldest month
+     * first, so each says what has been paid on it.
+     */
+    public function refreshInvoicePayments(): void
+    {
+        $remaining = round((float) $this->payments()->where('status', 'cleared')->where('purpose', 'rent')->sum('amount'), 2);
+
+        foreach ($this->invoices()->whereNot('status', 'void')->orderBy('period_start')->orderBy('id')->get() as $invoice) {
+            $share = min($remaining, (float) $invoice->total);
+            $invoice->recordPaid($share);
+            $remaining = round($remaining - $share, 2);
+        }
+    }
+
+    /**
+     * The rental's rooms and property as an invoice names them, such as
+     * "Rooms 101, 102 at Al Quoz Camp".
+     */
+    private function roomsLabel(): string
+    {
+        $numbers = $this->rooms()->withTrashed()->orderBy('room_number')->pluck('room_number');
+        $property = $this->property()->withTrashed()->value('name');
+
+        return trim(($numbers->count() === 1 ? 'Room ' : 'Rooms ').$numbers->join(', ').($property ? " at {$property}" : ''));
+    }
+
+    /**
+     * Move the renter from one of the rental's rooms to another: the rent
+     * stays the same and is shared again across its rooms, and both rooms
+     * recount whether they are occupied.
+     */
+    public function moveRoom(Room $from, Room $to): void
+    {
+        DB::transaction(function () use ($from, $to): void {
+            $this->rooms()->detach($from->id);
+            $this->rooms()->attach($to->id, ['company_id' => $this->company_id]);
+            $this->priceRooms();
+            $from->recalculateOccupancy();
+            $to->recalculateOccupancy();
+        });
     }
 
     /**
@@ -785,6 +932,17 @@ class RoomRental extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(RentalPayment::class);
+    }
+
+    /**
+     * The invoice of each month of rent, voided ones included. Read from
+     * every camp, as the rental has already been checked.
+     *
+     * @return MorphMany<Invoice, $this>
+     */
+    public function invoices(): MorphMany
+    {
+        return $this->morphMany(Invoice::class, 'billable')->withoutGlobalScope('camps');
     }
 
     /**

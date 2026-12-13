@@ -10,7 +10,7 @@ import {
 } from '@/Components/ListToolbar';
 import PageHeader from '@/Components/PageHeader';
 import { NoCompany } from '@/Components/RecordList';
-import StatCard from '@/Components/StatCard';
+import FigureCard from '@/Components/FigureCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card, CardFooter } from '@/components/ui/card';
@@ -63,29 +63,32 @@ function ShopStats({ summary, currency }) {
     const { t, formatNumber, formatPercent, formatCurrency } = useTranslation();
 
     return (
-        <section aria-label={t('shopList.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard
+        <section aria-label={t('shopList.stats.label')} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <FigureCard
                 icon={StoreIcon}
+                tone="royal"
                 label={t('shopList.stats.shops')}
                 value={formatNumber(summary.shops)}
                 detail={t('shopList.stats.shopsDetail', { reserved: summary.reserved, maintenance: summary.maintenance })}
             />
-            <StatCard
+            <FigureCard
                 icon={PercentIcon}
+                tone="emerald"
                 label={t('shopList.stats.occupancy')}
                 value={summary.occupancyRate === null ? '—' : formatPercent(summary.occupancyRate)}
                 meter={summary.occupancyRate ?? 0}
                 detail={t('shopList.stats.occupancyDetail', { occupied: summary.occupied, total: summary.inService })}
             />
-            <StatCard
+            <FigureCard
                 icon={DoorOpenIcon}
-                tone={summary.vacant > 0 ? 'success' : 'primary'}
+                tone="sky"
                 label={t('shopList.stats.vacant')}
                 value={formatNumber(summary.vacant)}
                 detail={t('shopList.stats.vacantDetail')}
             />
-            <StatCard
+            <FigureCard
                 icon={BanknoteIcon}
+                tone="amber"
                 label={t('shopList.stats.rentRoll')}
                 value={formatCurrency(summary.rentRoll, currency)}
                 detail={t('shopList.stats.rentRollDetail')}
@@ -109,12 +112,12 @@ function EmptyState({ hasShops, onReset }) {
             </EmptyHeader>
             <EmptyContent>
                 {hasShops ? (
-                    <Button variant="outline" onClick={onReset}>
+                    <Button variant="outline" className="rounded-full px-4" onClick={onReset}>
                         {t('properties.filters.clearAll')}
                     </Button>
                 ) : (
                     can('shops.create') && (
-                        <Button nativeButton={false} render={<Link href={route('shops.create')} />}>
+                        <Button nativeButton={false} className="rounded-full px-4" render={<Link href={route('shops.create')} />}>
                             <PlusIcon data-icon="inline-start" />
                             {t('shopList.add')}
                         </Button>
@@ -150,7 +153,7 @@ function ShopList({ company, filters, facets, summary, shops }) {
         content = <EmptyState hasShops={summary.shops > 0} onReset={reset} />;
     } else if (layout === 'grid') {
         content = (
-            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:p-6 2xl:grid-cols-3">
+            <div className="grid gap-4 bg-canvas p-4 sm:grid-cols-2 sm:p-5 lg:p-6 2xl:grid-cols-3">
                 {shops.data.map((shop) => (
                     <ShopCard
                         key={shop.id}
@@ -174,8 +177,8 @@ function ShopList({ company, filters, facets, summary, shops }) {
     }
 
     return (
-        <Card className="gap-0 py-0">
-            <div className="flex flex-col gap-3 border-b px-4 py-3 sm:px-5 lg:px-6">
+        <Card className="gap-0 overflow-hidden rounded-2xl py-0 shadow-(--elevated-shadow) ring-slate-200/90 dark:ring-border">
+            <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 py-3 sm:px-5 lg:px-6 dark:border-border dark:bg-white/[0.02]">
                 <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
                     <div className="flex flex-1 flex-wrap items-center gap-2">
                         <ListSearch
@@ -236,7 +239,7 @@ function ShopList({ company, filters, facets, summary, shops }) {
             </div>
 
             {shops.total > 0 && (
-                <CardFooter className="bg-transparent px-4 py-3 sm:px-5 lg:px-6">
+                <CardFooter className="border-slate-200/80 bg-card px-4 py-3 sm:px-5 lg:px-6 dark:border-border">
                     <ListPagination
                         paginator={shops}
                         perPage={query.perPage}
@@ -265,7 +268,11 @@ export default function Index({ company, filters, facets, summary, shops }) {
                 actions={
                     company !== null &&
                     can('shops.create') && (
-                        <Button nativeButton={false} render={<Link href={route('shops.create')} />}>
+                        <Button
+                            nativeButton={false}
+                            className="h-11 rounded-full px-6 text-[0.9375rem] font-semibold shadow-lg shadow-brand-royal/25 hover:-translate-y-px hover:shadow-xl hover:shadow-brand-royal/30 motion-reduce:hover:translate-y-0"
+                            render={<Link href={route('shops.create')} />}
+                        >
                             <PlusIcon data-icon="inline-start" />
                             {t('shopList.add')}
                         </Button>

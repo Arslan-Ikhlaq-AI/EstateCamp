@@ -63,7 +63,19 @@ export default function Login({ status, workspace }) {
     };
 
     return (
-        <AuthLayout>
+        <AuthLayout
+            headerAction={
+                <>
+                    <span className="hidden sm:inline">New to EstateCamp? </span>
+                    <Link
+                        href={route('onboarding.create')}
+                        className="rounded-sm font-semibold text-brand-royal underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                        Set up your company
+                    </Link>
+                </>
+            }
+        >
             <Head title="Sign in" />
 
             <form
@@ -83,8 +95,8 @@ export default function Login({ status, workspace }) {
                 />
 
                 {workspace && (
-                    <div className="flex items-center gap-3 rounded-2xl border bg-white p-3 shadow-xs">
-                        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-br from-brand-cyan to-brand-navy text-sm font-bold text-white">
+                    <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-3 shadow-lg ring-1 shadow-brand-navy/5 ring-brand-navy/8 backdrop-blur-sm">
+                        <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-gradient text-sm font-bold text-white">
                             {workspace.logo_url ? (
                                 <img
                                     src={workspace.logo_url}
@@ -116,7 +128,7 @@ export default function Login({ status, workspace }) {
                 <FieldGroup>
                     <Field data-invalid={errors.email ? true : undefined}>
                         <FieldLabel htmlFor="email">Email address</FieldLabel>
-                        <InputGroup className="h-11">
+                        <InputGroup className="h-12 rounded-xl bg-white shadow-xs">
                             <InputGroupInput
                                 id="email"
                                 name="email"
@@ -137,12 +149,20 @@ export default function Login({ status, workspace }) {
                     </Field>
 
                     <Field data-invalid={errors.password ? true : undefined}>
-                        <FieldLabel htmlFor="password">Password</FieldLabel>
+                        <div className="flex items-center justify-between gap-3">
+                            <FieldLabel htmlFor="password">Password</FieldLabel>
+                            <Link
+                                href={route('password.request')}
+                                className="rounded-sm text-[0.8125rem] font-semibold text-brand-royal underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                            >
+                                Forgot password?
+                            </Link>
+                        </div>
                         <PasswordInput
                             id="password"
                             name="password"
                             icon={LockKeyholeIcon}
-                            groupClassName="h-11"
+                            groupClassName="h-12 rounded-xl bg-white shadow-xs"
                             autoComplete="current-password"
                             placeholder="Enter your password"
                             value={data.password}
@@ -176,7 +196,7 @@ export default function Login({ status, workspace }) {
                             type="submit"
                             variant="brand"
                             size="lg"
-                            className="h-11 w-full"
+                            className="h-12 w-full rounded-full text-[0.95rem] shadow-xl ring-4 shadow-brand-blue/25 ring-brand-blue/10 hover:shadow-brand-blue/35"
                             disabled={processing}
                         >
                             {processing && <Spinner data-icon="inline-start" />}
@@ -190,16 +210,6 @@ export default function Login({ status, workspace }) {
                         </Button>
                     </Field>
                 </FieldGroup>
-
-                <p className="text-center text-sm text-muted-foreground">
-                    New to EstateCamp?{' '}
-                    <Link
-                        href={route('onboarding.create')}
-                        className="rounded-sm font-semibold text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                    >
-                        Set up your company
-                    </Link>
-                </p>
             </form>
         </AuthLayout>
     );

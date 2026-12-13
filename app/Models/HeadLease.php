@@ -6,6 +6,7 @@ use App\Models\Concerns\HasCheques;
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\LimitedToCamps;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\HeadLeaseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,11 +24,18 @@ use Illuminate\Support\Str;
  * schedule of cheques issued to the landlord, one per instalment. The
  * security deposit is kept apart from it: paid in cash or by bank transfer,
  * or by an open cheque the landlord holds, usually with no date.
+ *
+ * The landlord may give free months (a grace period) on top of the
+ * contract, before it starts or after it ends. The start and end dates are
+ * the contract's, which the rent and its cheques cover; the possession dates
+ * are the whole time the company holds the property, free months included.
  */
 #[Fillable([
     'ejari_number',
     'start_date',
     'end_date',
+    'rent_free_months',
+    'rent_free_at',
     'annual_rent',
     'payments_per_year',
     'security_deposit',
@@ -63,6 +71,17 @@ class HeadLease extends Model
     public const DEPOSIT_METHODS = ['cash', 'bank_transfer', 'cheque'];
 
     /**
+     * Where the landlord's free months fall: before the contract starts, or
+     * after it ends.
+     */
+    public const RENT_FREE_AT = ['start', 'end'];
+
+    /**
+     * The most free months a landlord can give on one lease.
+     */
+    public const MAX_RENT_FREE_MONTHS = 12;
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -72,6 +91,9 @@ class HeadLease extends Model
         return [
             'start_date' => 'date',
             'end_date' => 'date',
+            'rent_free_months' => 'integer',
+            'possession_start_date' => 'date',
+            'possession_end_date' => 'date',
             'annual_rent' => 'decimal:2',
             'payments_per_year' => 'integer',
             'security_deposit' => 'decimal:2',
@@ -86,11 +108,81 @@ class HeadLease extends Model
      */
     protected static function booted(): void
     {
+        static::saving(function (HeadLease $lease): void {
+            if (! $lease->rent_free_months) {
+                $lease->rent_free_months = 0;
+                $lease->rent_free_at = null;
+            }
+
+            [$lease->possession_start_date, $lease->possession_end_date] = $lease->possessionPeriod();
+        });
+
         static::saved(function (HeadLease $lease): void {
             if ($lease->wasRecentlyCreated || $lease->wasChanged(['status', 'property_id'])) {
                 Property::syncStatusWithLeases(array_values(array_filter([$lease->property_id, $lease->getOriginal('property_id')])));
             }
         });
+    }
+
+    /**
+     * The whole time the company holds the property under a contract from
+     * `$start` to `$end`: the contract, widened by the landlord's free
+     * months before it starts or after it ends.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public static function possessionBetween(CarbonInterface $start, CarbonInterface $end, int $freeMonths, ?string $freeAt): array
+    {
+        $start = $start->toImmutable()->startOfDay();
+        $end = $end->toImmutable()->startOfDay();
+
+        if ($freeMonths < 1) {
+            return [$start, $end];
+        }
+
+        return $freeAt === 'start'
+            ? [$start->subMonthsNoOverflow($freeMonths), $end]
+            : [$start, $end->addDay()->addMonthsNoOverflow($freeMonths)->subDay()];
+    }
+
+    /**
+     * The whole time this lease holds the property, free months included.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function possessionPeriod(): array
+    {
+        return self::possessionBetween($this->start_date, $this->end_date, (int) $this->rent_free_months, $this->rent_free_at);
+    }
+
+    /**
+     * The landlord's free months, when no rent is paid, or null when there
+     * are none.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
+     */
+    public function rentFreePeriod(): ?array
+    {
+        if ((int) $this->rent_free_months < 1) {
+            return null;
+        }
+
+        [$from, $until] = $this->possessionPeriod();
+
+        return $this->rent_free_at === 'start'
+            ? [$from, $this->start_date->toImmutable()->subDay()]
+            : [$this->end_date->toImmutable()->addDay(), $until];
+    }
+
+    /**
+     * Whether `$date` (today by default) falls in the landlord's free months.
+     */
+    public function isRentFreeOn(?CarbonInterface $date = null): bool
+    {
+        $period = $this->rentFreePeriod();
+        $date = ($date ?? today())->toImmutable()->startOfDay();
+
+        return $period !== null && $date->betweenIncluded($period[0], $period[1]);
     }
 
     /**
@@ -185,7 +277,8 @@ class HeadLease extends Model
 
     /**
      * Copy an active lease's landlord and dates onto its property, which the
-     * property pages and lease-expiry notifications read.
+     * property pages and lease-expiry notifications read. The property's
+     * dates are when the company holds it, free months included.
      */
     public function syncPropertyLease(): void
     {
@@ -196,8 +289,8 @@ class HeadLease extends Model
         $this->property->update([
             'ownership_type' => 'leased',
             'landlord_id' => $this->landlord_id,
-            'lease_start_date' => $this->start_date,
-            'lease_end_date' => $this->end_date,
+            'lease_start_date' => $this->possession_start_date,
+            'lease_end_date' => $this->possession_end_date,
         ]);
     }
 

@@ -1,5 +1,6 @@
 import ActionDialog from '@/Components/ActionDialog';
-import { OtherPaymentStatusBadge } from '@/Components/FinanceBadges';
+import DataTable from '@/Components/DataTable';
+import { EXPENSE_TYPE_ICONS, METHOD_ICONS, OtherPaymentStatusBadge } from '@/Components/FinanceBadges';
 import { SelectField, TextField } from '@/Components/FormFields';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,8 +21,6 @@ import { Link, router, useForm } from '@inertiajs/react';
 import { BanIcon, CircleCheckIcon, ExternalLinkIcon, MoreHorizontalIcon, PencilIcon, ReceiptIcon, RotateCcwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { HandoverBadge } from './CashHandover';
-
-const TILE_TONES = { pending: 'bg-gold/20 text-gold-ink', paid: 'bg-success/12 text-success', cancelled: 'bg-muted text-muted-foreground' };
 
 /**
  * Mark a payment paid: the day and how. It counts as money out from then.
@@ -83,10 +82,10 @@ function CancelDialog({ payment, open, onOpenChange }) {
     );
 }
 
-function PaymentActions({ payment, onOpen }) {
+function PaymentActions({ payment, onOpen, readOnly = false }) {
     const { t } = useTranslation();
     const can = useCan();
-    const canEdit = can('other_payments.edit');
+    const canEdit = !readOnly && can('other_payments.edit');
     const reopen = () => router.post(route('other-payments.status', payment.id), { status: 'pending' }, { preserveScroll: true });
 
     if (!canEdit && !payment.receiptUrl) {
@@ -99,7 +98,7 @@ function PaymentActions({ payment, onOpen }) {
                 render={
                     <Button
                         variant="ghost"
-                        size="icon-sm"
+                        size="icon-xs"
                         aria-label={t('finance.otherPayments.actions.menu', { number: payment.number })}
                         className="text-muted-foreground hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground"
                     />
@@ -150,84 +149,147 @@ function PaymentActions({ payment, onOpen }) {
 }
 
 /**
- * One-off payments for the property, such as a permit fee or a water
- * tanker. One still to pay is paid with its button; the menu puts a
- * payment back to pay, cancels it, or opens it to correct. Those the camp
- * boss paid in cash say whether they are settled with an admin when
- * `showHandover` is set. Nothing is shown when there are none.
+ * The property's expenses, such as electricity and water or cleaning,
+ * laid out like the income sheet: the day, the number, what it was with
+ * its type, who was paid, how, where it stands and the amount, with the
+ * total paid underneath. One still to pay is paid with its button; the
+ * menu puts a payment back to pay, cancels it, or opens it to correct. A
+ * cancelled one is struck through and left out of the total; cash says
+ * whether the camp boss has settled it with an admin yet.
  */
-export default function OtherPaymentsPanel({ payments, currency, methods, showHandover = false }) {
-    const { t, formatCurrency, formatDate } = useTranslation();
+export default function OtherPaymentsPanel({ payments, currency, methods, readOnly = false }) {
+    const { t, formatDate, formatMoney } = useTranslation();
     const can = useCan();
     const [dialog, setDialog] = useState(null);
     const close = (open) => !open && setDialog(null);
+    const paid = payments.filter((payment) => payment.status === 'paid');
+    const total = Math.round(paid.reduce((sum, payment) => sum + payment.amount, 0) * 100) / 100;
+    const muted = (payment) => payment.status === 'cancelled' && 'text-muted-foreground';
 
-    if (payments.length === 0) {
-        return null;
-    }
+    const columns = [
+        {
+            id: 'date',
+            header: t('propertyPayments.sheet.date'),
+            cell: (payment) => <span className={cn('font-medium tabular-nums', muted(payment))}>{formatDate(payment.date)}</span>,
+        },
+        {
+            id: 'number',
+            header: t('propertyPayments.sheet.number'),
+            cell: (payment) => <span className="font-mono text-[0.8125rem] text-brand-ink">{payment.number}</span>,
+        },
+        {
+            id: 'expense',
+            header: t('propertyPayments.sheet.expense'),
+            cell: (payment) => {
+                const TypeIcon = EXPENSE_TYPE_ICONS[payment.type] ?? ReceiptIcon;
+
+                return (
+                    <span className={cn('flex max-w-64 items-center gap-1.5', muted(payment))} title={payment.reference ?? undefined}>
+                        <TypeIcon aria-hidden="true" className="size-3.5 shrink-0 text-gold-ink" />
+                        <span dir="auto" className="truncate font-medium">
+                            {payment.title}
+                        </span>
+                    </span>
+                );
+            },
+        },
+        {
+            id: 'type',
+            header: t('propertyPayments.sheet.type'),
+            cell: (payment) => <span className="text-foreground/80">{t(`finance.otherPayments.types.${payment.type}`)}</span>,
+        },
+        {
+            id: 'to',
+            header: t('propertyPayments.sheet.paidTo'),
+            cell: (payment) =>
+                payment.paidTo ? (
+                    <span dir="auto" title={payment.paidTo} className="block max-w-48 truncate">
+                        {payment.paidTo}
+                    </span>
+                ) : (
+                    <span className="text-muted-foreground">—</span>
+                ),
+        },
+        {
+            id: 'method',
+            header: t('propertyPayments.sheet.method'),
+            cell: (payment) => {
+                if (!payment.method) {
+                    return <span className="text-muted-foreground">—</span>;
+                }
+
+                const Icon = METHOD_ICONS[payment.method];
+
+                return (
+                    <span className="inline-flex items-center gap-1.5">
+                        {Icon && <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />}
+                        {t(`leasing.methods.${payment.method}`)}
+                    </span>
+                );
+            },
+        },
+        {
+            id: 'status',
+            header: t('propertyPayments.sheet.status'),
+            cell: (payment) => (
+                <span
+                    className="flex items-center gap-1.5"
+                    title={
+                        payment.handedOverOn
+                            ? t('propertyPayments.receipts.confirmedBy', { name: payment.handedOverTo ?? '—', date: formatDate(payment.handedOverOn) })
+                            : undefined
+                    }
+                >
+                    <OtherPaymentStatusBadge status={payment.status} isOverdue={payment.isOverdue} />
+                    {payment.status === 'paid' && payment.method === 'cash' && <HandoverBadge item={payment} spent />}
+                </span>
+            ),
+        },
+        {
+            id: 'amount',
+            header: t('propertyPayments.sheet.amount'),
+            align: 'end',
+            cell: (payment) => (
+                <span
+                    className={cn(
+                        'font-semibold tabular-nums',
+                        payment.status === 'pending' && 'text-gold-ink',
+                        payment.status === 'cancelled' && 'font-normal text-muted-foreground line-through',
+                    )}
+                >
+                    {formatMoney(payment.amount, currency)}
+                </span>
+            ),
+        },
+    ];
 
     return (
-        <div className="flex flex-col border-t">
-            <ul className="flex flex-col divide-y">
-                {payments.map((payment) => {
-                    const detail = [
-                        payment.paidTo,
-                        t(`finance.otherPayments.${payment.status === 'paid' ? 'paidOn' : 'dateOn'}`, { date: formatDate(payment.date) }),
-                        payment.method && t(`leasing.methods.${payment.method}`),
-                        payment.reference,
-                        showHandover &&
-                            payment.handedOverOn &&
-                            t('propertyPayments.receipts.confirmedBy', { name: payment.handedOverTo ?? '—', date: formatDate(payment.handedOverOn) }),
-                    ]
-                        .filter(Boolean)
-                        .join(' · ');
-
-                    return (
-                        <li key={payment.id} className="flex flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:gap-4">
-                            <div className={cn('flex min-w-0 flex-1 items-center gap-3', payment.status === 'cancelled' && 'opacity-60')}>
-                                <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', TILE_TONES[payment.status])}>
-                                    <ReceiptIcon aria-hidden="true" className="size-5" />
-                                </span>
-                                <div className="flex min-w-0 flex-col gap-1">
-                                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                        <span dir="auto" className="min-w-0 truncate font-heading text-base font-bold">
-                                            {payment.title}
-                                        </span>
-                                        <span className="rounded-md bg-brand-cyan/10 px-1.5 py-px font-mono text-[0.6875rem] font-semibold whitespace-nowrap text-brand-ink">
-                                            {payment.number}
-                                        </span>
-                                        <OtherPaymentStatusBadge status={payment.status} isOverdue={payment.isOverdue} />
-                                        {showHandover && payment.status === 'paid' && <HandoverBadge item={payment} spent />}
-                                    </span>
-                                    <span dir="auto" className="line-clamp-2 text-xs text-muted-foreground sm:truncate">
-                                        {detail}
-                                    </span>
-                                </div>
-                            </div>
-                            <div className="flex items-center justify-between gap-3 md:shrink-0 md:justify-end">
-                                <span
-                                    className={cn(
-                                        'font-heading text-[0.9375rem] font-bold tabular-nums',
-                                        payment.status === 'paid' && 'text-success',
-                                        payment.status === 'cancelled' && 'text-muted-foreground line-through',
-                                    )}
-                                >
-                                    {formatCurrency(payment.amount, currency)}
-                                </span>
-                                <span className="flex items-center gap-1">
-                                    {payment.status === 'pending' && can('other_payments.edit') && (
-                                        <Button type="button" variant="outline" size="sm" onClick={() => setDialog({ type: 'pay', payment })} className="text-success">
-                                            <CircleCheckIcon data-icon="inline-start" />
-                                            {t('finance.otherPayments.actions.paid')}
-                                        </Button>
-                                    )}
-                                    <PaymentActions payment={payment} onOpen={(type) => setDialog({ type, payment })} />
-                                </span>
-                            </div>
-                        </li>
-                    );
-                })}
-            </ul>
+        <div className="border-t">
+            <DataTable
+                columns={columns}
+                rows={payments}
+                variant="sheet"
+                actions={(payment) => (
+                    <span className="flex items-center justify-end gap-1">
+                        {payment.status === 'pending' && !readOnly && can('other_payments.edit') && (
+                            <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'pay', payment })} className="text-success">
+                                <CircleCheckIcon data-icon="inline-start" />
+                                {t('finance.otherPayments.actions.paid')}
+                            </Button>
+                        )}
+                        <PaymentActions payment={payment} onOpen={(type) => setDialog({ type, payment })} readOnly={readOnly} />
+                    </span>
+                )}
+                totals={{
+                    date: (
+                        <span className="flex items-baseline gap-1.5">
+                            {t('propertyPayments.sheet.totalPaid')}
+                            <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.figures.payments', { count: paid.length })}</span>
+                        </span>
+                    ),
+                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                }}
+            />
 
             {dialog?.type === 'pay' && <PayDialog key={dialog.payment.id} payment={dialog.payment} currency={currency} methods={methods} open onOpenChange={close} />}
             {dialog?.type === 'cancel' && <CancelDialog key={dialog.payment.id} payment={dialog.payment} open onOpenChange={close} />}

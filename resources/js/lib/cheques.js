@@ -239,6 +239,7 @@ export const emptyChequeEntry = () => ({
     remove_back_image: false,
     front_image_url: null,
     back_image_url: null,
+    collected: false,
 });
 
 /**
@@ -268,6 +269,7 @@ export function initialChequeEntries(cheques = [], plan = []) {
                     account_holder: cheque.account_holder ?? '',
                     front_image_url: cheque.front_image_url,
                     back_image_url: cheque.back_image_url,
+                    collected: cheque.status !== 'pending',
                 },
             ];
         }),
@@ -314,13 +316,18 @@ const CHEQUE_DETAILS = ['cheque_number', 'bank_name', 'account_holder'];
  * What the form sends: one entry per cheque still to present, in order,
  * with its date and amount. The details, photos and photo removals are
  * only sent when they differ from the stored cheque (the server keeps what
- * is left out), so a long schedule with little entered stays small.
+ * is left out), so a long schedule with little entered stays small. With
+ * `withCollected`, each entry also says whether the cheque is collected.
  */
-export function chequePayload(rows) {
+export function chequePayload(rows, { withCollected = false } = {}) {
     return rows
         .filter((row) => !row.locked)
         .map(({ key, chequeDate, amount, entry, saved }) => {
             const payload = { key, cheque_date: chequeDate, amount };
+
+            if (withCollected) {
+                payload.collected = Boolean(entry.collected);
+            }
 
             CHEQUE_DETAILS.filter((field) => (entry[field] ?? '') !== (saved?.[field] ?? '')).forEach((field) => {
                 payload[field] = entry[field];
@@ -339,11 +346,16 @@ export function chequePayload(rows) {
 }
 
 /**
- * Whether a row's cheque is in hand with everything this year needs.
+ * Whether a row's cheque is in hand with everything this year needs. With
+ * `withCollected`, it is whether the cheque is marked collected.
  */
-export function isChequeReady(row) {
+export function isChequeReady(row, withCollected = false) {
     const { entry } = row;
     const hasFront = Boolean(entry.front_image) || (Boolean(entry.front_image_url) && !entry.remove_front_image);
+
+    if (withCollected) {
+        return row.locked || Boolean(entry.collected);
+    }
 
     return row.locked || (Boolean(entry.cheque_number?.trim()) && Boolean(entry.bank_name?.trim()) && hasFront);
 }

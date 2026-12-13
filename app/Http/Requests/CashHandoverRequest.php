@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Models\MaintenanceJob;
 use App\Models\OtherPayment;
 use App\Models\Property;
+use App\Models\PropertyIncome;
 use App\Models\RentalPayment;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Builder;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * An admin settling the cash the camp boss handles at a property: the cash
- * collected (`receipts`) less the maintenance bills (`bills`) and one-off
+ * collected (`receipts`, and property income in `incomes`) less the maintenance bills (`bills`) and one-off
  * payments (`others`) paid out of it, as on screen, so nothing taken or
  * spent since the page was opened is settled unseen.
  */
@@ -37,8 +38,10 @@ class CashHandoverRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            'receipts' => ['required_without_all:bills,others', 'array'],
+            'receipts' => ['required_without_all:incomes,bills,others', 'array'],
             'receipts.*' => ['integer', 'distinct'],
+            'incomes' => ['array'],
+            'incomes.*' => ['integer', 'distinct'],
             'bills' => ['array'],
             'bills.*' => ['integer', 'distinct'],
             'others' => ['array'],
@@ -60,6 +63,25 @@ class CashHandoverRequest extends CompanyScopedRequest
             ->whereHas('rental', fn (Builder $rental) => $rental->where('property_id', $property->id))
             ->where('method', 'cash')
             ->where('status', 'cleared')
+            ->whereNull('handed_over_at')
+            ->lockForUpdate()
+            ->get();
+    }
+
+    /**
+     * The property incomes asked for at `$property` taken in cash and not
+     * yet handed over. Others are left out.
+     *
+     * @return Collection<int, PropertyIncome>
+     */
+    public function incomes(Property $property): Collection
+    {
+        return PropertyIncome::query()
+            ->whereKey($this->validated('incomes', []))
+            ->where('company_id', $property->company_id)
+            ->where('property_id', $property->id)
+            ->where('status', 'received')
+            ->where('method', 'cash')
             ->whereNull('handed_over_at')
             ->lockForUpdate()
             ->get();

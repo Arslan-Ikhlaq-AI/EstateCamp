@@ -13,7 +13,7 @@ import { useMemo, useState } from 'react';
  */
 function Label({ id, label, optional }) {
     return (
-        <FieldLabel htmlFor={id} className="text-[0.9rem] font-semibold">
+        <FieldLabel htmlFor={id} className="text-[0.875rem] font-semibold text-heading">
             {label}
             {optional && <span className="text-xs font-medium text-muted-foreground">Optional</span>}
         </FieldLabel>
@@ -41,7 +41,7 @@ export function IconField({ id, label, icon, value, onChange, error, description
     return (
         <Field data-invalid={error ? true : undefined} className={className}>
             <Label id={id} label={label} optional={optional} />
-            <InputGroup className={cn('h-11 bg-white', groupClassName)}>
+            <InputGroup className={cn('h-12 rounded-xl bg-white shadow-xs', groupClassName)}>
                 <InputGroupInput
                     id={id}
                     name={id}
@@ -105,7 +105,7 @@ export function PasswordField({ id, label, value, onChange, onBlur, error, descr
     return (
         <Field data-invalid={error ? true : undefined} className={className}>
             <Label id={id} label={label} optional={optional} />
-            <InputGroup className="h-11 bg-white">
+            <InputGroup className="h-12 rounded-xl bg-white shadow-xs">
                 <InputGroupInput
                     id={id}
                     name={id}
@@ -164,7 +164,7 @@ export function IconSelect({ id, label, icon: Icon, value, onChange, items, erro
             <Select items={items} value={value || null} onValueChange={onChange}>
                 <SelectTrigger
                     id={id}
-                    className="h-11 w-full bg-white ps-3.5 data-[size=default]:h-11 group-focus-within/field:[&>svg:first-child]:text-brand-cyan"
+                    className="h-12 w-full rounded-xl bg-white ps-3.5 shadow-xs data-[size=default]:h-12 group-focus-within/field:[&>svg:first-child]:text-brand-blue"
                     aria-invalid={Boolean(error)}
                     aria-describedby={describedBy(id, { description, error })}
                 >
@@ -218,7 +218,7 @@ export function IconCombobox({ id, label, icon, value, onChange, items, error, d
                     <ComboboxInput
                         id={id}
                         placeholder={placeholder}
-                        className="h-11 w-full bg-white"
+                        className="h-12 w-full rounded-xl bg-white shadow-xs"
                         inputClassName="placeholder:text-muted-foreground/55"
                         aria-invalid={Boolean(error)}
                         aria-describedby={describedBy(id, { description, error })}
@@ -253,13 +253,13 @@ export function FieldSection({ icon: Icon, title, description, tone = 'brand', c
                 <span
                     className={cn(
                         'flex size-9 shrink-0 items-center justify-center rounded-xl ring-1',
-                        tone === 'gold' ? 'bg-gold/15 text-gold-ink ring-gold/30' : 'bg-linear-to-br from-brand-cyan/15 to-brand-navy/10 text-brand-ink ring-brand-cyan/20',
+                        tone === 'gold' ? 'bg-amber-50 text-amber-600 ring-amber-500/20' : 'bg-blue-50 text-brand-blue ring-brand-blue/10',
                     )}
                 >
                     <Icon className="size-4.5" aria-hidden="true" />
                 </span>
                 <div className="flex flex-col">
-                    <h2 className="text-[0.95rem] font-bold tracking-tight text-foreground">{title}</h2>
+                    <h2 className="font-display text-base font-bold tracking-[-0.015em] text-heading">{title}</h2>
                     {description && <p className="text-[0.8125rem] text-muted-foreground">{description}</p>}
                 </div>
             </header>

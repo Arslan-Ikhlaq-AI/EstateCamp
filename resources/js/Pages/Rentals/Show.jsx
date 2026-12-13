@@ -4,7 +4,7 @@ import DataTable from '@/Components/DataTable';
 import { DetailList, SectionCard } from '@/Components/DetailCards';
 import { METHOD_ICONS, ReceiptStatusBadge, RentalStatusBadge, RentStandingBadge, StandingDetail, useRentalPlace } from '@/Components/FinanceBadges';
 import FlashMessages from '@/Components/FlashMessages';
-import { ToneBadge } from '@/Components/LeasingBadges';
+import { InvoiceStatusBadge, ToneBadge } from '@/Components/LeasingBadges';
 import PageHeader from '@/Components/PageHeader';
 import PropertyHoldings from '@/Components/PropertyHoldings';
 import StatCard from '@/Components/StatCard';
@@ -77,7 +77,7 @@ function ReceiptActions({ payment, onVoid }) {
  * the term and what was paid towards it, its receipts and cheques, and
  * recording a payment or moving the renter out.
  */
-export default function Show({ rental, occupants, occupantsCan, statement, payments, cheques, pendingCheques, banks, chequeStatuses, methods, refundMethods, currency }) {
+export default function Show({ rental, occupants, occupantsCan, statement, payments, invoices = [], cheques, pendingCheques, banks, chequeStatuses, methods, refundMethods, currency }) {
     const { t, formatMoney, formatDate, formatCurrency, formatNumber } = useTranslation();
     const can = useCan();
     const { period } = useLeasingFormat();
@@ -290,6 +290,40 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
                         )}
                     </SectionCard>
 
+                    {can('invoices.view') && (
+                        <SectionCard title={t('leasing.invoices.title')} description={t('finance.rentals.show.invoicesDescription')} flush>
+                            {invoices.length === 0 ? (
+                                <p className="px-6 py-8 text-sm text-muted-foreground">{t('finance.rentals.show.noInvoices')}</p>
+                            ) : (
+                                <DataTable
+                                    rows={invoices}
+                                    columns={[
+                                        {
+                                            id: 'number',
+                                            header: t('leasing.invoices.columns.invoice'),
+                                            cell: (invoice) => (
+                                                <Link href={route('invoices.show', invoice.id)} className="font-medium underline-offset-4 hover:text-brand-ink hover:underline">
+                                                    {invoice.number}
+                                                </Link>
+                                            ),
+                                        },
+                                        { id: 'period', header: t('leasing.invoices.columns.period'), cell: (invoice) => <span className="text-sm">{period(invoice.periodStart, invoice.periodEnd)}</span> },
+                                        { id: 'total', header: t('leasing.invoices.columns.total'), align: 'end', cell: (invoice) => <span className="tabular-nums">{formatMoney(invoice.total, currency)}</span> },
+                                        {
+                                            id: 'balance',
+                                            header: t('leasing.invoices.columns.balance'),
+                                            align: 'end',
+                                            cell: (invoice) => (
+                                                <span className={cn('tabular-nums', invoice.balance > 0 && 'font-medium')}>{invoice.balance > 0 ? formatMoney(invoice.balance, currency) : '—'}</span>
+                                            ),
+                                        },
+                                        { id: 'status', header: t('leasing.common.status'), cell: (invoice) => <InvoiceStatusBadge status={invoice.status} isOverdue={invoice.isOverdue} /> },
+                                    ]}
+                                />
+                            )}
+                        </SectionCard>
+                    )}
+
                     <SectionCard title={t('finance.rentals.show.cheques')} description={t('finance.rentals.show.chequesDescription')} flush>
                         {cheques.length === 0 ? (
                             <p className="px-6 py-8 text-sm text-muted-foreground">{t('finance.rentals.show.noCheques')}</p>
@@ -345,6 +379,7 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
                             rows={[
                                 { label: t('finance.rentals.columns.place'), value: `${place(rental)} · ${rental.property?.name ?? ''}` },
                                 { label: t('finance.rentals.form.monthlyRent'), value: formatMoney(rental.monthlyRent, currency) },
+                                ...(rental.vatRate > 0 ? [{ label: t('finance.rentals.form.vatRate'), value: `${formatNumber(rental.vatRate)}%` }] : []),
                                 { label: t('finance.rentals.form.people'), value: formatNumber(rental.people) },
                                 { label: t('finance.rentals.form.startDate'), value: formatDate(rental.startDate) },
                                 rental.movedOutOn

@@ -481,6 +481,35 @@ describe('for the seeded demo company', function () {
             ->and($property->headLeases()->sole()->status)->toBe('active');
     });
 
+    test('keeps a property in use through the landlord\'s free months after its lease, and edits the contract dates', function () {
+        $this->travelTo('2026-10-17');
+        $this->actingAs($this->superAdmin)
+            ->post(route('properties.store'), validPropertyInput([
+                'lease_start_date' => '2025-07-01',
+                'lease_end_date' => '2026-06-30',
+                'rent_free_months' => 6,
+                'rent_free_at' => 'end',
+            ]))
+            ->assertRedirect(route('properties.index'));
+        $property = Property::where('code', 'HFM-SNP-01')->sole();
+        $lease = $property->headLeases()->sole();
+
+        expect($property->status)->toBe('active')
+            ->and($property->lease_end_date->toDateString())->toBe('2026-12-31')
+            ->and($lease->status)->toBe('active')
+            ->and($lease->end_date->toDateString())->toBe('2026-06-30')
+            ->and($lease->cheques()->where('purpose', 'rent')->count())->toBe(4);
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('properties.edit', $property))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('property.lease_start_date', '2025-07-01')
+                ->where('property.lease_end_date', '2026-06-30')
+                ->where('property.rent_free_months', 6)
+                ->where('property.rent_free_at', 'end')
+            );
+    });
+
     test('records the cheque details and photos entered with a leased property', function () {
         $this->travelTo('2026-10-17');
         Storage::fake('local');

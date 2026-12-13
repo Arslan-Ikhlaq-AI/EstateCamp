@@ -53,7 +53,7 @@ export default function CommandMenu({ className }) {
                 aria-label={t('header.search')}
                 aria-keyshortcuts={isMac ? 'Meta+K' : 'Control+K'}
                 className={cn(
-                    'h-9 justify-start gap-2.5 border-transparent bg-muted/70 px-3 font-normal text-muted-foreground shadow-none hover:bg-muted max-sm:size-9 max-sm:justify-center max-sm:bg-transparent max-sm:px-0 sm:w-64 lg:w-80 dark:bg-input/30',
+                    'h-9 justify-start gap-2.5 rounded-full border-border bg-muted/50 px-3.5 font-normal text-muted-foreground shadow-none hover:border-brand-cyan/40 hover:bg-surface max-sm:size-9 max-sm:justify-center max-sm:bg-transparent max-sm:px-0 sm:w-64 lg:w-80 dark:bg-input/30',
                     className,
                 )}
             >

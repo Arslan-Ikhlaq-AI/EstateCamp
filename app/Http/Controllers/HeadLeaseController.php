@@ -72,7 +72,9 @@ class HeadLeaseController extends Controller
 
     /**
      * Show the form for adding a head lease. `?renew=<id>` starts a renewal
-     * of that lease: the same property, landlord and terms for the next term.
+     * of that lease: the same property, landlord and terms for the next term,
+     * starting once the old lease no longer holds the property (after any
+     * free months at its end). Free months are agreed again for each lease.
      */
     public function create(Request $request): Response
     {
@@ -82,7 +84,7 @@ class HeadLeaseController extends Controller
 
         if ($renewing) {
             $termMonths = max(1, (int) round($renewing->start_date->floatDiffInMonths($renewing->end_date->copy()->addDay())));
-            $start = $renewing->end_date->copy()->addDay();
+            $start = $renewing->possession_end_date->copy()->addDay();
 
             $lease = [
                 ...$renewing->only(['property_id', 'landlord_id', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days']),
@@ -210,8 +212,8 @@ class HeadLeaseController extends Controller
                 'id' => $headLease->id,
                 'lease_number' => $headLease->lease_number,
                 ...$headLease->only([
-                    'property_id', 'landlord_id', 'renewed_from_id', 'ejari_number', 'annual_rent', 'payments_per_year',
-                    'security_deposit', 'notice_period_days', 'status', 'notes',
+                    'property_id', 'landlord_id', 'renewed_from_id', 'ejari_number', 'rent_free_months', 'rent_free_at', 'annual_rent',
+                    'payments_per_year', 'security_deposit', 'notice_period_days', 'status', 'notes',
                 ]),
                 'start_date' => $headLease->start_date->toDateString(),
                 'end_date' => $headLease->end_date->toDateString(),
@@ -336,6 +338,7 @@ class HeadLeaseController extends Controller
             'landlords' => $company->landlords()->orderBy('name')->get(['id', 'name']),
             'statuses' => HeadLease::STATUSES,
             'paymentsPerYear' => HeadLease::PAYMENTS_PER_YEAR,
+            'maxRentFreeMonths' => HeadLease::MAX_RENT_FREE_MONTHS,
             'banks' => ChequeController::knownBanks($company),
         ];
     }
@@ -385,6 +388,10 @@ class HeadLeaseController extends Controller
     }
 
     /**
+     * A lease's terms. The start and end dates are the contract's, which
+     * the rent covers; the possession dates are when the company holds the
+     * property, free months included, and the days left count to its end.
+     *
      * @return array<string, mixed>
      */
     public static function leaseDetails(HeadLease $lease): array
@@ -398,11 +405,39 @@ class HeadLeaseController extends Controller
             'landlordId' => $lease->landlord_id,
             'startDate' => $lease->start_date->toDateString(),
             'endDate' => $lease->end_date->toDateString(),
+            'possessionStartDate' => $lease->possession_start_date->toDateString(),
+            'possessionEndDate' => $lease->possession_end_date->toDateString(),
+            'rentFree' => self::rentFreeDetails($lease),
             'annualRent' => (float) $lease->annual_rent,
             'paymentsPerYear' => $lease->payments_per_year,
             'installmentAmount' => round((float) $lease->annual_rent / $lease->payments_per_year, 2),
             'status' => $lease->status,
-            'daysLeft' => (int) today()->diffInDays($lease->end_date, false),
+            'daysLeft' => (int) today()->diffInDays($lease->possession_end_date, false),
+        ];
+    }
+
+    /**
+     * The landlord's free months on a lease: how many, whether before the
+     * contract or after it, the days they run and whether today is one of
+     * them. Null when the landlord gives none.
+     *
+     * @return array{months: int, at: string, from: string, until: string, isNow: bool, daysLeft: int}|null
+     */
+    public static function rentFreeDetails(HeadLease $lease): ?array
+    {
+        $period = $lease->rentFreePeriod();
+
+        if ($period === null) {
+            return null;
+        }
+
+        return [
+            'months' => $lease->rent_free_months,
+            'at' => $lease->rent_free_at,
+            'from' => $period[0]->toDateString(),
+            'until' => $period[1]->toDateString(),
+            'isNow' => $lease->isRentFreeOn(),
+            'daysLeft' => (int) today()->diffInDays($period[1], false),
         ];
     }
 

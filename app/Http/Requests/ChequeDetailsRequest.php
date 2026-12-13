@@ -36,6 +36,8 @@ class ChequeDetailsRequest extends CompanyScopedRequest
 
     /**
      * Once a cheque is at the bank its details are a record of what happened.
+     * A client's cheque given its number is collected, so it needs photos
+     * of both sides too, kept or new.
      *
      * @return array<int, callable>
      */
@@ -43,8 +45,24 @@ class ChequeDetailsRequest extends CompanyScopedRequest
     {
         return [
             function (Validator $validator) {
-                if (! $this->route('cheque')->isEditable()) {
+                $cheque = $this->route('cheque');
+
+                if (! $cheque->isEditable()) {
                     $validator->errors()->add('cheque_number', 'This cheque has already been presented, so its details can no longer change.');
+
+                    return;
+                }
+
+                if ($cheque->direction !== 'received' || blank($this->input('cheque_number'))) {
+                    return;
+                }
+
+                foreach (['front', 'back'] as $side) {
+                    $kept = $cheque->{"{$side}_image_path"} && ! $this->boolean("remove_{$side}_image");
+
+                    if (! $kept && ! $this->hasFile("{$side}_image")) {
+                        $validator->errors()->add("{$side}_image", "Add a photo of the {$side} of the cheque.");
+                    }
                 }
             },
         ];

@@ -7,6 +7,7 @@ import {
     BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb';
 import { useTranslation } from '@/hooks/use-translation';
+import { currentPageIcon } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { HomeIcon } from 'lucide-react';
@@ -53,41 +54,54 @@ export function PageBreadcrumbs({ crumbs }) {
 export default function HeaderBreadcrumbs({ className }) {
     const { t } = useTranslation();
     const { crumbs } = useContext(BreadcrumbContext);
+    const PageIcon = currentPageIcon() ?? HomeIcon;
+
+    const pageName = (label) => (
+        <BreadcrumbPage className="flex min-w-0 items-center gap-2.5" dir="auto">
+            <span
+                aria-hidden="true"
+                className="flex size-8 shrink-0 items-center justify-center rounded-[0.625rem] bg-linear-to-br from-brand-mist to-[#dce8ff] text-brand-blue ring-1 ring-brand-blue/15 dark:from-white/10 dark:to-white/5 dark:text-brand-cyan dark:ring-white/10 rtl:bg-linear-to-bl"
+            >
+                <PageIcon className="size-4" strokeWidth={2.1} />
+            </span>
+            <span className="truncate font-display text-[1.0625rem] font-bold tracking-[-0.015em] text-heading">{label}</span>
+        </BreadcrumbPage>
+    );
 
     return (
         <Breadcrumb className={className}>
-            <BreadcrumbList className="flex-nowrap text-[0.875rem]">
-                <BreadcrumbItem>
-                    {crumbs.length === 0 ? (
-                        <BreadcrumbPage className="flex items-center gap-2 font-semibold">
-                            <HomeIcon className="size-4 text-brand-ink" />
-                            {t('nav.dashboard')}
-                        </BreadcrumbPage>
-                    ) : (
+            <BreadcrumbList className="flex-nowrap gap-2 text-[0.9375rem] sm:gap-2">
+                {crumbs.length === 0 ? (
+                    <BreadcrumbItem className="min-w-0">{pageName(t('nav.dashboard'))}</BreadcrumbItem>
+                ) : (
+                    <BreadcrumbItem>
                         <BreadcrumbLink
                             render={<Link href={route('dashboard')} />}
                             aria-label={t('nav.dashboard')}
-                            className="flex items-center rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-brand-ink"
+                            className="flex size-8 items-center justify-center rounded-[0.625rem] text-muted-foreground transition-colors hover:bg-brand-mist hover:text-brand-royal dark:hover:bg-white/10 dark:hover:text-foreground"
                         >
-                            <HomeIcon className="size-4" />
+                            <HomeIcon className="size-[1.125rem]" />
                         </BreadcrumbLink>
-                    )}
-                </BreadcrumbItem>
+                    </BreadcrumbItem>
+                )}
                 {crumbs.map((crumb, index) => {
                     const isLast = index === crumbs.length - 1;
 
                     return (
                         <Fragment key={crumb.label}>
-                            <BreadcrumbSeparator className={cn('rtl:rotate-180', !isLast && 'hidden lg:inline-flex')} />
+                            <BreadcrumbSeparator className={cn('text-slate-300 rtl:rotate-180 dark:text-white/25', !isLast && 'hidden lg:inline-flex')} />
                             <BreadcrumbItem className={isLast ? 'min-w-0' : 'hidden lg:inline-flex'}>
                                 {crumb.href && !isLast ? (
-                                    <BreadcrumbLink render={<Link href={crumb.href} />} className="hover:text-brand-ink">
+                                    <BreadcrumbLink
+                                        render={<Link href={crumb.href} />}
+                                        className="rounded-md px-1 font-medium text-muted-foreground transition-colors hover:text-brand-royal dark:hover:text-foreground"
+                                    >
                                         {crumb.label}
                                     </BreadcrumbLink>
                                 ) : isLast ? (
-                                    <BreadcrumbPage className="truncate font-semibold" dir="auto">{crumb.label}</BreadcrumbPage>
+                                    pageName(crumb.label)
                                 ) : (
-                                    <span className="text-muted-foreground">{crumb.label}</span>
+                                    <span className="px-1 font-medium text-muted-foreground">{crumb.label}</span>
                                 )}
                             </BreadcrumbItem>
                         </Fragment>

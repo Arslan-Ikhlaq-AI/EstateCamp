@@ -28,7 +28,7 @@ export function PersonAvatar({ name, isOwner = false, className }) {
             aria-hidden="true"
             className={cn(
                 'flex size-11 shrink-0 items-center justify-center rounded-full bg-linear-to-br text-sm font-bold text-white shadow-sm ring-2 ring-white',
-                isOwner ? 'from-gold to-[#d68a00]' : 'from-brand-cyan to-brand-navy',
+                isOwner ? 'from-gold to-[#d68a00]' : 'from-brand-cyan to-brand-blue',
                 className,
             )}
         >

@@ -8,6 +8,7 @@ use App\Models\Contract;
 use App\Models\ContractDocument;
 use App\Models\ContractLine;
 use App\Models\Property;
+use App\Models\RoomRental;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,27 +16,25 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
  * Every client renting in a property, with their contracts there: each
  * contract's terms, the rooms, shops and apartments it holds here, its
- * documents and every cheque with where it stands.
+ * documents and every cheque with where it stands; and beside them the
+ * short-term rentals of its rooms.
  */
 class TenantContractController extends Controller
 {
-    /**
-     * The stages a client's cheque moves through, in order.
-     */
-    private const CHEQUE_STAGES = ['pending', 'received', 'deposited', 'cleared', 'bounced', 'returned', 'cancelled'];
-
     /**
      * Show the property's clients, each with their contracts (running and
      * draft ones first, then past ones), and figures for the property as a
      * whole. What a contract rents, its monthly value and its people count
      * this property only; its cheques, documents and invoices cover
-     * the whole contract.
+     * the whole contract. The short-term rentals come only to those who
+     * may see rentals.
      */
     public function show(Request $request, Property $property): Response
     {
@@ -107,9 +106,30 @@ class TenantContractController extends Controller
                 'balance' => round((float) $contracts->sum('balance'), 2),
                 'cheques' => self::chequeSummary($contracts->flatMap->cheques),
             ],
+            'rentals' => Gate::allows('rentals.view') ? $this->shortTermRentals($property) : null,
             'chequeStatuses' => ChequeController::statusOptions(),
             'banks' => ChequeController::knownBanks($property->company),
         ]);
+    }
+
+    /**
+     * Every short-term rental of the property's rooms, running ones first
+     * and the latest first among them, each with where its rent stands.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function shortTermRentals(Property $property): array
+    {
+        return RoomRental::query()
+            ->where('property_id', $property->id)
+            ->with(RoomRentalController::listRelations())
+            ->withSum(['payments as rent_paid' => fn (Builder $payments) => $payments->where('status', 'cleared')->where('purpose', 'rent')], 'amount')
+            ->orderByRaw("case status when 'active' then 0 else 1 end")
+            ->orderByDesc('start_date')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (RoomRental $rental) => RoomRentalController::listDetails($rental, $rental->rentStanding()))
+            ->all();
     }
 
     /**
@@ -210,8 +230,9 @@ class TenantContractController extends Controller
     }
 
     /**
-     * How many cheques are at each stage and what they come to, and those
-     * past their date but not yet collected or deposited.
+     * How many cheques are in each shown status (pending, approved,
+     * bounced, cancelled) and what they come to, and those past their date
+     * and still pending.
      *
      * @param  Collection<int, Cheque>  $cheques
      * @return array{stages: array<string, array{count: int, amount: float}>, overdue: array{count: int, amount: float}}
@@ -221,7 +242,7 @@ class TenantContractController extends Controller
         $figures = fn (Collection $some) => ['count' => $some->count(), 'amount' => round((float) $some->sum('amount'), 2)];
 
         return [
-            'stages' => array_combine(self::CHEQUE_STAGES, array_map(fn (string $stage) => $figures($cheques->where('status', $stage)), self::CHEQUE_STAGES)),
+            'stages' => array_combine(Cheque::SHOWN_STATUSES, array_map(fn (string $shown) => $figures($cheques->whereIn('status', Cheque::stagesShownAs([$shown]))), Cheque::SHOWN_STATUSES)),
             'overdue' => $figures($cheques->filter(fn (Cheque $cheque) => $cheque->isOverdue())),
         ];
     }

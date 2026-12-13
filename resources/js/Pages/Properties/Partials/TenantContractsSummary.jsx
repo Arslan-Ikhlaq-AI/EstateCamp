@@ -6,25 +6,23 @@ import { cn } from '@/lib/utils';
 import { CircleAlertIcon } from 'lucide-react';
 
 /**
- * Where a client's cheque can stand, in order, each with its colour: gold
- * while still to collect, blues in hand and at the bank, green once
- * cleared, red when bounced, and greys when handed back or cancelled.
+ * The statuses a cheque is shown in, in order, each with its colour: gold
+ * while pending, cyan once collected, blue once submitted, green once approved, red when bounced, grey when cancelled.
  */
 export const CHEQUE_STAGES = [
     { key: 'pending', color: 'var(--gold)' },
-    { key: 'received', color: 'var(--chart-1)' },
-    { key: 'deposited', color: 'var(--chart-4)' },
+    { key: 'received', color: 'var(--color-brand-cyan)' },
+    { key: 'deposited', color: 'var(--chart-1)' },
     { key: 'cleared', color: 'var(--success)' },
     { key: 'bounced', color: 'var(--destructive)' },
-    { key: 'returned', color: 'var(--chart-3)' },
     { key: 'cancelled', color: 'var(--input)' },
 ];
 
 /**
- * A stage's name as the cheque pages word it for cheques from clients.
+ * A shown status's name for a client's cheque.
  */
 export function stageLabel(t, stage) {
-    return t(`leasing.cheques.status.${stage === 'pending' ? 'pending_received' : stage}`);
+    return t(stage === 'pending' ? 'leasing.cheques.status.pending_received' : `leasing.cheques.status.${stage}`);
 }
 
 const CONTRACT_SWATCHES = { active: 'bg-success', draft: 'bg-muted-foreground/40', ended: 'bg-chart-1', terminated: 'bg-destructive' };
@@ -187,14 +185,52 @@ function ContractStatement({ summary, currency }) {
 }
 
 /**
- * The figures above the clients: every cheque by where it stands, beside
- * a statement of the contracts and their money.
+ * The short-term rentals as a statement: how many run and have ended, the
+ * rooms and people they take now, their rent a month and what is owed.
  */
-export default function TenantContractsSummary({ summary, currency }) {
+function RentalStatement({ rentals, currency }) {
+    const { t, formatNumber, formatCurrency } = useTranslation();
+    const money = (value) => formatCurrency(value, currency);
+    const running = rentals.filter((rental) => rental.status === 'active');
+    const owed = rentals.reduce((sum, rental) => sum + rental.standing.arrears, 0);
+
     return (
-        <div className="grid gap-6 xl:grid-cols-2">
-            <ChequeOverview cheques={summary.cheques} currency={currency} />
-            <ContractStatement summary={summary} currency={currency} />
+        <Card>
+            <CardHeader className="border-b">
+                <CardTitle>{t('propertyTenantContracts.rentals.summary.title')}</CardTitle>
+                <CardDescription>{t('propertyTenantContracts.rentals.summary.description')}</CardDescription>
+            </CardHeader>
+            <CardContent className="@container">
+                <div className="grid gap-x-10 @lg:grid-cols-2">
+                    <dl className="flex flex-col">
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.running')} value={formatNumber(running.length)} swatch="bg-success" />
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.ended')} value={formatNumber(rentals.length - running.length)} swatch="bg-chart-1" />
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.rooms')} value={formatNumber(running.reduce((sum, rental) => sum + rental.rooms.length, 0))} />
+                    </dl>
+                    <dl className="flex flex-col">
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.people')} value={formatNumber(running.reduce((sum, rental) => sum + rental.people, 0))} />
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.monthly')} value={money(running.reduce((sum, rental) => sum + rental.monthlyRent, 0))} />
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.owed')} value={money(owed)} tone={owed > 0 ? 'warning' : undefined} isTotal />
+                    </dl>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}
+
+/**
+ * The page's summary: every cheque under the contracts by where it
+ * stands, beside a statement of the contracts and their money, then the
+ * short-term rentals when they can be seen (`rentals` is null otherwise).
+ */
+export default function TenantContractsSummary({ summary, rentals, currency }) {
+    return (
+        <div className="flex flex-col gap-6">
+            <div className="grid gap-6 xl:grid-cols-2">
+                <ChequeOverview cheques={summary.cheques} currency={currency} />
+                <ContractStatement summary={summary} currency={currency} />
+            </div>
+            {rentals && <RentalStatement rentals={rentals} currency={currency} />}
         </div>
     );
 }

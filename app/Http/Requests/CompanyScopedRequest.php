@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Company;
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Exists;
@@ -39,6 +41,29 @@ abstract class CompanyScopedRequest extends FormRequest
     protected function companyId(): int
     {
         return $this->user()->company_id;
+    }
+
+    /**
+     * Today where the company works, as the browser fills in its date
+     * fields, rather than on the server's UTC clock, which is still on
+     * yesterday for the first hours of the company's day.
+     */
+    protected function companyToday(): string
+    {
+        return Company::query()->findOrFail($this->companyId())->localNow()->toDateString();
+    }
+
+    /**
+     * The rule for how money going out of the company is paid: a camp boss
+     * pays out in cash only, never by bank transfer, card or cheque.
+     */
+    protected function paidOutInCash(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (filled($value) && $value !== 'cash' && $this->user()?->paysOutInCashOnly()) {
+                $fail('A camp boss pays money out in cash only.');
+            }
+        };
     }
 
     /**

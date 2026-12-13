@@ -21,6 +21,7 @@ beforeEach(function () {
     $this->payment = fn (array $attributes = []) => [
         'property_id' => $this->property->id,
         'status' => 'paid',
+        'type' => 'government_fees',
         'title' => 'Civil Defence permit renewal',
         'paid_to' => 'Dubai Civil Defence',
         'amount' => 1250,
@@ -52,6 +53,7 @@ test('adds a payment made now for a property, listed on its payments and in the 
     $payment = OtherPayment::query()->sole();
 
     expect($payment->payment_number)->toBe('OP-2026-0001')
+        ->and($payment->type)->toBe('government_fees')
         ->and($payment->status)->toBe('paid')
         ->and($payment->paid_by)->toBe($this->user->id)
         ->and($payment->receipt_name)->toBe('receipt.pdf');
@@ -60,9 +62,9 @@ test('adds a payment made now for a property, listed on its payments and in the 
     $this->actingAs($this->user)
         ->get(route('properties.payments', ['property' => $this->property, 'tab' => 'out']))
         ->assertInertia(fn (Assert $page) => $page
-            ->has('outgoing.bankOthers', 1)
-            ->where('outgoing.bankOthers.0.number', 'OP-2026-0001')
-            ->where('outgoing.bankOthers.0.paidTo', 'Dubai Civil Defence')
+            ->has('outgoing.expenses', 1)
+            ->where('outgoing.expenses.0.number', 'OP-2026-0001')
+            ->where('outgoing.expenses.0.paidTo', 'Dubai Civil Defence')
             ->where('summary.paidOut', 1250)
         );
 
@@ -71,10 +73,10 @@ test('adds a payment made now for a property, listed on its payments and in the 
         ->assertInertia(fn (Assert $page) => $page->where('totals.other_payment', ['count' => 1, 'amount' => 1250]));
 });
 
-test('a payment made now needs how it was paid, on a day not after today', function () {
+test('a payment made now needs a known type and how it was paid, on a day not after today', function () {
     $this->actingAs($this->user)
-        ->post(route('other-payments.store'), ($this->payment)(['method' => null, 'payment_date' => '2026-10-20']))
-        ->assertSessionHasErrors(['method', 'payment_date']);
+        ->post(route('other-payments.store'), ($this->payment)(['type' => 'holiday', 'method' => null, 'payment_date' => '2026-10-20']))
+        ->assertSessionHasErrors(['type', 'method', 'payment_date']);
 
     // One to pay later can fall due ahead, and is not paid yet.
     $this->actingAs($this->user)
@@ -90,7 +92,7 @@ test('a payment to pay is paid, put back to pay or cancelled, counting as money 
     $this->actingAs($this->user)
         ->get(route('properties.payments', $this->property))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('outgoing.othersToPay.0.isOverdue', true)
+            ->where('outgoing.expenses.0.isOverdue', true)
             ->where('summary.toPay', 400)
             ->where('summary.paidOut', 0)
         );
@@ -112,29 +114,31 @@ test('a payment to pay is paid, put back to pay or cancelled, counting as money 
     $this->actingAs($this->user)
         ->get(route('properties.payments', $this->property))
         ->assertInertia(fn (Assert $page) => $page
-            ->where('outgoing.othersToPay.0.status', 'cancelled')
+            ->where('outgoing.expenses.0.status', 'cancelled')
             ->where('summary.toPay', 0)
             ->where('summary.paidOut', 0)
         );
 });
 
-test('corrects a payment on its form', function () {
+test('corrects a payment on its form, keeping it at its own property', function () {
     $payment = OtherPayment::factory()->paid()->create(['property_id' => $this->property->id]);
+    $otherProperty = Property::factory()->create(['company_id' => $this->property->company_id]);
 
     $this->actingAs($this->user)
         ->get(route('other-payments.edit', $payment))
         ->assertInertia(fn (Assert $page) => $page->where('payment.number', $payment->payment_number));
 
     $this->actingAs($this->user)
-        ->put(route('other-payments.update', $payment), ($this->payment)(['amount' => 980]))
+        ->put(route('other-payments.update', $payment), ($this->payment)(['amount' => 980, 'property_id' => $otherProperty->id]))
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('properties.payments', ['property' => $this->property, 'tab' => 'out']));
 
     expect((float) $payment->fresh()->amount)->toBe(980.0)
+        ->and($payment->fresh()->property_id)->toBe($this->property->id)
         ->and($payment->fresh()->status)->toBe('paid');
 });
 
-test('marks a client cheque in hand as cashed in one step, recording the client’s payment', function () {
+test('approves a collected client cheque in one step, recording the client’s payment', function () {
     $contract = Contract::factory()->active()->create([
         'client_id' => Client::factory()->create(['company_id' => $this->property->company_id])->id,
         'start_date' => '2026-10-01',
@@ -155,19 +159,19 @@ test('marks a client cheque in hand as cashed in one step, recording the client�
         ->and($cheque->deposited_on->toDateString())->toBe('2026-10-15')
         ->and($cheque->cleared_on->toDateString())->toBe('2026-10-15')
         ->and($cheque->payment)->not->toBeNull()
-        ->and($cheque->updates()->count())->toBe(2);
+        ->and($cheque->updates()->count())->toBe(1);
 });
 
-test('marks a cheque handed to the landlord as paid, and refuses one not handed over yet', function () {
+test('approves a cheque to the landlord, and refuses a cancelled one', function () {
     $lease = HeadLease::factory()->create(['property_id' => $this->property->id]);
     $issued = Cheque::factory()->forAgreement($lease)->held()->create(['cheque_date' => '2026-10-01']);
-    $notWritten = Cheque::factory()->forAgreement($lease)->create(['sequence' => 2, 'cheque_date' => '2026-10-01']);
+    $cancelled = Cheque::factory()->forAgreement($lease)->create(['sequence' => 2, 'cheque_date' => '2026-10-01', 'status' => 'cancelled']);
 
     $this->actingAs($this->user)->post(route('cheques.settle', $issued), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
-    $this->actingAs($this->user)->post(route('cheques.settle', $notWritten), ['date' => '2026-10-17'])->assertSessionHasErrors(['cheque' => 'This cheque cannot be marked as paid now.']);
+    $this->actingAs($this->user)->post(route('cheques.settle', $cancelled), ['date' => '2026-10-17'])->assertSessionHasErrors(['cheque' => 'This cheque cannot be approved now.']);
 
     expect($issued->fresh()->status)->toBe('cleared')
-        ->and($notWritten->fresh()->status)->toBe('pending');
+        ->and($cancelled->fresh()->status)->toBe('cancelled');
 });
 
 test('another company’s payment and cheque are not found', function () {

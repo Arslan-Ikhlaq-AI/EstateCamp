@@ -1,4 +1,4 @@
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
 /**
@@ -10,6 +10,7 @@ const ICON_TONES = {
     gold: 'bg-gold/20 text-gold-ink',
     navy: 'bg-primary/10 text-primary dark:bg-primary/15 dark:text-brand-ink',
     orange: 'bg-warning/12 text-warning',
+    red: 'bg-destructive/10 text-destructive',
 };
 
 /**
@@ -17,8 +18,9 @@ const ICON_TONES = {
  * edge to edge, straight under the header. `icon` puts the section's icon
  * on a soft tile, in the `iconTone` tint, before the title; on a card as
  * narrow as a phone its action then drops under the description.
+ * `footer` sits in a bar under the content, such as a form's save button.
  */
-export function SectionCard({ title, description, action, icon: Icon, iconTone = 'brand', className, contentClassName, flush = false, children }) {
+export function SectionCard({ title, description, action, icon: Icon, iconTone = 'brand', className, contentClassName, flush = false, footer, children }) {
     return (
         <Card className={className}>
             <CardHeader className="border-b">
@@ -50,6 +52,7 @@ export function SectionCard({ title, description, action, icon: Icon, iconTone =
                 )}
             </CardHeader>
             <CardContent className={cn(flush && '-my-(--card-spacing) px-0', contentClassName)}>{children}</CardContent>
+            {footer && <CardFooter className="flex-wrap justify-between gap-3">{footer}</CardFooter>}
         </Card>
     );
 }

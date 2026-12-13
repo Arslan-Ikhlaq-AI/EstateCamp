@@ -109,7 +109,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-2xl border-t border-slate-100 bg-slate-50/70 p-4 dark:border-border dark:bg-muted/50 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
@@ -132,7 +132,7 @@ function DialogTitle({
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "font-display text-lg leading-tight font-extrabold tracking-[-0.02em] text-heading",
         className
       )}
       {...props}

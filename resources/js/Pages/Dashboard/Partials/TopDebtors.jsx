@@ -16,7 +16,8 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ArrowRightIcon, CircleCheckIcon } from 'lucide-react';
+import { ArrowRightIcon, CircleCheckIcon, HandCoinsIcon } from 'lucide-react';
+import TitleIcon from './TitleIcon';
 
 /**
  * The clients with the largest unpaid balances, largest first, each with a
@@ -29,10 +30,13 @@ export default function TopDebtors({ debtors, currency, className }) {
     return (
         <Card className={className}>
             <CardHeader>
-                <CardTitle>{t('dashboard.debtors.title')}</CardTitle>
-                <CardDescription>{t('dashboard.debtors.description')}</CardDescription>
+                <CardTitle className="flex items-center gap-2.5 text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading">
+                    <TitleIcon icon={HandCoinsIcon} tone="orange" />
+                    {t('dashboard.debtors.title')}
+                </CardTitle>
+                <CardDescription className="ps-[2.875rem]">{t('dashboard.debtors.description')}</CardDescription>
                 <CardAction>
-                    <Button variant="ghost" size="icon-sm" nativeButton={false} aria-label={t('dashboard.debtors.all')} render={<Link href={route('invoices.index')} />}>
+                    <Button variant="soft" size="icon-sm" className="rounded-full" nativeButton={false} aria-label={t('dashboard.debtors.all')} render={<Link href={route('invoices.index')} />}>
                         <ArrowRightIcon className="rtl:rotate-180" />
                     </Button>
                 </CardAction>
@@ -53,20 +57,20 @@ export default function TopDebtors({ debtors, currency, className }) {
                             <li key={debtor.id}>
                                 <Link
                                     href={route('clients.show', debtor.id)}
-                                    className="group/debtor flex items-center gap-3 rounded-xl p-1.5 outline-none transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50"
+                                    className="group/debtor flex items-center gap-3 rounded-xl p-1.5 outline-none transition-colors hover:bg-brand-mist/70 focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-white/5"
                                 >
                                     <span
                                         className={cn(
                                             'flex size-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums',
-                                            index === 0 ? 'bg-linear-to-br from-brand-sun to-gold text-brand-navy' : 'bg-muted text-muted-foreground',
+                                            index === 0 ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/30 dark:bg-amber-400 dark:text-amber-950' : 'bg-blue-50 text-brand-royal ring-1 ring-brand-blue/15 dark:bg-brand-cyan/10 dark:text-brand-cyan dark:ring-brand-cyan/20',
                                         )}
                                     >
                                         {formatNumber(index + 1)}
                                     </span>
                                     <span className="flex min-w-0 flex-1 flex-col gap-1.5">
                                         <span className="flex items-baseline justify-between gap-2">
-                                            <span className="truncate text-sm font-medium group-hover/debtor:text-brand-ink" dir="auto">{debtor.name}</span>
-                                            <span className="shrink-0 text-sm font-bold tabular-nums">{formatMoney(debtor.balance, currency)}</span>
+                                            <span className="truncate text-sm font-semibold text-heading group-hover/debtor:text-brand-royal dark:group-hover/debtor:text-brand-cyan" dir="auto">{debtor.name}</span>
+                                            <span className="shrink-0 text-sm font-bold text-heading tabular-nums">{formatMoney(debtor.balance, currency)}</span>
                                         </span>
                                         <span className="h-1.5 overflow-hidden rounded-full bg-muted">
                                             <span

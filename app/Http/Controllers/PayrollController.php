@@ -104,7 +104,7 @@ class PayrollController extends Controller
                 : [],
             // A month before the payroll's first one is only prepared when asked.
             'canPrepare' => ! $isKept,
-            'paymentMethods' => SalaryPayment::PAYMENT_METHODS,
+            'paymentMethods' => $request->user()->outgoingMethods(SalaryPayment::PAYMENT_METHODS),
             // Supervisors see the payroll; staff admins prepare and pay it.
             'canManage' => Gate::allows('payroll.manage'),
         ]);

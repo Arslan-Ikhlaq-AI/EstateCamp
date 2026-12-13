@@ -7,6 +7,7 @@ import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
 import { InvoiceInput } from '../Maintenance/Partials/CostFields';
+import { BanknoteIcon, ReceiptTextIcon, TagIcon } from 'lucide-react';
 
 const initialValues = (income, defaults, properties) => ({
     property_id: income?.property_id ?? defaults.property_id ?? (properties.length === 1 ? properties[0].id : null),
@@ -62,7 +63,7 @@ export default function Form({ income, defaults, properties, methods, currency }
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('finance.extraIncome.form.what.title')} description={t('finance.extraIncome.form.what.description')}>
+                <FormSection title={t('finance.extraIncome.form.what.title')} icon={TagIcon} description={t('finance.extraIncome.form.what.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             {...bind('property_id')}
@@ -88,7 +89,7 @@ export default function Form({ income, defaults, properties, methods, currency }
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('finance.extraIncome.form.payment.title')} description={t('finance.extraIncome.form.payment.description')}>
+                <FormSection title={t('finance.extraIncome.form.payment.title')} icon={BanknoteIcon} description={t('finance.extraIncome.form.payment.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         {isEditing && (
                             <Field className="sm:col-span-2">
@@ -115,7 +116,7 @@ export default function Form({ income, defaults, properties, methods, currency }
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('finance.extraIncome.form.invoice.title')} description={t('finance.extraIncome.form.invoice.description')}>
+                <FormSection title={t('finance.extraIncome.form.invoice.title')} icon={ReceiptTextIcon} description={t('finance.extraIncome.form.invoice.description')}>
                     <FieldGroup className="grid gap-4">
                         <InvoiceInput
                             id="invoice"

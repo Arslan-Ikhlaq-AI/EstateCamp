@@ -4,6 +4,7 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
+import { ActivityIcon, IdCardIcon, NotebookPenIcon, PhoneIcon } from 'lucide-react';
 
 const FIELDS = [
     'client_type', 'name', 'contact_person_name', 'email', 'phone', 'trade_license_number', 'tax_registration_number',
@@ -53,7 +54,7 @@ export default function Form({ client, defaultType = 'company', statuses, idType
                 onSubmit={submit}
             >
                 <FormSection
-                    title={isCompany ? t('leasing.clients.form.identity.title') : t('leasing.clients.form.identity.personTitle')}
+                    title={isCompany ? t('leasing.clients.form.identity.title') : t('leasing.clients.form.identity.personTitle')} icon={IdCardIcon}
                     description={isCompany ? t('leasing.clients.form.identity.description') : t('leasing.clients.form.identity.personDescription')}
                 >
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
@@ -81,7 +82,7 @@ export default function Form({ client, defaultType = 'company', statuses, idType
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.clients.form.contact.title')} description={t('leasing.clients.form.contact.description')}>
+                <FormSection title={t('leasing.clients.form.contact.title')} icon={PhoneIcon} description={t('leasing.clients.form.contact.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         {isCompany && <TextField {...bind('contact_person_name')} label={t('leasing.clients.form.fields.contactPerson')} optional />}
                         <TextField {...bind('phone')} type="tel" label={t('leasing.clients.form.fields.phone')} optional />
@@ -90,7 +91,7 @@ export default function Form({ client, defaultType = 'company', statuses, idType
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.common.status')} description={t('leasing.clients.form.statusDescription')}>
+                <FormSection title={t('leasing.common.status')} icon={ActivityIcon} description={t('leasing.clients.form.statusDescription')}>
                     <ChoiceField
                         id="status"
                         label={t('leasing.common.status')}
@@ -101,7 +102,7 @@ export default function Form({ client, defaultType = 'company', statuses, idType
                     />
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>

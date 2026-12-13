@@ -29,7 +29,7 @@ class ExtraIncomeRequest extends CompanyScopedRequest
             'title' => ['required', 'string', 'max:255'],
             'received_from' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'numeric', 'gt:0', 'max:100000000'],
-            'received_on' => ['required', 'date', 'before_or_equal:today'],
+            'received_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'method' => ['required', Rule::in(ExtraIncome::METHODS)],
             'invoice_number' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:5000'],

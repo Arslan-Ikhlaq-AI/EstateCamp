@@ -132,7 +132,7 @@ test('shows the money in and out over the last twelve months', function () {
             ->has('money.months', 12)
             ->where('money.months.0.month', '2025-11')
             ->where('money.months.11', ['month' => '2026-10', 'income' => 5300, 'expenses' => 195180])
-            ->where('money.income', ['contract_rent' => 168840, 'short_term' => 12000])
+            ->where('money.income', ['contract_rent' => 168840, 'short_term' => 12000, 'property_income' => 0])
             ->where('money.expenses', ['landlord' => 780000, 'contracts' => 0, 'bills' => 2580, 'others' => 0])
             ->where('money.months', fn ($months) => $months->sum('income') === 180840 && $months->sum('expenses') === 782580)
         );

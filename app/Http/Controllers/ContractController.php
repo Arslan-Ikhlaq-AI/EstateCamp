@@ -183,10 +183,12 @@ class ContractController extends Controller
             'chequeStatuses' => ChequeController::statusOptions(),
             'chequeStats' => [
                 'expected' => $cheques->whereNull('replaces_id')->whereNotIn('status', ['cancelled'])->count(),
-                'inHand' => $cheques->whereIn('status', ['received', 'deposited', 'cleared'])->count(),
+                'approved' => $cheques->where('status', 'cleared')->count(),
                 'cleared' => (float) $cheques->where('status', 'cleared')->sum('amount'),
-                'toDeposit' => $cheques->filter(fn (Cheque $cheque) => $cheque->status === 'received' && $cheque->cheque_date->lte(today()))->count(),
-                'toCollect' => $cheques->filter(fn (Cheque $cheque) => $cheque->isDueNow())->count(),
+                'overdue' => $cheques->filter(fn (Cheque $cheque) => $cheque->isOverdue())->count(),
+                'pending' => $cheques->where('status', 'pending')->count(),
+                'collected' => $cheques->whereIn('status', Cheque::stagesShownAs(['received']))->count(),
+                'submitted' => $cheques->whereIn('status', Cheque::stagesShownAs(['deposited']))->count(),
                 'bounced' => $cheques->filter(fn (Cheque $cheque) => $cheque->status === 'bounced' && $cheque->replacement === null)->count(),
             ],
             // What the contract allows next, and what the signed-in user may do of it.

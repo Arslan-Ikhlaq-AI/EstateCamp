@@ -47,7 +47,7 @@ import {
 import { useMemo } from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 
-const IN = ['client_payment', 'rental_payment'];
+const IN = ['client_payment', 'rental_payment', 'property_income'];
 const OUT = ['landlord_rent', 'salary', 'maintenance', 'maintenance_contract', 'other_payment'];
 
 const sum = (totals, categories) => categories.reduce((total, category) => total + (totals?.[category]?.amount ?? 0), 0);
@@ -199,7 +199,7 @@ function WaitingPanel({ outstanding, currency, propertyCode }) {
             label: t('finance.overview.waiting.chequesToBank'),
             detail: t('finance.overview.waiting.cheques', { count: outstanding.chequesToBank.count }),
             amount: outstanding.chequesToBank.amount,
-            href: route('cheques.index', { direction: ['received'], stage: ['received', 'deposited'] }),
+            href: route('cheques.index', { direction: ['received'], status: ['pending'] }),
         },
     ];
     const pay = [

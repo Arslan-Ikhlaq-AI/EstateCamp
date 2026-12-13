@@ -28,6 +28,7 @@ import {
     UserIcon,
     UserRoundIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import DocumentsOnFile from '../../HeadLeases/Partials/DocumentsOnFile';
 import { CHEQUE_STAGES, stageLabel } from './TenantContractsSummary';
 
@@ -192,8 +193,8 @@ function UnitsHere({ contract, currency }) {
 /**
  * One contract as a row that opens: its number, status, term and units
  * here, how far its cheques have got and its rent a month. Open, it shows
- * its terms, every unit it rents here, its documents and its cheques,
- * whose statuses can be updated from the list.
+ * its terms, every unit it rents here and its documents; its cheques, whose
+ * statuses can be updated from the list, stay folded until asked for.
  */
 function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuses, banks }) {
     const { t, formatCurrency, formatDate } = useTranslation();
@@ -202,6 +203,7 @@ function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuse
     const chequeTotal = contract.cheques.filter((cheque) => cheque.status !== 'cancelled').length;
     const endsSoon = contract.status === 'active' && contract.daysLeft >= 0 && contract.daysLeft <= ENDING_SOON_DAYS;
     const money = (value) => formatCurrency(value, currency);
+    const [chequesOpen, setChequesOpen] = useState(false);
 
     return (
         <Collapsible open={isOpen} onOpenChange={onOpenChange}>
@@ -300,24 +302,33 @@ function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuse
                     </PanelSection>
                 </div>
 
-                <div className="border-t">
+                <Collapsible open={chequesOpen} onOpenChange={setChequesOpen} className="border-t">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5 lg:px-6">
-                        <h4 className="me-auto font-heading text-[0.9375rem] font-semibold">{t('propertyTenantContracts.contract.cheques')}</h4>
-                        <StageCounts summary={contract.chequeSummary} />
-                    </div>
-                    {contract.cheques.length > 0 ? (
-                        <div className="border-t">
-                            <ChequeSchedule cheques={contract.cheques} currency={currency} statuses={chequeStatuses} banks={banks} />
+                        <h4 className="font-heading text-[0.9375rem] font-semibold">{t('propertyTenantContracts.contract.cheques')}</h4>
+                        <CollapsibleTrigger render={<Button variant="link" size="sm" className="group h-auto px-0 text-brand-ink" />}>
+                            {chequesOpen ? t('propertyTenantContracts.contract.hideCheques') : t('propertyTenantContracts.contract.showCheques')}
+                            <span className="sr-only"> {contract.number}</span>
+                            <ChevronDownIcon data-icon="inline-end" className="transition-transform group-data-[panel-open]:rotate-180" />
+                        </CollapsibleTrigger>
+                        <div className="ms-auto">
+                            <StageCounts summary={contract.chequeSummary} />
                         </div>
-                    ) : (
-                        <p className="border-t px-4 py-4 text-sm text-muted-foreground sm:px-5 lg:px-6">
-                            {t('propertyTenantContracts.contract.noCheques')}{' '}
-                            <Link href={route('contracts.show', contract.id)} className="font-medium text-brand-ink underline-offset-4 hover:underline">
-                                {t('propertyTenantContracts.contract.openContract')}
-                            </Link>
-                        </p>
-                    )}
-                </div>
+                    </div>
+                    <CollapsibleContent>
+                        {contract.cheques.length > 0 ? (
+                            <div className="border-t">
+                                <ChequeSchedule cheques={contract.cheques} currency={currency} statuses={chequeStatuses} banks={banks} />
+                            </div>
+                        ) : (
+                            <p className="border-t px-4 py-4 text-sm text-muted-foreground sm:px-5 lg:px-6">
+                                {t('propertyTenantContracts.contract.noCheques')}{' '}
+                                <Link href={route('contracts.show', contract.id)} className="font-medium text-brand-ink underline-offset-4 hover:underline">
+                                    {t('propertyTenantContracts.contract.openContract')}
+                                </Link>
+                            </p>
+                        )}
+                    </CollapsibleContent>
+                </Collapsible>
             </CollapsibleContent>
         </Collapsible>
     );

@@ -328,7 +328,7 @@ test('shows everything about a landlord: details, properties, money, every lease
             ->has('leases.0.cheques', $this->currentLease->cheques()->count())
             ->where('leases.1.number', 'HL-2025-0001')
             ->has('documents', PropertyDocument::whereIn('head_lease_id', $leaseIds)->count())
-            ->has('chequeStatuses', ChequeStatus::where('is_active', true)->count())
+            ->has('chequeStatuses', ChequeStatus::where('is_active', true)->whereIn('stage', Cheque::SHOWN_STATUSES)->count())
         );
 });
 
@@ -436,4 +436,95 @@ test('makes the property inactive when its lease is terminated, and active again
         ->assertSessionHasNoErrors();
 
     expect($this->jebelAli->refresh()->status)->toBe('active');
+});
+
+test('pays rent only for the contract and holds the property through the landlord\'s free months after it', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['rent_free_months' => 3, 'rent_free_at' => 'end']))
+        ->assertSessionHasNoErrors();
+
+    $lease = HeadLease::where('property_id', $this->alQuoz->id)->sole();
+    $rent = $lease->cheques()->where('purpose', 'rent');
+
+    expect((clone $rent)->count())->toBe(12)
+        ->and((float) (clone $rent)->sum('amount'))->toBe(120000.0)
+        ->and((clone $rent)->max('cheque_date'))->toStartWith('2027-10-01')
+        ->and($lease->end_date->toDateString())->toBe('2027-10-31')
+        ->and($lease->possession_start_date->toDateString())->toBe('2026-11-01')
+        ->and($lease->possession_end_date->toDateString())->toBe('2028-01-31')
+        ->and($this->alQuoz->refresh()->lease_end_date->toDateString())->toBe('2028-01-31');
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('properties.show', $this->alQuoz))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('property.lease.rentFree.months', 3)
+            ->where('property.lease.rentFree.at', 'end')
+            ->where('property.lease.possessionEndDate', '2028-01-31')
+        );
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('head-leases.show', $lease))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('lease.rentFree.months', 3)
+            ->where('lease.rentFree.from', '2027-11-01')
+            ->where('lease.rentFree.until', '2028-01-31')
+            ->where('lease.possessionEndDate', '2028-01-31')
+        );
+});
+
+test('starts holding the property with the free months before the contract, and the cheques with the contract', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['rent_free_months' => 2, 'rent_free_at' => 'start']))
+        ->assertSessionHasNoErrors();
+
+    $lease = HeadLease::where('property_id', $this->alQuoz->id)->sole();
+
+    expect($lease->possession_start_date->toDateString())->toBe('2026-09-01')
+        ->and($lease->possession_end_date->toDateString())->toBe('2027-10-31')
+        ->and($lease->isRentFreeOn())->toBeTrue()
+        ->and($lease->cheques()->where('purpose', 'rent')->min('cheque_date'))->toStartWith('2026-11-01');
+});
+
+test('keeps a lease running through its free months, then expires it and renews after them', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['rent_free_months' => 3, 'rent_free_at' => 'end']))
+        ->assertSessionHasNoErrors();
+    $lease = HeadLease::where('property_id', $this->alQuoz->id)->sole();
+
+    $this->travelTo(now()->setDate(2028, 1, 15));
+    $this->artisan('leasing:refresh')->assertSuccessful();
+
+    expect($lease->refresh()->status)->toBe('active');
+
+    $this->actingAs($this->superAdmin)
+        ->get(route('head-leases.create', ['renew' => $lease->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('prefill.start_date', '2028-02-01')
+            ->where('prefill.end_date', '2029-01-31')
+        );
+
+    $this->travelTo(now()->setDate(2028, 2, 1));
+    $this->artisan('leasing:refresh')->assertSuccessful();
+
+    expect($lease->refresh()->status)->toBe('expired');
+});
+
+test('counts the free months when checking a new lease does not overlap another', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['rent_free_months' => 3, 'rent_free_at' => 'end']))
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['start_date' => '2028-01-01', 'end_date' => '2028-12-31']))
+        ->assertSessionHasErrors('start_date');
+
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['start_date' => '2028-02-01', 'end_date' => '2029-01-31']))
+        ->assertSessionHasNoErrors();
+});
+
+test('needs to know whether the free months come before or after the contract', function () {
+    $this->actingAs($this->superAdmin)
+        ->post(route('head-leases.store'), validLeaseInput($this->alQuoz, $this->hamdan, ['rent_free_months' => 2]))
+        ->assertSessionHasErrors('rent_free_at');
 });

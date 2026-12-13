@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
-import { InfoIcon, ShieldCheckIcon, UserRoundIcon, UsersRoundIcon } from 'lucide-react';
+import { BanknoteIcon, BriefcaseIcon, FileTextIcon, InfoIcon, KeyRoundIcon, NotebookPenIcon, PhoneCallIcon, ShieldCheckIcon, UserRoundIcon, UsersRoundIcon } from 'lucide-react';
 import { Fragment } from 'react';
 
 const DOCUMENTS = [
@@ -195,7 +195,7 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                 onSubmit={submit}
                 aside={<Summary staff={staff} data={data} roles={roles} offices={offices} properties={properties} currency={currency} />}
             >
-                <FormSection title={t('staff.form.personal.title')} description={t('staff.form.personal.description')}>
+                <FormSection title={t('staff.form.personal.title')} icon={UserRoundIcon} description={t('staff.form.personal.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField
                             {...bind('full_name')}
@@ -226,7 +226,7 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('staff.form.job.title')} description={t('staff.form.job.description')}>
+                <FormSection title={t('staff.form.job.title')} icon={BriefcaseIcon} description={t('staff.form.job.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <ChoiceField
                             id="work_level"
@@ -275,7 +275,7 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('staff.form.documents.title')} description={t('staff.form.documents.description')}>
+                <FormSection title={t('staff.form.documents.title')} icon={FileTextIcon} description={t('staff.form.documents.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         {DOCUMENTS.map((document) => (
                             <Fragment key={document.label}>
@@ -292,7 +292,7 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('staff.form.salary.title')} description={t('staff.form.salary.description')}>
+                <FormSection title={t('staff.form.salary.title')} icon={BanknoteIcon} description={t('staff.form.salary.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <MoneyField {...bind('basic_salary')} label={t('staff.form.fields.basicSalary')} currency={currency} suffix={t('leasing.common.perMonth')} />
                         <MoneyField {...bind('housing_allowance')} label={t('staff.form.fields.housingAllowance')} currency={currency} placeholder="0" optional />
@@ -316,7 +316,7 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('staff.form.signIn.title')} description={t('staff.form.signIn.description')}>
+                <FormSection title={t('staff.form.signIn.title')} icon={KeyRoundIcon} description={t('staff.form.signIn.description')}>
                     <FieldGroup className="gap-5">
                         <Field orientation="horizontal">
                             <Checkbox id="can_sign_in" checked={data.can_sign_in} onCheckedChange={(checked) => setData('can_sign_in', Boolean(checked))} />
@@ -359,14 +359,14 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('staff.form.emergency.title')} description={t('staff.form.emergency.description')}>
+                <FormSection title={t('staff.form.emergency.title')} icon={PhoneCallIcon} description={t('staff.form.emergency.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('emergency_contact_name')} label={t('staff.form.fields.emergencyName')} optional dir="auto" />
                         <TextField {...bind('emergency_contact_phone')} type="tel" label={t('staff.form.fields.emergencyPhone')} optional />
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>

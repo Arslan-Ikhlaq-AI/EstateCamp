@@ -75,7 +75,7 @@ class MaintenanceBillController extends Controller
                 ->paginate($filters['perPage'])
                 ->withQueryString()
                 ->through(fn (MaintenanceJob $job) => self::details($job)),
-            'paymentMethods' => MaintenanceJob::PAYMENT_METHODS,
+            'paymentMethods' => $request->user()->outgoingMethods(MaintenanceJob::PAYMENT_METHODS),
         ]);
     }
 

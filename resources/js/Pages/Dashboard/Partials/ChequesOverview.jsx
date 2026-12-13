@@ -5,9 +5,10 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/
 import { LOCALES, useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ArrowRightIcon, ArrowUpRightIcon, HandCoinsIcon, LandmarkIcon, Undo2Icon } from 'lucide-react';
+import { ArrowRightIcon, ArrowUpRightIcon, CircleAlertIcon, ClockIcon, Undo2Icon, WalletCardsIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
+import TitleIcon from './TitleIcon';
 
 /**
  * Each month's total is drawn as a flat step: cheques land on set dates, so a
@@ -22,24 +23,52 @@ const SERIES = {
     outgoing: 'var(--gold)',
 };
 
+/**
+ * Each figure in its own soft tint: the icon tile solid in the tone, the
+ * tile around it washed with it, the label in its darker shade.
+ */
+const FIGURE_TONES = {
+    warning: {
+        tile: 'bg-orange-50/70 ring-orange-200/80 hover:ring-orange-300 dark:bg-orange-400/[0.06] dark:ring-orange-400/20',
+        icon: 'bg-orange-500 text-white shadow-sm shadow-orange-500/30',
+        label: 'text-orange-700 dark:text-orange-300',
+    },
+    danger: {
+        tile: 'bg-red-50/70 ring-red-200/80 hover:ring-red-300 dark:bg-red-400/[0.06] dark:ring-red-400/20',
+        icon: 'bg-red-500 text-white shadow-sm shadow-red-500/30',
+        label: 'text-red-700 dark:text-red-300',
+    },
+    gold: {
+        tile: 'bg-amber-50/70 ring-amber-200/80 hover:ring-amber-300 dark:bg-amber-400/[0.06] dark:ring-amber-400/20',
+        icon: 'bg-amber-500 text-white shadow-sm shadow-amber-500/30',
+        label: 'text-amber-700 dark:text-amber-300',
+    },
+    muted: {
+        tile: 'bg-blue-50/60 ring-blue-200/70 hover:ring-brand-blue/30 dark:bg-brand-cyan/[0.06] dark:ring-brand-cyan/20',
+        icon: 'bg-brand-royal text-white shadow-sm shadow-brand-royal/30 dark:bg-brand-cyan dark:text-brand-navy',
+        label: 'text-brand-royal dark:text-brand-cyan',
+    },
+};
+
 function Figure({ icon: Icon, label, value, detail, tone, href }) {
+    const colours = FIGURE_TONES[tone];
+
     return (
         <Link
             href={href}
             className={cn(
-                'group/figure flex min-w-0 flex-col gap-1 rounded-xl px-3.5 py-3 ring-1 transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                tone === 'warning' && 'bg-warning/[0.07] ring-warning/25 hover:bg-warning/[0.12]',
-                tone === 'danger' && 'bg-destructive/[0.06] ring-destructive/25 hover:bg-destructive/[0.1]',
-                tone === 'gold' && 'bg-gold/[0.08] ring-gold/30 hover:bg-gold/[0.14]',
-                tone === 'muted' && 'bg-muted/50 ring-foreground/[0.06] hover:bg-muted',
+                'group/figure flex min-w-0 items-start gap-3 rounded-xl px-3.5 py-3 ring-1 transition-shadow duration-200 hover:shadow-[0_12px_24px_-16px_rgb(11_26_92/0.35)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                colours.tile,
             )}
         >
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Icon className="size-3.5" />
-                <span className="truncate">{label}</span>
+            <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-[0.625rem]', colours.icon)}>
+                <Icon className="size-[1.125rem]" />
             </span>
-            <span className="font-heading text-lg font-bold tracking-tight tabular-nums">{value}</span>
-            <span className="text-xs text-pretty text-muted-foreground">{detail}</span>
+            <span className="flex min-w-0 flex-col gap-0.5">
+                <span className={cn('truncate text-xs font-semibold', colours.label)}>{label}</span>
+                <span className="font-display text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading tabular-nums">{value}</span>
+                <span className="text-xs text-pretty text-muted-foreground">{detail}</span>
+            </span>
         </Link>
     );
 }
@@ -71,10 +100,13 @@ export default function ChequesOverview({ cheques, currency }) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>{t('leasing.cheques.title')}</CardTitle>
-                <CardDescription>{t('leasing.cheques.forecast.description')}</CardDescription>
+                <CardTitle className="flex items-center gap-2.5 text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading">
+                    <TitleIcon icon={WalletCardsIcon} />
+                    {t('leasing.cheques.title')}
+                </CardTitle>
+                <CardDescription className="ps-[2.875rem]">{t('leasing.cheques.forecast.description')}</CardDescription>
                 <CardAction>
-                    <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={route('cheques.index')} />}>
+                    <Button variant="soft" size="sm" className="rounded-full px-4" nativeButton={false} render={<Link href={route('cheques.index')} />}>
                         {t('leasing.cheques.upcoming.viewAll')}
                         <ArrowRightIcon data-icon="inline-end" className="rtl:rotate-180" />
                     </Button>
@@ -84,26 +116,26 @@ export default function ChequesOverview({ cheques, currency }) {
             <CardContent className="flex flex-col gap-6">
                 <div className="grid grid-cols-2 gap-2.5 2xl:grid-cols-4">
                     <Figure
-                        icon={LandmarkIcon}
-                        label={t('leasing.cheques.stats.toDeposit')}
-                        value={formatCurrency(summary.toDeposit.amount, currency)}
-                        detail={t('leasing.cheques.stats.toDepositDetail', { count: summary.toDeposit.count })}
-                        tone={summary.toDeposit.count > 0 ? 'warning' : 'muted'}
-                        href={route('cheques.index', { direction: ['received'], stage: ['received'], due: ['overdue'] })}
+                        icon={CircleAlertIcon}
+                        label={t('leasing.cheques.stats.overdue')}
+                        value={formatCurrency(summary.overdue.amount, currency)}
+                        detail={t('leasing.cheques.stats.overdueDetail', { count: summary.overdue.count })}
+                        tone={summary.overdue.count > 0 ? 'warning' : 'muted'}
+                        href={route('cheques.index', { direction: ['received'], status: ['pending'], due: ['overdue'] })}
                     />
                     <Figure
-                        icon={HandCoinsIcon}
-                        label={t('leasing.cheques.stats.inHand')}
-                        value={formatCurrency(summary.inHand.amount, currency)}
-                        detail={t('leasing.cheques.stats.inHandDetail', { count: summary.inHand.count })}
+                        icon={ClockIcon}
+                        label={t('leasing.cheques.stats.upcoming')}
+                        value={formatCurrency(summary.upcoming.amount, currency)}
+                        detail={t('leasing.cheques.stats.upcomingDetail', { count: summary.upcoming.count })}
                         tone="muted"
-                        href={route('cheques.index', { direction: ['received'], stage: ['received'] })}
+                        href={route('cheques.index', { direction: ['received'], status: ['pending'], due: ['next_30_days'] })}
                     />
                     <Figure
                         icon={ArrowUpRightIcon}
                         label={t('leasing.cheques.stats.dueToPay')}
                         value={formatCurrency(summary.dueToPay.amount, currency)}
-                        detail={t('leasing.cheques.stats.dueToPayDetail', { count: summary.dueToPay.count, written: summary.dueToPay.count - summary.toWrite.count })}
+                        detail={t('leasing.cheques.stats.dueToPayDetail', { count: summary.dueToPay.count })}
                         tone="gold"
                         href={route('cheques.index', { direction: ['issued'], due: ['next_30_days'] })}
                     />
@@ -113,7 +145,7 @@ export default function ChequesOverview({ cheques, currency }) {
                         value={formatCurrency(summary.bounced.amount, currency)}
                         detail={summary.bounced.count > 0 ? t('leasing.cheques.stats.bouncedDetail', { count: summary.bounced.count }) : t('leasing.cheques.stats.bouncedNone')}
                         tone={summary.bounced.count > 0 ? 'danger' : 'muted'}
-                        href={route('cheques.index', { stage: ['bounced'] })}
+                        href={route('cheques.index', { status: ['bounced'] })}
                     />
                 </div>
 
@@ -121,7 +153,7 @@ export default function ChequesOverview({ cheques, currency }) {
                     <div className="flex min-w-0 flex-col gap-4">
                         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
                             <div className="flex flex-col gap-0.5">
-                                <h3 className="text-sm font-bold">{t('leasing.cheques.forecast.title')}</h3>
+                                <h3 className="font-display text-[0.9375rem] font-bold tracking-[-0.01em] text-heading">{t('leasing.cheques.forecast.title')}</h3>
                                 <p className="text-xs text-muted-foreground">{t('leasing.cheques.forecast.description')}</p>
                             </div>
                             <dl className="flex flex-wrap gap-x-6 gap-y-2">
@@ -145,7 +177,7 @@ export default function ChequesOverview({ cheques, currency }) {
                                 </div>
                             </dl>
                         </div>
-                        <ChartContainer config={config} dir="ltr" className="aspect-auto h-60 w-full" initialDimension={{ width: 640, height: 240 }}>
+                        <ChartContainer config={config} dir="ltr" className="aspect-auto h-60 min-h-60 w-full 2xl:h-auto 2xl:flex-1" initialDimension={{ width: 640, height: 240 }}>
                             <AreaChart accessibilityLayer data={data} margin={{ top: 8, left: 4, right: 4, bottom: 0 }}>
                                 <defs>
                                     <linearGradient id="cheques-incoming" x1="0" y1="0" x2="0" y2="1">
@@ -195,7 +227,7 @@ export default function ChequesOverview({ cheques, currency }) {
 
                     <div className="flex min-w-0 flex-col gap-3 border-t pt-5 2xl:border-t-0 2xl:border-s 2xl:pt-0 2xl:ps-6">
                         <div className="flex flex-col gap-0.5">
-                            <h3 className="text-sm font-bold">{t('leasing.cheques.upcoming.title')}</h3>
+                            <h3 className="font-display text-[0.9375rem] font-bold tracking-[-0.01em] text-heading">{t('leasing.cheques.upcoming.title')}</h3>
                             <p className="text-xs text-muted-foreground">{t('leasing.cheques.upcoming.description')}</p>
                         </div>
                         <ChequeList cheques={upcoming} currency={currency} showParty empty={t('leasing.cheques.upcoming.none')} />

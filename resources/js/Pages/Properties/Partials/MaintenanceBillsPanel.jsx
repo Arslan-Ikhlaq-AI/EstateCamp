@@ -1,4 +1,5 @@
-import { BillStatusBadge } from '@/Components/FinanceBadges';
+import DataTable from '@/Components/DataTable';
+import { BillStatusBadge, METHOD_ICONS } from '@/Components/FinanceBadges';
 import { ToneBadge } from '@/Components/LeasingBadges';
 import { useUnitLabel } from '@/Components/MaintenanceBadges';
 import { Button } from '@/components/ui/button';
@@ -12,122 +13,178 @@ import { useState } from 'react';
 import { HandoverBadge } from './CashHandover';
 
 /**
- * An unpaid bill: what it cost, and a button to pay it with its proof.
+ * A dash for an empty cell.
  */
-function PayBill({ bill, currency, methods }) {
-    const { t, formatCurrency } = useTranslation();
-    const [isPaying, setPaying] = useState(false);
-
-    return (
-        <div className="flex items-center gap-3 md:justify-end">
-            {bill.amount !== null && <span className="font-heading text-[0.9375rem] font-bold tabular-nums">{formatCurrency(bill.amount, currency)}</span>}
-            <Button variant="brand" size="sm" onClick={() => setPaying(true)} aria-label={t('propertyPayments.bills.payLabel', { number: bill.number })}>
-                <HandCoinsIcon data-icon="inline-start" />
-                {t('propertyPayments.bills.pay')}
-            </Button>
-            {isPaying && <PayBillDialog bill={bill} currency={currency} paymentMethods={methods} open onOpenChange={(open) => !open && setPaying(false)} />}
-        </div>
-    );
-}
+const Blank = () => <span className="text-muted-foreground">—</span>;
 
 /**
- * A paid bill: what it cost, when and how it was paid, and its voucher.
- */
-function PaidBill({ bill, currency }) {
-    const { t, formatCurrency, formatDate } = useTranslation();
-
-    return (
-        <div className="flex flex-col gap-0.5 md:items-end">
-            <span className="font-heading text-[0.9375rem] font-bold text-success tabular-nums">{formatCurrency(bill.amount, currency)}</span>
-            <span className="text-xs text-muted-foreground">
-                {[t('propertyPayments.bills.paidOn', { date: formatDate(bill.paidOn), method: t(`leasing.methods.${bill.paymentMethod}`) }), bill.paymentReference]
-                    .filter(Boolean)
-                    .join(' · ')}
-            </span>
-            {bill.voucherNumber && (
-                <Link
-                    href={route('maintenance-bills.voucher', bill.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-ink underline-offset-4 hover:underline"
-                >
-                    <StampIcon aria-hidden="true" className="size-3.5" />
-                    {t('propertyPayments.bills.voucher', { number: bill.voucherNumber })}
-                </Link>
-            )}
-        </div>
-    );
-}
-
-/**
- * Maintenance work done here that the company pays for: bills still
- * unpaid or not costed yet, each paid from its row with the amount, how,
- * the invoice and a photo as proof, and bills paid, with their voucher. Bills the
+ * Maintenance work done here that the company pays for, laid out like a
+ * spreadsheet: the day, the bill, the work and where, who did it, how it
+ * was paid, where it stands and the amount, with the total underneath.
+ * A bill still unpaid is paid from its row with the amount, how, the
+ * invoice and a photo as proof; a paid one links its voucher. Bills the
  * camp boss paid in cash say whether they are settled with an admin when
  * `showHandover` is set. Nothing is shown when there are no bills.
  */
-export default function MaintenanceBillsPanel({ bills, currency, methods, showHandover = false }) {
-    const { t, formatDate } = useTranslation();
+export default function MaintenanceBillsPanel({ bills, currency, methods, showHandover = false, readOnly = false }) {
+    const { t, formatDate, formatMoney } = useTranslation();
     const can = useCan();
     const unitLabel = useUnitLabel();
+    const [paying, setPaying] = useState(null);
 
     if (bills.length === 0) {
         return null;
     }
 
-    return (
-        <ul className="flex flex-col divide-y border-t">
-            {bills.map((bill) => {
-                const detail = [
-                    unitLabel(bill),
-                    bill.vendor ?? t('finance.bills.noVendor'),
-                    bill.completedOn ? t('finance.bills.finishedOn', { date: formatDate(bill.completedOn) }) : null,
-                    showHandover && bill.handedOverOn && t('propertyPayments.receipts.confirmedBy', { name: bill.handedOverTo ?? '—', date: formatDate(bill.handedOverOn) }),
-                ]
-                    .filter(Boolean)
-                    .join(' · ');
+    const showsMethod = bills.some((bill) => bill.isPaid);
+    const total = Math.round(bills.reduce((sum, bill) => sum + (bill.amount ?? 0), 0) * 100) / 100;
+
+    const columns = [
+        {
+            id: 'date',
+            header: t('propertyPayments.sheet.date'),
+            cell: (bill) => <span className="font-medium tabular-nums">{formatDate(bill.paidOn ?? bill.completedOn ?? bill.reportedOn)}</span>,
+        },
+        {
+            id: 'number',
+            header: t('propertyPayments.sheet.number'),
+            cell: (bill) => (
+                <Link href={route('maintenance.show', bill.id)} className="font-mono text-[0.8125rem] text-brand-ink underline-offset-4 hover:underline">
+                    {bill.number}
+                </Link>
+            ),
+        },
+        {
+            id: 'work',
+            header: t('propertyPayments.sheet.work'),
+            cell: (bill) => (
+                <span className="flex max-w-64 items-center gap-1.5" title={unitLabel(bill)}>
+                    <WrenchIcon aria-hidden="true" className="size-3.5 shrink-0 text-gold-ink" />
+                    <span dir="auto" className="truncate font-medium">
+                        {bill.title}
+                    </span>
+                </span>
+            ),
+        },
+        {
+            id: 'vendor',
+            header: t('propertyPayments.sheet.paidTo'),
+            cell: (bill) =>
+                bill.vendor ? (
+                    <span dir="auto" className="block max-w-48 truncate text-foreground/80">
+                        {bill.vendor}
+                    </span>
+                ) : (
+                    <Blank />
+                ),
+        },
+        ...(showsMethod
+            ? [
+                  {
+                      id: 'method',
+                      header: t('propertyPayments.sheet.method'),
+                      cell: (bill) => {
+                          if (!bill.isPaid || !bill.paymentMethod) {
+                              return <Blank />;
+                          }
+
+                          const Icon = METHOD_ICONS[bill.paymentMethod];
+
+                          return (
+                              <span className="inline-flex items-center gap-1.5" title={bill.paymentReference ?? undefined}>
+                                  {Icon && <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />}
+                                  {t(`leasing.methods.${bill.paymentMethod}`)}
+                              </span>
+                          );
+                      },
+                  },
+              ]
+            : []),
+        {
+            id: 'status',
+            header: t('propertyPayments.sheet.status'),
+            cell: (bill) => (
+                <span
+                    className="flex items-center gap-1.5"
+                    title={
+                        showHandover && bill.handedOverOn
+                            ? t('propertyPayments.receipts.confirmedBy', { name: bill.handedOverTo ?? '—', date: formatDate(bill.handedOverOn) })
+                            : undefined
+                    }
+                >
+                    {bill.amount === null ? (
+                        <ToneBadge tone="muted" icon={CircleDashedIcon}>
+                            {t('propertyPayments.bills.noCost')}
+                        </ToneBadge>
+                    ) : showHandover && bill.isPaid ? (
+                        <HandoverBadge item={bill} spent />
+                    ) : (
+                        <BillStatusBadge isPaid={bill.isPaid} />
+                    )}
+                </span>
+            ),
+        },
+        {
+            id: 'amount',
+            header: t('propertyPayments.sheet.amount'),
+            align: 'end',
+            cell: (bill) =>
+                bill.amount === null ? (
+                    <Blank />
+                ) : (
+                    <span className={cn('font-semibold tabular-nums', bill.isPaid ? 'text-foreground' : 'text-gold-ink')}>{formatMoney(bill.amount, currency)}</span>
+                ),
+        },
+        {
+            id: 'action',
+            header: '',
+            align: 'end',
+            className: 'py-1',
+            cell: (bill) => {
+                if (bill.isPaid) {
+                    return (
+                        bill.voucherNumber && (
+                            <Link
+                                href={route('maintenance-bills.voucher', bill.id)}
+                                className="inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap text-brand-ink underline-offset-4 hover:underline"
+                            >
+                                <StampIcon aria-hidden="true" className="size-3.5" />
+                                {t('propertyPayments.bills.voucher', { number: bill.voucherNumber })}
+                            </Link>
+                        )
+                    );
+                }
 
                 return (
-                    <li key={bill.id} className="flex flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:gap-4">
-                        <div className="flex min-w-0 flex-1 items-center gap-3">
-                            <span
-                                className={cn(
-                                    'flex size-10 shrink-0 items-center justify-center rounded-xl',
-                                    bill.isPaid ? 'bg-success/12 text-success' : 'bg-gold/20 text-gold-ink',
-                                )}
-                            >
-                                <WrenchIcon aria-hidden="true" className="size-5" />
-                            </span>
-                            <div className="flex min-w-0 flex-col gap-1">
-                                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                    <Link
-                                        href={route('maintenance.show', bill.id)}
-                                        dir="auto"
-                                        className="min-w-0 truncate font-heading text-base font-bold underline-offset-4 hover:text-brand-ink hover:underline"
-                                    >
-                                        {bill.title}
-                                    </Link>
-                                    <span className="rounded-md bg-brand-cyan/10 px-1.5 py-px font-mono text-[0.6875rem] font-semibold whitespace-nowrap text-brand-ink">
-                                        {bill.number}
-                                    </span>
-                                    {bill.amount === null ? (
-                                        <ToneBadge tone="muted" icon={CircleDashedIcon}>
-                                            {t('propertyPayments.bills.noCost')}
-                                        </ToneBadge>
-                                    ) : (
-                                        <BillStatusBadge isPaid={bill.isPaid} />
-                                    )}
-                                    {showHandover && bill.isPaid && <HandoverBadge item={bill} spent />}
-                                </span>
-                                <span dir="auto" className="line-clamp-2 text-xs text-muted-foreground sm:truncate">
-                                    {detail}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="md:shrink-0">
-                            {bill.isPaid ? <PaidBill bill={bill} currency={currency} /> : can('maintenance_bills.pay') && <PayBill bill={bill} currency={currency} methods={methods} />}
-                        </div>
-                    </li>
+                    !readOnly &&
+                    can('maintenance_bills.pay') && (
+                        <Button size="xs" variant="brand" onClick={() => setPaying(bill)} aria-label={t('propertyPayments.bills.payLabel', { number: bill.number })}>
+                            <HandCoinsIcon data-icon="inline-start" />
+                            {t('propertyPayments.bills.pay')}
+                        </Button>
+                    )
                 );
-            })}
-        </ul>
+            },
+        },
+    ];
+
+    return (
+        <div className="border-t">
+            <DataTable
+                columns={columns}
+                rows={bills}
+                variant="sheet"
+                totals={{
+                    date: (
+                        <span className="flex items-baseline gap-1.5">
+                            {t('propertyPayments.sheet.total')}
+                            <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.figures.bills', { count: bills.length })}</span>
+                        </span>
+                    ),
+                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                }}
+            />
+            {paying && <PayBillDialog bill={paying} currency={currency} paymentMethods={methods} open onOpenChange={(open) => !open && setPaying(null)} />}
+        </div>
     );
 }

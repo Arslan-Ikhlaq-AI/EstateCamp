@@ -424,7 +424,11 @@ class Property extends Model
      * the bank). Cheque details and photos entered with the property, keyed
      * by place in the schedule ("rent:3"), are recorded on its cheques.
      *
-     * @param  array{ejari_number?: ?string, annual_rent: numeric, payments_per_year: int, security_deposit?: ?numeric, notice_period_days?: ?int}  $terms
+     * The lease dates entered are the contract's; once the lease is saved
+     * the property takes the time the lease holds it instead, widened by
+     * any free months the landlord gives, which the expiry alerts read.
+     *
+     * @param  array{ejari_number?: ?string, rent_free_months?: ?int, rent_free_at?: ?string, annual_rent: numeric, payments_per_year: int, security_deposit?: ?numeric, notice_period_days?: ?int}  $terms
      * @param  array<string, array<string, mixed>>  $chequeEntries
      */
     public function syncHeadLease(array $terms, array $chequeEntries = [], ?User $by = null): HeadLease
@@ -438,7 +442,8 @@ class Property extends Model
         ]);
         $lease->forceFill(['property_id' => $this->id, 'landlord_id' => $this->landlord_id]);
 
-        $termStatus = $this->lease_end_date->lt(today()) ? 'expired' : 'active';
+        [, $holdsUntil] = $lease->possessionPeriod();
+        $termStatus = $holdsUntil->lt(today()) ? 'expired' : 'active';
 
         if (! $lease->exists) {
             $lease->forceFill([
@@ -451,6 +456,8 @@ class Property extends Model
         }
 
         $lease->save();
+
+        $this->update(['lease_start_date' => $lease->possession_start_date, 'lease_end_date' => $lease->possession_end_date]);
 
         if ($chequeEntries !== [] || $lease->wasRecentlyCreated || $lease->wasChanged(['start_date', 'end_date', 'annual_rent', 'payments_per_year', 'security_deposit'])) {
             $lease->syncCheques($chequeEntries, $by);
@@ -509,6 +516,16 @@ class Property extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(PropertyDocument::class);
+    }
+
+    /**
+     * The property's electricity and water meters, each billed monthly.
+     *
+     * @return HasMany<UtilityMeter, $this>
+     */
+    public function utilityMeters(): HasMany
+    {
+        return $this->hasMany(UtilityMeter::class);
     }
 
     /**

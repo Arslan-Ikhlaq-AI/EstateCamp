@@ -78,6 +78,26 @@ trait HasPermissions
     }
 
     /**
+     * Whether money the user pays out of the company must be cash: a camp
+     * boss never pays out by bank transfer, card or cheque.
+     */
+    public function paysOutInCashOnly(): bool
+    {
+        return ! $this->is_admin && $this->role?->slug === UserRole::CAMP_BOSS;
+    }
+
+    /**
+     * The ways the user may pay money out of the company, of those given.
+     *
+     * @param  list<string>  $methods
+     * @return list<string>
+     */
+    public function outgoingMethods(array $methods): array
+    {
+        return $this->paysOutInCashOnly() ? array_values(array_intersect($methods, ['cash'])) : array_values($methods);
+    }
+
+    /**
      * Whether the company chose this user's permissions itself rather than
      * leaving their role's defaults.
      */
@@ -137,8 +157,8 @@ trait HasPermissions
 
     /**
      * Everything the user may do now: their permissions, less the pages
-     * their company has switched off, and for someone limited to some
-     * camps, less the pages about the whole company.
+     * their company has switched off, what their role may never do, and for
+     * someone limited to some camps, less the pages about the whole company.
      *
      * @return list<string>
      */
@@ -150,11 +170,12 @@ trait HasPermissions
 
         $company = $this->company;
         $companyWide = $this->campPropertyIds() === null ? [] : config('permissions.company_wide');
+        $neverForRole = $this->role === null ? [] : config("permissions.never_for_role.{$this->role->slug}", []);
 
-        return array_values(array_filter($granted, function (string $permission) use ($company, $companyWide): bool {
+        return array_values(array_filter($granted, function (string $permission) use ($company, $companyWide, $neverForRole): bool {
             $page = Str::before($permission, '.');
 
-            return ($company === null || $company->hasFeature($page)) && ! in_array($page, $companyWide, true);
+            return ($company === null || $company->hasFeature($page)) && ! in_array($page, $companyWide, true) && ! in_array($permission, $neverForRole, true);
         }));
     }
 

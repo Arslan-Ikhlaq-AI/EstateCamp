@@ -6,6 +6,7 @@ use App\Http\Requests\CashHandoverRequest;
 use App\Models\MaintenanceJob;
 use App\Models\OtherPayment;
 use App\Models\Property;
+use App\Models\PropertyIncome;
 use App\Models\RentalPayment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 class PropertyCashHandoverController extends Controller
 {
     /**
-     * Settle the cash receipts and the bills paid in cash on screen with
+     * Settle the cash receipts, property income and the bills paid in cash on screen with
      * the signed-in admin now. Those already settled, voided, unpaid or not
      * cash are left alone.
      *
@@ -31,14 +32,16 @@ class PropertyCashHandoverController extends Controller
         [$receipts, $spent] = DB::transaction(function () use ($request, $property) {
             $settled = ['handed_over_at' => now(), 'handed_over_to' => $request->user()->id];
             $receipts = $request->receipts($property);
+            $incomes = $request->incomes($property);
             $bills = $request->bills($property);
             $others = $request->others($property);
 
             RentalPayment::query()->whereKey($receipts->modelKeys())->update($settled);
+            PropertyIncome::query()->whereKey($incomes->modelKeys())->update($settled);
             MaintenanceJob::query()->whereKey($bills->modelKeys())->update($settled);
             OtherPayment::query()->whereKey($others->modelKeys())->update($settled);
 
-            return [$receipts, $bills->toBase()->concat($others)];
+            return [$receipts->toBase()->concat($incomes), $bills->toBase()->concat($others)];
         });
 
         if ($receipts->isEmpty() && $spent->isEmpty()) {

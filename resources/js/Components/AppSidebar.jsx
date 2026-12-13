@@ -30,7 +30,7 @@ import { getInitials } from '@/lib/format';
 import { footerNavigation, isCurrentRoute, navigation, useCanOpen } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Building2Icon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, LayoutGridIcon, Undo2Icon } from 'lucide-react';
+import { Building2Icon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, ChevronUpIcon, LayoutGridIcon, SettingsIcon, Undo2Icon } from 'lucide-react';
 import { Fragment } from 'react';
 
 function NavLink({ item }) {
@@ -133,7 +133,7 @@ function NavSection({ item }) {
                         return (
                             <Fragment key={child.routeName}>
                                 {startsHeading(children, index) && (
-                                    <li aria-hidden="true" className="px-3 pt-3 pb-1 text-[0.6875rem] font-semibold tracking-wider text-sidebar-foreground/45 uppercase">
+                                    <li aria-hidden="true" className="px-3 pt-3 pb-1 text-[0.8125rem] font-semibold tracking-[0.1em] text-sidebar-foreground/45 uppercase">
                                         {t(child.heading)}
                                     </li>
                                 )}
@@ -168,7 +168,7 @@ function CompanyBrand() {
 
     const content = (
         <>
-            <CompanyAvatar company={company} className="size-11 shadow-lg shadow-black/20 group-data-[collapsible=icon]:size-8" />
+            <CompanyAvatar company={company} className="size-11 shadow-lg ring-2 shadow-black/20 ring-white/25 group-data-[collapsible=icon]:size-10 group-data-[collapsible=icon]:ring-0" />
             <span className="grid min-w-0 flex-1 leading-tight whitespace-normal!">
                 <span className="line-clamp-2 text-[0.9375rem] font-bold text-white" dir="auto">
                     {name}
@@ -182,7 +182,7 @@ function CompanyBrand() {
         </>
     );
     const buttonClassName =
-        'h-auto gap-3 rounded-2xl bg-white/[0.06] p-2.5 inset-ring inset-ring-white/10 hover:bg-white/10 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:inset-ring-0';
+        'h-auto gap-3 rounded-2xl bg-white/[0.09] p-2.5 shadow-lg shadow-black/10 inset-ring inset-ring-white/15 hover:bg-white/[0.15] group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:shadow-none group-data-[collapsible=icon]:inset-ring-0';
 
     if (!switcher) {
         return (
@@ -280,16 +280,53 @@ export default function AppSidebar(props) {
                 ))}
             </SidebarContent>
 
-            <SidebarFooter className="gap-1 border-t border-sidebar-border pt-3 pb-4">
-                <SidebarMenu className="gap-1">
-                    {footerNavigation.map((item) => (
-                        <NavLink key={item.title} item={item} />
-                    ))}
-                </SidebarMenu>
+            <SidebarFooter className="border-t border-sidebar-border pt-2 pb-3">
+                <FooterMenu />
             </SidebarFooter>
 
             <SidebarRail />
         </Sidebar>
+    );
+}
+
+/**
+ * Settings and help behind one button at the foot of the sidebar, opening
+ * upwards (sideways when the sidebar is icons only), to leave the room to
+ * the menu above.
+ */
+function FooterMenu() {
+    const { t } = useTranslation();
+    const { state, isMobile } = useSidebar();
+    const isIconOnly = state === 'collapsed' && !isMobile;
+    const isActive = footerNavigation.some((item) => isCurrentRoute(item.routeName, item.activeFor));
+
+    return (
+        <SidebarMenu>
+            <SidebarMenuItem>
+                <DropdownMenu>
+                    <DropdownMenuTrigger render={<SidebarMenuButton isActive={isActive} aria-label={t('nav.settingsAndHelp')} />}>
+                        <SettingsIcon />
+                        <span>{t('nav.settingsAndHelp')}</span>
+                        <ChevronUpIcon className="ms-auto size-4! opacity-50" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side={isIconOnly ? 'inline-end' : 'top'} align={isIconOnly ? 'end' : 'start'} sideOffset={isIconOnly ? 12 : 6} className="min-w-52">
+                        <DropdownMenuGroup>
+                            {footerNavigation.map((item) => {
+                                const isItemActive = isCurrentRoute(item.routeName, item.activeFor);
+
+                                return (
+                                    <DropdownMenuItem key={item.routeName} aria-current={isItemActive ? 'page' : undefined} render={<Link href={route(item.routeName)} />}>
+                                        <item.icon className="text-muted-foreground" />
+                                        {t(item.title)}
+                                        {isItemActive && <CheckIcon className="ms-auto text-brand-ink" />}
+                                    </DropdownMenuItem>
+                                );
+                            })}
+                        </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </SidebarMenuItem>
+        </SidebarMenu>
     );
 }
 
@@ -308,8 +345,10 @@ function NavGroup({ group }) {
 
     return (
         <SidebarGroup>
-            <SidebarGroupLabel className="mb-1">{t(group.label)}</SidebarGroupLabel>
-            <SidebarMenu className="gap-1">
+            <SidebarGroupLabel className="mb-0.5 text-white/50">
+                {t(group.label)}
+            </SidebarGroupLabel>
+            <SidebarMenu className="gap-px">
                 {items.map((item) =>
                     item.children ? <NavSection key={item.title} item={item} /> : <NavLink key={item.title} item={item} />,
                 )}

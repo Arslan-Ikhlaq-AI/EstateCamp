@@ -14,18 +14,25 @@ import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
 import {
     BanknoteIcon,
+    BedDoubleIcon,
     CircleAlertIcon,
     CircleCheckIcon,
     CircleDashedIcon,
     CircleSlashIcon,
+    ExternalLinkIcon,
     EyeIcon,
     FileSignatureIcon,
     FileTextIcon,
+    HandCoinsIcon,
+    LandmarkIcon,
+    PercentIcon,
     ReceiptIcon,
     WalletIcon,
 } from 'lucide-react';
 
 const STATUS_ICONS = { issued: CircleDashedIcon, partially_paid: WalletIcon, paid: CircleCheckIcon, void: CircleSlashIcon };
+
+const KIND_ICONS = { contract: FileSignatureIcon, rental: BedDoubleIcon, property_income: HandCoinsIcon, commission: PercentIcon, deposit: LandmarkIcon };
 
 export default function Index({ company, filters, period: listPeriod, facets, summary, invoices }) {
     const { t, formatCurrency, formatMoney, formatDate } = useTranslation();
@@ -51,16 +58,40 @@ export default function Index({ company, filters, period: listPeriod, facets, su
             header: t('leasing.invoices.columns.client'),
             cell: (invoice) => (
                 <div className="flex max-w-56 flex-col">
-                    <Link href={route('clients.show', invoice.client.id)} dir="auto" className="truncate underline-offset-4 hover:text-brand-ink hover:underline">
-                        {invoice.client.name}
-                    </Link>
-                    <Link href={route('contracts.show', invoice.contract.id)} className="text-xs text-muted-foreground underline-offset-4 hover:text-brand-ink hover:underline">
-                        {invoice.contract.number}
-                    </Link>
+                    {invoice.client ? (
+                        <Link href={route('clients.show', invoice.client.id)} dir="auto" className="truncate underline-offset-4 hover:text-brand-ink hover:underline">
+                            {invoice.client.name}
+                        </Link>
+                    ) : (
+                        <span dir="auto" className="truncate">
+                            {invoice.billTo ?? '—'}
+                        </span>
+                    )}
                 </div>
             ),
         },
-        { id: 'period', header: t('leasing.invoices.columns.period'), cell: (invoice) => <span className="text-sm">{period(invoice.periodStart, invoice.periodEnd)}</span> },
+        {
+            id: 'for',
+            header: t('leasing.invoices.columns.for'),
+            cell: (invoice) => (
+                <div className="flex flex-col">
+                    <span className="text-sm">{t(`leasing.invoices.kinds.${invoice.kind}`)}</span>
+                    {invoice.source &&
+                        (invoice.source.href ? (
+                            <Link href={invoice.source.href} className="text-xs text-muted-foreground underline-offset-4 hover:text-brand-ink hover:underline">
+                                {invoice.source.number}
+                            </Link>
+                        ) : (
+                            <span className="text-xs text-muted-foreground">{invoice.source.number}</span>
+                        ))}
+                </div>
+            ),
+        },
+        {
+            id: 'period',
+            header: t('leasing.invoices.columns.period'),
+            cell: (invoice) => <span className="text-sm">{invoice.hasPeriod ? period(invoice.periodStart, invoice.periodEnd) : '—'}</span>,
+        },
         {
             id: 'due',
             header: t('leasing.invoices.columns.due'),
@@ -123,10 +154,11 @@ export default function Index({ company, filters, period: listPeriod, facets, su
                         routeName="invoices.index"
                         filters={filters}
                         facets={{
+                            kind: facets.kind.map((option) => ({ ...option, label: t(`leasing.invoices.kinds.${option.value}`), icon: KIND_ICONS[option.value] })),
                             status: facets.status.map((option) => ({ ...option, label: t(`leasing.status.invoice.${option.value}`), icon: STATUS_ICONS[option.value] })),
                             due: facets.due.map((option) => ({ ...option, label: t('leasing.status.invoice.overdue'), icon: CircleAlertIcon })),
                         }}
-                        labels={{ status: t('leasing.common.status'), due: t('leasing.invoices.filters.due') }}
+                        labels={{ kind: t('leasing.invoices.filters.kind'), status: t('leasing.common.status'), due: t('leasing.invoices.filters.due') }}
                         only={['invoices', 'facets', 'summary']}
                         period={listPeriod}
                         paginator={invoices}
@@ -154,10 +186,10 @@ export default function Index({ company, filters, period: listPeriod, facets, su
                                     label={invoice.number}
                                     items={[
                                         { label: t('leasing.common.view'), href: route('invoices.show', invoice.id), icon: EyeIcon, permission: 'invoices.view' },
-                                        ...(invoice.balance > 0
+                                        ...(invoice.kind === 'contract' && invoice.balance > 0
                                             ? [{ label: t('leasing.payments.add'), href: route('payments.create', { client: invoice.client.id, invoice: invoice.id }), icon: ReceiptIcon, permission: 'payments_received.create' }]
                                             : []),
-                                        { label: t('leasing.invoices.viewContract'), href: route('contracts.show', invoice.contract.id), icon: FileSignatureIcon, permission: 'contracts.view' },
+                                        ...(invoice.source?.href ? [{ label: t('leasing.invoices.viewSource', { number: invoice.source.number }), href: invoice.source.href, icon: ExternalLinkIcon }] : []),
                                     ]}
                                 />
                             )}

@@ -31,23 +31,25 @@ const sumOf = (items) => items.reduce((sum, item) => sum + item.amount, 0);
 
 /**
  * For an admin: settle the cash the camp boss handles here, everything on
- * screen at once, after a check of the sums: the cash collected, less the
+ * screen at once, after a check of the sums: the cash collected (rent and
+ * property income), less the
  * bills paid out of it, is what is handed over (or, below nothing, what
  * the company owes back). Hidden when there is nothing to settle.
  */
-export function CashHandoverButton({ receipts, bills, others, currency, propertyId, size }) {
+export function CashHandoverButton({ receipts, incomes = [], bills, others, currency, propertyId, size }) {
     const { t, formatCurrency } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const form = useForm({});
     const waiting = {
         receipts: receipts.filter((receipt) => receipt.awaitsHandover),
+        incomes: incomes.filter((income) => income.awaitsHandover),
         bills: bills.filter((bill) => bill.awaitsHandover),
         others: others.filter((payment) => payment.awaitsHandover),
     };
-    const collected = sumOf(waiting.receipts);
+    const collected = sumOf(waiting.receipts) + sumOf(waiting.incomes);
     const spent = sumOf(waiting.bills) + sumOf(waiting.others);
     const net = collected - spent;
-    const count = waiting.receipts.length + waiting.bills.length + waiting.others.length;
+    const count = waiting.receipts.length + waiting.incomes.length + waiting.bills.length + waiting.others.length;
 
     if (count === 0) {
         return null;
@@ -56,6 +58,7 @@ export function CashHandoverButton({ receipts, bills, others, currency, property
     const confirm = () => {
         form.transform(() => ({
             receipts: waiting.receipts.map((receipt) => receipt.id),
+            incomes: waiting.incomes.map((income) => income.id),
             bills: waiting.bills.map((bill) => bill.id),
             others: waiting.others.map((payment) => payment.id),
         }));
@@ -66,7 +69,7 @@ export function CashHandoverButton({ receipts, bills, others, currency, property
     };
 
     const lines = [
-        { key: 'collected', amount: collected, detail: t('propertyPayments.handover.count', { count: waiting.receipts.length }) },
+        { key: 'collected', amount: collected, detail: t('propertyPayments.handover.count', { count: waiting.receipts.length + waiting.incomes.length }) },
         { key: 'spent', amount: -spent, detail: t('propertyPayments.figures.bills', { count: waiting.bills.length + waiting.others.length }) },
     ];
 

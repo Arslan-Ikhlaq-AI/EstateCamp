@@ -26,7 +26,7 @@ function TableHeader({
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("bg-[color-mix(in_oklab,var(--color-brand-blue)_4%,var(--card))] [&_tr]:border-b [&_tr]:border-slate-200/80 [&_tr]:hover:bg-transparent dark:[&_tr]:border-border", className)}
       {...props}
     />
   )
@@ -53,7 +53,7 @@ function TableFooter({
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "border-t bg-muted/40 font-medium [&>tr]:last:border-b-0",
+        "border-t bg-slate-50/70 font-semibold text-heading dark:bg-muted/40 dark:text-foreground [&>tr]:last:border-b-0",
         className
       )}
       {...props}
@@ -69,7 +69,7 @@ function TableRow({
     <tr
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-muted/40 has-aria-expanded:bg-muted/40 data-[state=selected]:bg-muted",
+        "border-b border-slate-100 transition-colors hover:bg-[color-mix(in_oklab,var(--color-brand-blue)_4%,var(--card))] has-aria-expanded:bg-[color-mix(in_oklab,var(--color-brand-blue)_4%,var(--card))] data-[state=selected]:bg-blue-50/70 dark:border-border",
         className
       )}
       {...props}
@@ -85,7 +85,7 @@ function TableHead({
     <th
       data-slot="table-head"
       className={cn(
-        "h-11 px-2.5 text-start align-middle text-xs font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pe-0",
+        "h-11 px-2.5 text-start align-middle text-[0.75rem] font-bold tracking-[0.1em] whitespace-nowrap text-slate-500 uppercase [&_button]:text-[0.75rem] [&_button]:font-bold [&_button]:tracking-[0.1em] [&_button]:uppercase dark:text-muted-foreground [&:has([role=checkbox])]:pe-0",
         className
       )}
       {...props}

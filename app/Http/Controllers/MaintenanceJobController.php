@@ -69,7 +69,7 @@ class MaintenanceJobController extends Controller
             ],
             'summary' => $this->summary($company),
             'statuses' => self::offered(MaintenanceStatus::class, ['stage', 'color']),
-            'paymentMethods' => MaintenanceJob::PAYMENT_METHODS,
+            'paymentMethods' => request()->user()->outgoingMethods(MaintenanceJob::PAYMENT_METHODS),
             'jobs' => $this->filteredQuery($company, $filters, $lookups)
                 ->with(self::listRelations())
                 ->when($openStatusIds !== [], fn (Builder $query) => $query->orderByRaw(
@@ -175,7 +175,7 @@ class MaintenanceJobController extends Controller
                 'previous' => $update->previousStatus?->only(['id', 'name', 'slug', 'color', 'stage']),
             ]),
             'statuses' => self::offered(MaintenanceStatus::class, ['stage', 'color']),
-            'paymentMethods' => MaintenanceJob::PAYMENT_METHODS,
+            'paymentMethods' => request()->user()->outgoingMethods(MaintenanceJob::PAYMENT_METHODS),
         ]);
     }
 
@@ -466,7 +466,7 @@ class MaintenanceJobController extends Controller
             'statuses' => self::offered(MaintenanceStatus::class, ['stage', 'color']),
             'priorities' => MaintenanceJob::PRIORITIES,
             'unitTypes' => MaintenanceJob::UNIT_TYPES,
-            'paymentMethods' => MaintenanceJob::PAYMENT_METHODS,
+            'paymentMethods' => request()->user()->outgoingMethods(MaintenanceJob::PAYMENT_METHODS),
         ];
     }
 

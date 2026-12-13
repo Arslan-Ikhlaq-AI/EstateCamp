@@ -40,7 +40,7 @@ trait ValidatesMaintenanceCost
         return [
             'amount' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
             'payment_method' => ['nullable', Rule::in(MaintenanceJob::PAYMENT_METHODS)],
-            'paid_on' => ['nullable', 'date', 'before_or_equal:today'],
+            'paid_on' => ['nullable', 'date', 'before_or_equal:'.$this->companyToday()],
             'invoice_number' => ['nullable', 'string', 'max:100'],
             'remove_invoice' => ['nullable', 'boolean'],
             'remove_payment_front_image' => ['nullable', 'boolean'],

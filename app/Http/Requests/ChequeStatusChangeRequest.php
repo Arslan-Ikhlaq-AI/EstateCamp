@@ -25,7 +25,7 @@ class ChequeStatusChangeRequest extends CompanyScopedRequest
     {
         return [
             'cheque_status_id' => ['required', 'integer', Rule::exists('cheque_statuses', 'id')->where('is_active', true)],
-            'date' => ['required', 'date', 'before_or_equal:today'],
+            'date' => ['required', 'date', 'before_or_equal:'.$this->companyToday()],
             'reason' => ['nullable', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:1000'],
         ];
@@ -42,6 +42,8 @@ class ChequeStatusChangeRequest extends CompanyScopedRequest
 
                 if ($status && ! $this->route('cheque')->canMoveTo($status)) {
                     $validator->errors()->add('cheque_status_id', "This cheque cannot move to {$status->name} right now.");
+                } elseif ($status?->stage === 'cleared' && $this->route('cheque')->direction === 'issued' && $this->user()->paysOutInCashOnly()) {
+                    $validator->errors()->add('cheque_status_id', 'A camp boss pays money out in cash only, so cannot mark a cheque paid out.');
                 }
             },
         ];

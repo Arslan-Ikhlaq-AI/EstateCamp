@@ -1,5 +1,5 @@
 import { FormSection, TextField } from '@/Components/FormFields';
-import { FormActions } from '@/Components/FormShell';
+import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
 import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -29,9 +29,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link, useForm } from '@inertiajs/react';
+import { ActivityIcon, BanknoteIcon, LayoutGridIcon, MapPinIcon, NotebookPenIcon, SparklesIcon } from 'lucide-react';
 import ApartmentCard from './Partials/ApartmentCard';
 import NumberStepper from './Partials/NumberStepper';
 import { AMENITY_ICONS, FURNISHING_ICONS, STATUS_ICONS } from './Partials/apartmentOptions';
+
 
 function initialData(apartment, propertyId) {
     return {
@@ -151,10 +153,10 @@ export default function Form({ apartment, propertyId, currency, properties, layo
 
     const actions = (
         <div className="flex gap-2">
-            <Button variant="outline" nativeButton={false} render={<Link href={cancelHref} />}>
+            <Button variant="outline" nativeButton={false} className={CANCEL_PILL} render={<Link href={cancelHref} />}>
                 {t('apartmentForm.cancel')}
             </Button>
-            <Button type="submit" disabled={processing}>
+            <Button type="submit" className={SAVE_PILL} disabled={processing}>
                 {processing && <Spinner data-icon="inline-start" />}
                 {isEditing ? t('apartmentForm.saveChanges') : t('apartmentForm.save')}
             </Button>
@@ -165,7 +167,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
         <DashboardLayout>
             <Head title={title} />
 
-            <form onSubmit={submit} className="flex flex-1 flex-col gap-6" noValidate>
+            <form onSubmit={submit} className="form-theme flex flex-1 flex-col gap-6" noValidate>
                 <PageHeader
                     breadcrumbs={[
                         { label: t('nav.properties'), href: route('properties.index') },
@@ -188,7 +190,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
                 <div className="grid items-start gap-6 xl:grid-cols-3">
                     <div className="flex flex-col gap-6 xl:col-span-2">
                         <FormSection
-                            title={t('apartmentForm.sections.placement.title')}
+                            title={t('apartmentForm.sections.placement.title')} icon={MapPinIcon}
                             description={t('apartmentForm.sections.placement.description')}
                         >
                             <FieldGroup className="grid gap-4 sm:grid-cols-3">
@@ -227,7 +229,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
                         </FormSection>
 
                         <FormSection
-                            title={t('apartmentForm.sections.layout.title')}
+                            title={t('apartmentForm.sections.layout.title')} icon={LayoutGridIcon}
                             description={t('apartmentForm.sections.layout.description')}
                         >
                             <FieldGroup className="grid gap-4 sm:grid-cols-2">
@@ -306,7 +308,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
                         </FormSection>
 
                         <FormSection
-                            title={t('apartmentForm.sections.pricing.title')}
+                            title={t('apartmentForm.sections.pricing.title')} icon={BanknoteIcon}
                             description={t('apartmentForm.sections.pricing.description')}
                         >
                             <FieldGroup className="grid gap-4 sm:grid-cols-2">
@@ -334,7 +336,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
                         </FormSection>
 
                         <FormSection
-                            title={t('apartmentForm.sections.status.title')}
+                            title={t('apartmentForm.sections.status.title')} icon={ActivityIcon}
                             description={t('apartmentForm.sections.status.description')}
                         >
                             <Field data-invalid={errors.status ? true : undefined}>
@@ -368,7 +370,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
                         </FormSection>
 
                         <FormSection
-                            title={t('apartmentForm.sections.amenities.title')}
+                            title={t('apartmentForm.sections.amenities.title')} icon={SparklesIcon}
                             description={t('apartmentForm.sections.amenities.description')}
                         >
                             <ToggleGroup
@@ -397,7 +399,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
                             <FieldError>{errors.amenities}</FieldError>
                         </FormSection>
 
-                        <FormSection title={t('apartmentForm.sections.notes.title')} description={t('apartmentForm.sections.notes.description')}>
+                        <FormSection title={t('apartmentForm.sections.notes.title')} icon={NotebookPenIcon} description={t('apartmentForm.sections.notes.description')}>
                             <Field data-invalid={errors.notes ? true : undefined}>
                                 <FieldLabel htmlFor="notes" className="sr-only">
                                     {t('apartmentForm.fields.notes')}
@@ -416,7 +418,7 @@ export default function Form({ apartment, propertyId, currency, properties, layo
 
                     <aside className="flex flex-col gap-3 xl:sticky xl:top-22">
                         <div className="flex flex-col gap-0.5">
-                            <h2 className="font-heading text-base font-medium">{t('apartmentForm.sections.preview.title')}</h2>
+                            <h2 className="font-display text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading">{t('apartmentForm.sections.preview.title')}</h2>
                             <p className="text-sm text-muted-foreground">{t('apartmentForm.sections.preview.description')}</p>
                         </div>
                         <ApartmentCard apartment={previewApartment} currency={currency} />

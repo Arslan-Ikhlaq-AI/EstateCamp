@@ -11,7 +11,7 @@ import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, useForm } from '@inertiajs/react';
-import { Building2Icon, ChevronDownIcon, ContactRoundIcon, InfoIcon, MailIcon, PowerIcon, RotateCcwIcon, SlidersHorizontalIcon } from 'lucide-react';
+import { Building2Icon, ChevronDownIcon, ContactRoundIcon, InfoIcon, MailIcon, PowerIcon, RotateCcwIcon, ShieldCheckIcon, SlidersHorizontalIcon, UserRoundIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ModuleCard, setModulePermissions, togglePermission, usePermissionPages } from './Partials/PermissionMatrix';
 import PropertyMultiSelect from './Partials/PropertyMultiSelect';
@@ -200,7 +200,7 @@ export default function AddUser({ roles, properties, modules, givable, companyWi
                 onSubmit={submit}
                 aside={<Summary data={data} role={chosen} properties={properties} onCount={onCount} total={enabledKeys.length} isCustom={isCustom} />}
             >
-                <FormSection title={t('permissions.addUser.details.title')} description={t('permissions.addUser.details.description')}>
+                <FormSection title={t('permissions.addUser.details.title')} icon={UserRoundIcon} description={t('permissions.addUser.details.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('first_name')} label={t('permissions.users.fields.firstName')} autoComplete="off" dir="auto" />
                         <TextField {...bind('last_name')} label={t('permissions.users.fields.lastName')} autoComplete="off" dir="auto" />
@@ -209,13 +209,13 @@ export default function AddUser({ roles, properties, modules, givable, companyWi
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('permissions.user.roleSection')} description={t('permissions.addUser.roleDescription')}>
+                <FormSection title={t('permissions.user.roleSection')} icon={ShieldCheckIcon} description={t('permissions.addUser.roleDescription')}>
                     <RolePicker roles={roles} value={data.role} error={errors.role} onChange={chooseRole} className="grid sm:grid-cols-2" />
                 </FormSection>
 
                 {chosen?.camps && (
                     <FormSection
-                        title={t('permissions.addUser.properties')}
+                        title={t('permissions.addUser.properties')} icon={Building2Icon}
                         description={t(chosen.value === 'camp_boss' ? 'permissions.addUser.propertiesCampBoss' : 'permissions.addUser.propertiesAreaManager')}
                     >
                         <PropertyMultiSelect

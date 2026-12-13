@@ -17,7 +17,7 @@ import { ChevronDownIcon, LifeBuoyIcon, LogOutIcon, SettingsIcon } from 'lucide-
 function UserAvatar({ name, className }) {
     return (
         <Avatar className={cn('size-9', className)}>
-            <AvatarFallback className="bg-linear-to-br from-brand-cyan to-brand-navy text-xs font-bold text-white">
+            <AvatarFallback className="bg-brand-gradient text-xs font-bold text-white">
                 {getInitials(name)}
             </AvatarFallback>
         </Avatar>
@@ -39,7 +39,7 @@ export default function UserMenu() {
                     <button
                         type="button"
                         aria-label={t('user.accountMenu', { name: user.name })}
-                        className="flex items-center gap-2.5 rounded-full p-0.5 outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted lg:pe-3"
+                        className="flex items-center gap-2.5 rounded-full p-0.5 ring-1 ring-transparent outline-none transition-[background-color,box-shadow] hover:bg-muted/60 hover:ring-border focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted/60 data-popup-open:ring-border lg:pe-3 lg:ring-border"
                     />
                 }
             >

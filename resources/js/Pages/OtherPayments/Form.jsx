@@ -1,4 +1,4 @@
-import { OtherPaymentStatusBadge } from '@/Components/FinanceBadges';
+import { EXPENSE_TYPE_ICONS, OtherPaymentStatusBadge } from '@/Components/FinanceBadges';
 import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -6,7 +6,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, useForm } from '@inertiajs/react';
-import { CircleCheckIcon, ClockIcon } from 'lucide-react';
+import { BanknoteIcon, CircleCheckIcon, ClockIcon, ReceiptIcon, TagIcon } from 'lucide-react';
 import { InvoiceInput } from '../Maintenance/Partials/CostFields';
 
 const STATUS_ICONS = { paid: CircleCheckIcon, pending: ClockIcon };
@@ -14,6 +14,7 @@ const STATUS_ICONS = { paid: CircleCheckIcon, pending: ClockIcon };
 const initialValues = (payment, defaults, properties) => ({
     property_id: payment?.property_id ?? defaults?.property_id ?? (properties.length === 1 ? properties[0].id : null),
     ...(payment ? {} : { status: 'paid' }),
+    type: payment?.type ?? null,
     title: payment?.title ?? '',
     paid_to: payment?.paid_to ?? '',
     amount: payment?.amount ?? '',
@@ -26,12 +27,13 @@ const initialValues = (payment, defaults, properties) => ({
 });
 
 /**
- * Add a one-off payment for a property, or correct one: what it was for,
- * who is paid, how much, and whether it is paid now or still to pay, with
- * the day, how and the receipt. Saving goes back to the property's
- * payments, where its status can be changed later.
+ * Add an expense for a property, or correct one: its type, what it was
+ * for, who is paid, how much, and whether it is paid now or still to pay, with
+ * the day, how and the receipt. Opened from a property (or to correct
+ * one), the property is chosen and cannot be changed. Saving goes back to
+ * the property's payments, where its status can be changed later.
  */
-export default function Form({ payment, defaults, properties, methods, currency }) {
+export default function Form({ payment, defaults, properties, methods, types, currency }) {
     const { t } = useTranslation();
     const isEditing = payment !== null;
     const form = useForm(initialValues(payment, defaults, properties));
@@ -73,13 +75,24 @@ export default function Form({ payment, defaults, properties, methods, currency 
                 processing={processing}
                 onSubmit={submit}
             >
-                <FormSection title={t('finance.otherPayments.form.what.title')} description={t('finance.otherPayments.form.what.description')}>
+                <FormSection title={t('finance.otherPayments.form.what.title')} icon={TagIcon} description={t('finance.otherPayments.form.what.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <SelectField
                             {...bind('property_id')}
                             label={t('finance.otherPayments.form.fields.property')}
                             placeholder={t('finance.otherPayments.form.fields.chooseProperty')}
                             items={properties.map((option) => ({ value: option.id, label: `${option.name} · ${option.code}` }))}
+                            disabled={Boolean(home)}
+                            description={home ? t('finance.otherPayments.form.fields.propertyLocked') : undefined}
+                            className="sm:col-span-2"
+                        />
+                        <ChoiceField
+                            id="type"
+                            label={t('finance.otherPayments.form.fields.type')}
+                            value={data.type}
+                            onChange={(value) => setData('type', value)}
+                            options={types.map((type) => ({ value: type, label: t(`finance.otherPayments.types.${type}`), icon: EXPENSE_TYPE_ICONS[type] }))}
+                            error={errors.type}
                             className="sm:col-span-2"
                         />
                         <TextField
@@ -99,7 +112,7 @@ export default function Form({ payment, defaults, properties, methods, currency 
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('finance.otherPayments.form.payment.title')} description={t('finance.otherPayments.form.payment.description')}>
+                <FormSection title={t('finance.otherPayments.form.payment.title')} icon={BanknoteIcon} description={t('finance.otherPayments.form.payment.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         {isEditing ? (
                             <Field className="sm:col-span-2">
@@ -146,7 +159,7 @@ export default function Form({ payment, defaults, properties, methods, currency 
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('finance.otherPayments.form.receipt.title')} description={t('finance.otherPayments.form.receipt.description')}>
+                <FormSection title={t('finance.otherPayments.form.receipt.title')} icon={ReceiptIcon} description={t('finance.otherPayments.form.receipt.description')}>
                     <FieldGroup className="grid gap-4">
                         <InvoiceInput
                             id="receipt"

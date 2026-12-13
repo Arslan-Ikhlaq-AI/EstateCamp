@@ -37,7 +37,7 @@ class MaintenanceStatusChangeRequest extends CompanyScopedRequest
                 Rule::exists('maintenance_statuses', 'id')->where('is_active', true),
                 Rule::notIn([$job->maintenance_status_id]),
             ],
-            'changed_on' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.$job->reported_on->toDateString()],
+            'changed_on' => ['required', 'date', 'before_or_equal:'.$this->companyToday(), 'after_or_equal:'.$job->reported_on->toDateString()],
             'note' => ['nullable', 'string', 'max:2000'],
             ...$this->costRules(),
         ];

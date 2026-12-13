@@ -63,7 +63,7 @@ function NoProperties() {
             </EmptyHeader>
             <EmptyContent>
                 {can('properties.create') && (
-                    <Button nativeButton={false} render={<Link href={route('properties.create')} />}>
+                    <Button nativeButton={false} className="h-10 rounded-full px-5 font-semibold" render={<Link href={route('properties.create')} />}>
                         <PlusIcon data-icon="inline-start" />
                         {t('properties.add')}
                     </Button>
@@ -86,7 +86,7 @@ function NoResults({ onReset }) {
                 <EmptyDescription>{t('properties.noResults.description')}</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-                <Button variant="outline" onClick={onReset}>
+                <Button variant="outline" className="rounded-full px-4" onClick={onReset}>
                     {t('properties.filters.clearAll')}
                 </Button>
             </EmptyContent>
@@ -144,7 +144,7 @@ function PropertyList({ company, filters, facets, summary, properties }) {
 
     return (
         <Card className="gap-0 overflow-hidden py-0">
-            <div className="flex flex-col gap-3 border-b px-4 py-3.5 sm:px-5 lg:px-6">
+            <div className="flex flex-col gap-3 border-b border-slate-200/80 bg-slate-50/70 px-4 py-3 sm:px-5 lg:px-6 dark:border-border dark:bg-white/[0.02]">
                 <PropertyToolbar
                     search={search}
                     onSearchChange={setSearch}
@@ -181,7 +181,7 @@ function PropertyList({ company, filters, facets, summary, properties }) {
             </div>
 
             {properties.total > 0 && (
-                <CardFooter className="bg-transparent px-4 py-3 sm:px-5 lg:px-6">
+                <CardFooter className="border-slate-200/80 bg-card px-4 py-3 sm:px-5 lg:px-6 dark:border-border">
                     <ListPagination
                         paginator={properties}
                         perPage={query.perPage}
@@ -209,7 +209,11 @@ export default function Index({ company, filters, facets, summary, properties })
                 actions={
                     company !== null &&
                     can('properties.create') && (
-                        <Button nativeButton={false} render={<Link href={route('properties.create')} />}>
+                        <Button
+                            nativeButton={false}
+                            className="h-11 rounded-full px-6 text-[0.9375rem] font-semibold shadow-lg shadow-brand-royal/25 hover:-translate-y-px hover:shadow-xl hover:shadow-brand-royal/30 motion-reduce:hover:translate-y-0"
+                            render={<Link href={route('properties.create')} />}
+                        >
                             <PlusIcon data-icon="inline-start" />
                             {t('properties.add')}
                         </Button>
@@ -222,7 +226,7 @@ export default function Index({ company, filters, facets, summary, properties })
             {company === null ? (
                 <NoCompany icon={Building2Icon} />
             ) : (
-                <>
+                <div className="contents [&_[data-slot=card]]:rounded-2xl [&_[data-slot=card]]:shadow-(--elevated-shadow) [&_[data-slot=card]]:ring-slate-200/90 dark:[&_[data-slot=card]]:ring-border">
                     <PortfolioStats summary={summary} currency={company.currency} />
                     <PropertyList
                         company={company}
@@ -231,7 +235,7 @@ export default function Index({ company, filters, facets, summary, properties })
                         summary={summary}
                         properties={properties}
                     />
-                </>
+                </div>
             )}
         </DashboardLayout>
     );

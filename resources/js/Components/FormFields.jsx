@@ -51,7 +51,7 @@ export function SelectField({ id, label, value, onChange, items, placeholder, er
                 <SelectContent>
                     <SelectGroup>
                         {items.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
+                            <SelectItem key={item.value} value={item.value} disabled={item.disabled}>
                                 {item.label}
                             </SelectItem>
                         ))}
@@ -246,14 +246,25 @@ export function PasswordField({ id, label, value, onChange, error, description, 
 }
 
 /**
- * A titled card holding one group of form fields.
+ * A titled card holding one group of form fields, with an optional `icon`
+ * in a brand-gradient tile before the title.
  */
-export function FormSection({ title, description, action, children }) {
+export function FormSection({ title, description, icon: Icon, action, children }) {
     return (
         <Card>
             <CardHeader className="border-b">
-                <CardTitle>{title}</CardTitle>
-                <CardDescription>{description}</CardDescription>
+                <CardTitle className={Icon ? 'flex items-center gap-3' : undefined}>
+                    {Icon && (
+                        <span
+                            aria-hidden="true"
+                            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-brand-cyan to-brand-blue text-white shadow-md shadow-brand-blue/20 inset-ring inset-ring-white/20 rtl:bg-linear-to-bl"
+                        >
+                            <Icon className="size-[1.125rem]" />
+                        </span>
+                    )}
+                    {title}
+                </CardTitle>
+                <CardDescription className={Icon ? 'ps-12' : undefined}>{description}</CardDescription>
                 {action && <CardAction>{action}</CardAction>}
             </CardHeader>
             <CardContent>{children}</CardContent>

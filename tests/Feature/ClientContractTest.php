@@ -257,6 +257,77 @@ describe('contracts', function () {
             ->and($apartment->refresh()->status)->toBe('occupied');
     });
 
+    test('needs the number, bank, amount and both photos of a cheque marked collected', function () {
+        $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $apartment, [
+                'cheques' => [['key' => 'rent:1', 'cheque_date' => '2026-11-01', 'amount' => '', 'collected' => true]],
+            ]))
+            ->assertSessionHasErrors(['cheques.0.cheque_number', 'cheques.0.bank_name', 'cheques.0.amount', 'cheques.0.front_image', 'cheques.0.back_image']);
+
+        expect(Contract::where('client_id', $this->alNoor->id)->whereDate('start_date', '2026-11-01')->exists())->toBeFalse();
+    });
+
+    test('saves a collected cheque as collected and one not collected as pending, whatever details it has', function () {
+        Storage::fake('local');
+        $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $apartment, [
+                'cheques' => [
+                    [
+                        'key' => 'rent:1', 'cheque_date' => '2026-11-01', 'amount' => 5200, 'collected' => '1',
+                        'cheque_number' => '000123', 'bank_name' => 'Emirates NBD',
+                        'front_image' => UploadedFile::fake()->image('front.jpg'), 'back_image' => UploadedFile::fake()->image('back.jpg'),
+                    ],
+                    ['key' => 'rent:2', 'cheque_date' => '2026-12-01', 'amount' => 5200, 'collected' => '0', 'cheque_number' => '000124', 'bank_name' => 'Emirates NBD'],
+                    ['key' => 'rent:3', 'cheque_date' => '2027-01-01', 'amount' => 5200, 'collected' => '0'],
+                ],
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $cheques = Contract::where('contract_number', 'CTR-2026-0012')->sole()->cheques()->get()->keyBy(fn ($cheque) => $cheque->scheduleKey());
+
+        expect($cheques['rent:1']->status)->toBe('received')
+            ->and($cheques['rent:1']->front_image_path)->not->toBeNull()
+            ->and($cheques['rent:1']->back_image_path)->not->toBeNull()
+            ->and($cheques['rent:2']->status)->toBe('pending')
+            ->and($cheques['rent:2']->cheque_number)->toBe('000124')
+            ->and($cheques['rent:3']->status)->toBe('pending')
+            ->and($cheques['rent:3']->cheque_date->toDateString())->toBe('2027-01-01');
+    });
+
+    test('keeps a collected cheque\'s photos on edit, and takes it out of hand when marked not collected', function () {
+        Storage::fake('local');
+        $apartment = $this->alQuoz->apartments()->where('apartment_number', 'C-102')->sole();
+        $collected = [
+            'key' => 'rent:1', 'cheque_date' => '2026-11-01', 'amount' => 5200, 'collected' => '1',
+            'cheque_number' => '000123', 'bank_name' => 'Emirates NBD',
+            'front_image' => UploadedFile::fake()->image('front.jpg'), 'back_image' => UploadedFile::fake()->image('back.jpg'),
+        ];
+
+        $this->actingAs($this->superAdmin)
+            ->post(route('contracts.store'), apartmentContractInput($this->alNoor, $apartment, ['cheques' => [$collected]]))
+            ->assertSessionHasNoErrors();
+
+        $contract = Contract::where('contract_number', 'CTR-2026-0012')->sole();
+        $sentAgain = ['key' => 'rent:1', 'cheque_date' => '2026-11-01', 'amount' => 5200];
+
+        $this->put(route('contracts.update', $contract), [...existingContractInput($contract), 'cheques' => [[...$sentAgain, 'collected' => '1']]])
+            ->assertSessionHasNoErrors();
+
+        expect($contract->cheques()->where('sequence', 1)->sole()->status)->toBe('received');
+
+        $this->put(route('contracts.update', $contract), [...existingContractInput($contract), 'cheques' => [[...$sentAgain, 'collected' => '0']]])
+            ->assertSessionHasNoErrors();
+
+        $cheque = $contract->cheques()->where('sequence', 1)->sole();
+
+        expect($cheque->status)->toBe('pending')
+            ->and($cheque->cheque_number)->toBe('000123');
+    });
+
     test('a new contract takes a whole room for the number of people it is for, without anyone checking in', function () {
         $room = $this->alQuoz->rooms()->where('room_number', '202')->sole();
         $room->update(['status' => 'active']);

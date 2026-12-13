@@ -13,7 +13,7 @@ import { addDays, chequePayload, emptyChequeEntry, initialChequeEntries, monthsB
 import { Head, Link, useForm } from '@inertiajs/react';
 import { DetailList } from '@/Components/DetailCards';
 import { ContractStatusBadge, PartyTypeBadge } from '@/Components/LeasingBadges';
-import { CircleAlertIcon, FilePlusIcon } from 'lucide-react';
+import { BanknoteIcon, CalendarRangeIcon, CircleAlertIcon, DoorOpenIcon, FilePlusIcon, NotebookPenIcon, UserRoundIcon, UsersIcon, WalletCardsIcon } from 'lucide-react';
 import { useState } from 'react';
 import DocumentFields from '../Properties/Partials/DocumentFields';
 import RentedSummary from './Partials/RentedSummary';
@@ -247,7 +247,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                 start_date: line.start_date || values.start_date,
                 end_date: line.end_date || values.end_date,
             })),
-            cheques: chequePayload(chequeRows(values)),
+            cheques: chequePayload(chequeRows(values), { withCollected: true }),
             ...(isEditing ? { _method: 'put' } : {}),
         }));
 
@@ -274,7 +274,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                             clientName={data.client_mode === 'new' ? data.new_client.name : clients.find((client) => client.id === data.client_id)?.name}
                         />
                         <Summary data={data} lines={pricedLines(data)} currency={currency} />
-                        <ChequePlanCard rows={rows} startDate={data.start_date} endDate={data.end_date} perYear={perYear} currency={currency} />
+                        <ChequePlanCard rows={rows} startDate={data.start_date} endDate={data.end_date} perYear={perYear} currency={currency} withCollected />
                     </>
                 }
             >
@@ -287,7 +287,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                     </Alert>
                 )}
 
-                <FormSection title={t('leasing.contracts.form.client.title')} description={t('leasing.contracts.form.client.description')}>
+                <FormSection title={t('leasing.contracts.form.client.title')} icon={UserRoundIcon} description={t('leasing.contracts.form.client.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <RenterFields clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />
                         <TextField {...bind('ejari_number')} label={t('leasing.common.ejariNumber')} optional />
@@ -295,7 +295,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.contracts.form.terms.title')} description={t('leasing.contracts.form.terms.description')}>
+                <FormSection title={t('leasing.contracts.form.terms.title')} icon={CalendarRangeIcon} description={t('leasing.contracts.form.terms.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('start_date')} type="date" label={t('leasing.common.startDate')} />
                         <TextField {...bind('end_date')} type="date" label={t('leasing.common.endDate')} />
@@ -322,13 +322,13 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.contracts.form.picker.title')} description={t('leasing.contracts.form.picker.description')}>
+                <FormSection title={t('leasing.contracts.form.picker.title')} icon={DoorOpenIcon} description={t('leasing.contracts.form.picker.description')}>
                     <div className="flex flex-col gap-4">
                         <UnitPicker properties={properties} lines={data.lines} onChange={changeLines} currency={currency} />
                     </div>
                 </FormSection>
 
-                <FormSection title={t('leasing.contracts.form.people.title')} description={t('leasing.contracts.form.people.description')}>
+                <FormSection title={t('leasing.contracts.form.people.title')} icon={UsersIcon} description={t('leasing.contracts.form.people.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField
                             id="people_count"
@@ -347,7 +347,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                     </FieldGroup>
                 </FormSection>
 
-                <FormSection title={t('leasing.contracts.form.rent.title')} description={t('leasing.contracts.form.rent.description')}>
+                <FormSection title={t('leasing.contracts.form.rent.title')} icon={BanknoteIcon} description={t('leasing.contracts.form.rent.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <MoneyField
                             id="monthly_rent"
@@ -411,7 +411,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                     deposit={contract?.deposit}
                 />
 
-                <FormSection title={t('leasing.cheques.schedule.title')} description={t('leasing.cheques.schedule.formDescription.received')}>
+                <FormSection title={t('leasing.cheques.schedule.title')} icon={WalletCardsIcon} description={t('leasing.cheques.schedule.formDescription.received')}>
                     <ChequeScheduleFields
                         rows={rows}
                         startDate={data.start_date}
@@ -419,6 +419,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                         direction="received"
                         enforce={false}
                         optional
+                        withCollected
                         isKept={isKept}
                         onPatch={patchCheque}
                         errors={errors}
@@ -457,7 +458,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                     )}
                 </FormSection>
 
-                <FormSection title={t('leasing.common.notes')} description={t('leasing.common.notesDescription')}>
+                <FormSection title={t('leasing.common.notes')} icon={NotebookPenIcon} description={t('leasing.common.notesDescription')}>
                     <TextareaField {...bind('notes')} label={t('leasing.common.notes')} rows={4} />
                 </FormSection>
             </FormShell>
