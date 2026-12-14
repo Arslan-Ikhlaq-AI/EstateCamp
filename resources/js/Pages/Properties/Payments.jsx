@@ -32,7 +32,7 @@ import {
 } from './Partials/PaymentSectionBodies';
 import PaymentSideTabs from './Partials/PaymentSideTabs';
 import PaymentsHeader from './Partials/PaymentsHeader';
-import PeriodSummary from './Partials/PeriodSummary';
+import PeriodSummary, { StickySummary } from './Partials/PeriodSummary';
 import UtilityMetersPanel from './Partials/UtilityMetersPanel';
 
 /**
@@ -83,14 +83,12 @@ export default function Payments({
     currency,
     today,
 }) {
-    const { t, tOr, formatDate } = useTranslation();
+    const { t, formatDate } = useTranslation();
     // `can` holds what the server decided for this page, such as confirming cash.
     const hasPermission = useCan();
     const { range } = usePeriodLabel();
     const periodLabel = range(period);
     const [tab, setTab] = useState(initialTab);
-    const type = property.type ? tOr(`propertyTypes.${property.typeSlug}`, property.type) : null;
-    const place = [property.area, property.city].filter(Boolean).join(', ');
     const changePeriod = (value) =>
         router.get(
             route('properties.payments', property.id),
@@ -131,7 +129,7 @@ export default function Payments({
         <DashboardLayout>
             <Head title={`${t('propertyPayments.title')} · ${property.name}`} />
 
-            <Tabs value={tab} onValueChange={setTab} className="flex-col gap-6">
+            <Tabs value={tab} onValueChange={setTab} className="flex-col gap-5">
                 <PaymentsHeader
                     breadcrumbs={[
                         { label: t('properties.title'), href: route('properties.index') },
@@ -140,18 +138,24 @@ export default function Payments({
                     ]}
                     title={t('propertyPayments.title')}
                     property={property}
-                    details={[type]}
-                    place={place}
+                    summary={summary}
+                    periodLabel={periodLabel}
+                    currency={currency}
                     actions={
                         <>
                             {hasPermission('other_payments.create') && out.expenses.edit && (
-                                <Button variant="outline" nativeButton={false} className="h-9 rounded-full px-4" render={<Link href={route('other-payments.create', { property: property.id })} />}>
-                                    <ReceiptIcon data-icon="inline-start" className="text-gold-ink" />
+                                <Button
+                                    variant="outline"
+                                    nativeButton={false}
+                                    className="h-10 rounded-full border-amber-300/80 bg-amber-50 px-4.5 font-semibold text-amber-800 hover:border-amber-400 hover:bg-amber-100 hover:text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
+                                    render={<Link href={route('other-payments.create', { property: property.id })} />}
+                                >
+                                    <ReceiptIcon data-icon="inline-start" className="text-amber-600 dark:text-amber-300" />
                                     {t('propertyPayments.addExpense')}
                                 </Button>
                             )}
                             {hasPermission('property_income.create') && (
-                                <Button nativeButton={false} className="h-9 rounded-full px-4 font-semibold" render={<Link href={route('property-incomes.create', { property: property.id })} />}>
+                                <Button nativeButton={false} className="h-10 rounded-full px-4.5 font-semibold shadow-md shadow-brand-royal/25" render={<Link href={route('property-incomes.create', { property: property.id })} />}>
                                     <CoinsIcon data-icon="inline-start" />
                                     {t('propertyPayments.addIncome')}
                                 </Button>
@@ -168,7 +172,8 @@ export default function Payments({
                             presets={PERIOD_PRESETS}
                             allowsAll={false}
                             compact
-                            className="h-[3.25rem] rounded-xl bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-1 shadow-none ring-0 [&_[data-slot=button]]:h-11 [&_[data-slot=button]]:rounded-[0.625rem] [&_[data-slot=button]]:hover:bg-card"
+                            large
+                            className="me-0.5"
                         />
                     </div>
                 </PaymentsHeader>
@@ -225,7 +230,7 @@ export default function Payments({
                         owner={t('propertyPayments.owners.handover')}
                         info={t('propertyPayments.sections.unpaid.description')}
                         currency={currency}
-                        actions={handoverButton('sm')}
+                        actions={handoverButton('default')}
                         summary={sectionFigures.cash(t, summary.cash)}
                     >
                         <UnpaidCashBody
@@ -267,7 +272,7 @@ export default function Payments({
                             tone="gold"
                             icon={FileStackIcon}
                             title={t('propertyPayments.sections.agreements.title')}
-                            info={t('propertyPayments.out.description')}
+                            info={t(`propertyPayments.out.${can.seeLandlordCheques ? 'description' : 'descriptionCompanies'}`)}
                             currency={currency}
                             summary={sectionFigures.agreements(t, summary.agreements, formatDate(period.to))}
                         >
@@ -378,7 +383,8 @@ export default function Payments({
                     )}
                 </TabsContent>
 
-                <PeriodSummary summary={summary} periodLabel={periodLabel} currency={currency} handover={handoverButton('sm')} />
+                <PeriodSummary id="period-summary" summary={summary} periodLabel={periodLabel} currency={currency} handover={handoverButton('default')} />
+                <StickySummary summary={summary} periodLabel={periodLabel} currency={currency} targetId="period-summary" />
             </Tabs>
         </DashboardLayout>
     );

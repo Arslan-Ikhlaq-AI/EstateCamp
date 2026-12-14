@@ -569,6 +569,31 @@ test('sums up the camp boss\'s cash to hand over and the income, expenses and pr
     );
 });
 
+test('a camp boss sees nothing of the landlord: no rent in the totals and no profit', function () {
+    $lease = HeadLease::factory()->create(['property_id' => $this->property->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+    Cheque::factory()->forAgreement($lease)->create(['cheque_date' => '2026-10-01', 'amount' => 2500, 'status' => 'cleared', 'cleared_on' => '2026-10-02']);
+    $drainage = MaintenanceContract::factory()->create(['property_id' => $this->property->id, 'service' => 'drainage', 'start_date' => '2026-06-01', 'end_date' => '2027-05-31']);
+    Cheque::factory()->forAgreement($drainage)->create(['cheque_date' => '2026-10-01', 'amount' => 600, 'status' => 'cleared', 'cleared_on' => '2026-10-05']);
+
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->where('summary.expenses.landlord', 2500)
+        ->where('summary.expenses.total', 3100)
+        ->where('summary.profit', -3100)
+    );
+
+    $boss = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
+    $boss->properties()->sync([$this->property->id]);
+    $boss->forceFill(['permissions' => ['properties.view', 'property_payments.view', 'out_contract_cheques.view']])->save();
+
+    $this->actingAs($boss)->get(route('properties.payments', $this->property))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->missing('summary.expenses.landlord')
+        ->where('summary.expenses.total', 600)
+        ->where('summary.profit', null)
+        ->where('summary.agreements.paid', 600)
+        ->where('can.seeLandlordCheques', false)
+    );
+});
+
 test('an admin settles the cash collected less the bills the camp boss paid out of it', function () {
     $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
     $rental = RoomRental::factory()->forRooms(($this->room)('R-6'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000]);

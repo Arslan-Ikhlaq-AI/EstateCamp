@@ -1224,6 +1224,18 @@ export const translations = {
             periodHint: 'Cheques dated in {period} and earlier ones still open are listed, and so is cash still with the camp boss. Unpaid bills carry forward until they are paid.',
             periodHintLabel: 'What this period lists',
             moreInfo: 'More about this',
+            headline: {
+                eyebrow: 'Property payments',
+                label: '{period} at a glance',
+                income: 'Money in',
+                expenses: 'Money out',
+                profit: 'Profit',
+                loss: 'Loss',
+                cash: 'Cash with camp boss',
+                cashOwed: 'Owed to camp boss',
+                toReceive: 'Still to receive',
+                toReceiveDetail: 'Contract cheques not cashed yet, short-term cheques waiting at the bank and short-term rent still unpaid',
+            },
             sheet: {
                 date: 'Date',
                 receipt: 'Receipt',
@@ -1256,7 +1268,7 @@ export const translations = {
                 provider: 'Provider · where',
                 reading: 'Reading',
             },
-            tabs: { label: 'Payments in and out', in: 'Payments in', out: 'Payments out' },
+            tabs: { label: 'Payments in and out', in: 'Payments in', out: 'Payments out', inHint: 'Cheques, transfers & cash', outHint: 'Leases, bills & expenses' },
             pages: {
                 allProperties: 'All properties',
                 properties: { one: '{count} property', other: '{count} properties' },
@@ -1294,8 +1306,8 @@ export const translations = {
                     title: 'Unpaid amounts & cash',
                     description:
                         'What each short-term rental owes, charged month after month until it is ended. Type what the renter paid and choose how: cash stays here with the camp boss until an admin confirms receiving it; a bank transfer or a cheque moves to section 2. Anything paid above the bill is kept as credit and comes off the next months.',
-                    collect: 'Rent to collect & extra payments',
-                    collectHint: 'Type the amount, choose cash, bank transfer or cheque, and tick. Pay extra adds a month’s rent. A cheque also needs its number, bank and date.',
+                    collect: 'Rent to collect',
+                    collectHint: 'Type the amount, choose cash, bank transfer or cheque, and tick. A cheque also needs its number, bank and date.',
                     receipts: 'Cash received',
                     receiptsEmpty: 'No cash received in {period}.',
                     awaitingAdmin: 'An admin confirms this cash once the camp boss hands it over.',
@@ -1401,6 +1413,7 @@ export const translations = {
             },
             collect: {
                 monthly: '{amount} a month',
+                untilEnded: 'Until ended',
                 dueInPeriod: '{amount} due in period',
                 fromCredit: '{amount} from credit',
                 leftToPay: '{amount} left to pay',
@@ -1480,6 +1493,8 @@ export const translations = {
                 noAccess: 'You have not been given access to any payments out section. Ask an admin if you need one.',
                 description:
                     'The landlord’s head lease and the maintenance contracts here: drainage, fire safety, lifts and the rest. Press Approve once a cheque has left the bank; click a status for any other change, such as cancelling it.',
+                descriptionCompanies:
+                    'The maintenance contracts here: drainage, fire safety, lifts and the rest. Press Approve once a cheque has left the bank; click a status for any other change, such as cancelling it.',
                 kinds: { head_lease: 'Landlord rent' },
                 figures: { due: 'Due by {date}', paidInPeriod: 'Paid in period', paid: 'Paid so far', left: 'Left to pay' },
                 annualRent: 'Rent {amount} a year',
@@ -1511,6 +1526,8 @@ export const translations = {
             },
             summary: {
                 title: 'Summary for {period}',
+                show: 'Show summary',
+                hide: 'Hide summary',
                 description: 'The camp boss’s cash, and what came in and went out in {period}.',
                 campBoss: {
                     title: 'Camp boss cash',
@@ -3544,6 +3561,18 @@ export const translations = {
             periodHint: 'تظهر الشيكات المؤرخة في {period} والشيكات السابقة التي لم تُنجَز بعد، وكذلك النقد الذي ما زال مع رئيس المخيم. الفواتير غير المدفوعة تبقى حتى تُدفع.',
             periodHintLabel: 'ما تعرضه هذه الفترة',
             moreInfo: 'المزيد من التوضيح',
+            headline: {
+                eyebrow: 'مدفوعات العقار',
+                label: 'لمحة عن {period}',
+                income: 'المال الوارد',
+                expenses: 'المال الصادر',
+                profit: 'الربح',
+                loss: 'الخسارة',
+                cash: 'النقد مع رئيس المخيم',
+                cashOwed: 'المستحق لرئيس المخيم',
+                toReceive: 'المتبقي للاستلام',
+                toReceiveDetail: 'شيكات العقود التي لم تُصرف بعد، والشيكات قصيرة الأجل المنتظرة في البنك، والإيجار قصير الأجل غير المدفوع',
+            },
             sheet: {
                 date: 'التاريخ',
                 receipt: 'الإيصال',
@@ -3576,7 +3605,7 @@ export const translations = {
                 provider: 'المزوّد · المكان',
                 reading: 'القراءة',
             },
-            tabs: { label: 'المدفوعات الواردة والصادرة', in: 'المدفوعات الواردة', out: 'المدفوعات الصادرة' },
+            tabs: { label: 'المدفوعات الواردة والصادرة', in: 'المدفوعات الواردة', out: 'المدفوعات الصادرة', inHint: 'شيكات وتحويلات ونقد', outHint: 'عقود وفواتير ومصروفات' },
             pages: {
                 allProperties: 'كل العقارات',
                 properties: { one: 'عقار واحد', other: '{count} عقارات' },
@@ -3614,8 +3643,8 @@ export const translations = {
                     title: 'المبالغ غير المدفوعة والنقد',
                     description:
                         'ما على كل إيجار قصير الأجل، ويُحتسب شهرًا بعد شهر حتى إنهائه. اكتب ما دفعه المستأجر واختر الطريقة: النقد يبقى هنا مع رئيس المخيم حتى يؤكد المدير استلامه، والتحويل البنكي أو الشيك ينتقل إلى القسم 2. ما يُدفع زيادة على الفاتورة يُحفظ رصيدًا دائنًا ويُخصم من الأشهر التالية.',
-                    collect: 'الإيجار المستحق والدفعات الإضافية',
-                    collectHint: 'اكتب المبلغ، واختر نقدًا أو تحويلًا بنكيًا أو شيكًا، ثم اضغط علامة الصح. زر الدفع الإضافي يضيف إيجار شهر. يحتاج الشيك أيضًا إلى رقمه وبنكه وتاريخه.',
+                    collect: 'الإيجار المستحق',
+                    collectHint: 'اكتب المبلغ، واختر نقدًا أو تحويلًا بنكيًا أو شيكًا، ثم اضغط علامة الصح. يحتاج الشيك أيضًا إلى رقمه وبنكه وتاريخه.',
                     receipts: 'النقد المستلم',
                     receiptsEmpty: 'لم يُستلم نقد في {period}.',
                     awaitingAdmin: 'يؤكد المدير هذا النقد بعد أن يسلّمه رئيس المخيم.',
@@ -3742,6 +3771,7 @@ export const translations = {
             },
             collect: {
                 monthly: '{amount} شهريًا',
+                untilEnded: 'حتى الإنهاء',
                 dueInPeriod: '{amount} مستحق في الفترة',
                 fromCredit: '{amount} من الرصيد الدائن',
                 leftToPay: '{amount} متبقٍ للدفع',
@@ -3819,6 +3849,8 @@ export const translations = {
                 noAccess: 'لم تُمنح صلاحية أي قسم من المدفوعات الصادرة. اطلبها من المدير عند الحاجة.',
                 description:
                     'عقد الإيجار الرئيسي مع المالك وعقود الصيانة هنا: المجاري والسلامة من الحرائق والمصاعد وغيرها. اضغط «اعتماد» عند خروج مبلغ الشيك من البنك، وانقر على الحالة لأي تغيير آخر مثل إلغائه.',
+                descriptionCompanies:
+                    'عقود الصيانة هنا: الصرف الصحي والسلامة من الحريق والمصاعد وغيرها. اضغط اعتماد بعد خروج الشيك من البنك، واضغط على الحالة لأي تغيير آخر مثل إلغائه.',
                 kinds: { head_lease: 'إيجار المالك' },
                 figures: { due: 'مستحق حتى {date}', paidInPeriod: 'المدفوع في الفترة', paid: 'المدفوع حتى الآن', left: 'المتبقي للدفع' },
                 annualRent: 'إيجار سنوي {amount}',
@@ -3857,6 +3889,8 @@ export const translations = {
             },
             summary: {
                 title: 'ملخص {period}',
+                show: 'عرض الملخص',
+                hide: 'إخفاء الملخص',
                 description: 'نقد رئيس المخيم، وما دخل وما خرج في {period}.',
                 campBoss: {
                     title: 'نقد رئيس المخيم',

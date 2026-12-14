@@ -131,7 +131,8 @@ class PropertyPaymentController extends Controller
                 'outCash' => $outCash['summary'],
                 'utilities' => $utilities['summary'],
                 'propertyExpenses' => $expenses['summary'],
-                ...$this->periodTotals($property, $from, $to),
+                // A camp boss sees none of the landlord's side: no rent in the totals and no profit.
+                ...$this->periodTotals($property, $from, $to, withLandlord: ! $user->isCampBoss()),
             ],
             'can' => [
                 'confirmCash' => $user->can('property_payments.confirm_cash'),

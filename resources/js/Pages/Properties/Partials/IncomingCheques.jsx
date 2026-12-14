@@ -32,6 +32,25 @@ const GROUPS = {
 
 const GROUP_LABELS = { received: 'groups', issued: 'groupsOut' };
 
+/**
+ * Each filter in the colour of the stage it picks: a dot while it waits,
+ * filled with that colour once chosen.
+ */
+const FILTER_TONES = {
+    all: {
+        dot: 'bg-brand-royal dark:bg-brand-cyan',
+        active: 'aria-pressed:bg-brand-royal aria-pressed:shadow-brand-royal/30 aria-pressed:hover:bg-brand-royal dark:aria-pressed:bg-brand-blue',
+    },
+    overdue: { dot: 'bg-red-500', active: 'aria-pressed:bg-red-600 aria-pressed:shadow-red-600/30 aria-pressed:hover:bg-red-600 dark:aria-pressed:bg-red-600' },
+    pending: { dot: 'bg-slate-400', active: 'aria-pressed:bg-slate-600 aria-pressed:shadow-slate-600/30 aria-pressed:hover:bg-slate-600 dark:aria-pressed:bg-slate-600' },
+    received: { dot: 'bg-sky-500', active: 'aria-pressed:bg-sky-600 aria-pressed:shadow-sky-600/30 aria-pressed:hover:bg-sky-600 dark:aria-pressed:bg-sky-600' },
+    issued: { dot: 'bg-sky-500', active: 'aria-pressed:bg-sky-600 aria-pressed:shadow-sky-600/30 aria-pressed:hover:bg-sky-600 dark:aria-pressed:bg-sky-600' },
+    deposited: { dot: 'bg-violet-500', active: 'aria-pressed:bg-violet-600 aria-pressed:shadow-violet-600/30 aria-pressed:hover:bg-violet-600 dark:aria-pressed:bg-violet-600' },
+    cleared: { dot: 'bg-emerald-500', active: 'aria-pressed:bg-emerald-600 aria-pressed:shadow-emerald-600/30 aria-pressed:hover:bg-emerald-600 dark:aria-pressed:bg-emerald-600' },
+    bounced: { dot: 'bg-red-500', active: 'aria-pressed:bg-red-600 aria-pressed:shadow-red-600/30 aria-pressed:hover:bg-red-600 dark:aria-pressed:bg-red-600' },
+    cancelled: { dot: 'bg-slate-300', active: 'aria-pressed:bg-slate-500 aria-pressed:shadow-slate-500/30 aria-pressed:hover:bg-slate-500 dark:aria-pressed:bg-slate-500' },
+};
+
 const matchesSearch = (cheque, needle) =>
     [cheque.party?.name, cheque.agreement?.number, cheque.chequeNumber, cheque.bankName].some((value) => value?.toLowerCase().includes(needle));
 
@@ -77,28 +96,42 @@ export default function IncomingCheques({ cheques, statuses, banks, currency, se
 
     return (
         <div className="flex flex-col">
-            <div className="flex flex-col gap-2.5 px-4 pb-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-2.5 px-4 pb-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
                 <ToggleGroup
-                    spacing={0.5}
+                    spacing={1}
                     value={[filter]}
                     onValueChange={([value]) => value && setFilter(value)}
                     aria-label={t('propertyPayments.cheques.filter')}
-                    className="max-w-full overflow-x-auto rounded-lg bg-muted p-0.5"
+                    className="max-w-full flex-wrap"
                 >
-                    {filters.map(({ key, count }) => (
-                        <ToggleGroupItem
-                            key={key}
-                            value={key}
-                            size="sm"
-                            className={cn(
-                                'h-7 min-w-0 gap-1.5 rounded-md px-2.5 text-[0.8125rem] text-muted-foreground hover:bg-card/70 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs',
-                                key === 'overdue' && 'text-destructive aria-pressed:text-destructive',
-                            )}
-                        >
-                            {key === 'all' ? t('propertyPayments.cheques.all') : t(`propertyPayments.cheques.${GROUP_LABELS[direction]}.${key}`)}
-                            <span className={cn('text-xs tabular-nums', count === 0 ? 'opacity-50' : 'opacity-80')}>{formatNumber(count)}</span>
-                        </ToggleGroupItem>
-                    ))}
+                    {filters.map(({ key, count }) => {
+                        const tone = FILTER_TONES[key];
+
+                        return (
+                            <ToggleGroupItem
+                                key={key}
+                                value={key}
+                                size="sm"
+                                className={cn(
+                                    'group/filter h-9 min-w-0 gap-2 rounded-full bg-card px-3.5 text-[0.875rem] font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 hover:text-heading dark:bg-white/5 dark:text-muted-foreground dark:ring-white/10',
+                                    'aria-pressed:text-white aria-pressed:shadow-md aria-pressed:ring-transparent aria-pressed:hover:text-white dark:aria-pressed:text-white',
+                                    tone.active,
+                                    key === 'overdue' && 'text-red-600 ring-red-200 dark:text-red-300',
+                                )}
+                            >
+                                <span aria-hidden="true" className={cn('size-2 rounded-full group-aria-pressed/filter:bg-white', tone.dot)} />
+                                {key === 'all' ? t('propertyPayments.cheques.all') : t(`propertyPayments.cheques.${GROUP_LABELS[direction]}.${key}`)}
+                                <span
+                                    className={cn(
+                                        'rounded-full bg-slate-100 px-1.5 text-xs leading-5 font-bold tabular-nums group-aria-pressed/filter:bg-white/25 group-aria-pressed/filter:text-white dark:bg-white/10',
+                                        count === 0 && 'opacity-50',
+                                    )}
+                                >
+                                    {formatNumber(count)}
+                                </span>
+                            </ToggleGroupItem>
+                        );
+                    })}
                 </ToggleGroup>
                 <ListSearch
                     id={searchId}
@@ -106,11 +139,11 @@ export default function IncomingCheques({ cheques, statuses, banks, currency, se
                     onChange={setSearch}
                     placeholder={t('propertyPayments.cheques.search')}
                     label={t('propertyPayments.cheques.searchLabel')}
-                    className="h-8 w-full text-[0.8125rem] sm:w-80"
+                    className="h-9 w-full rounded-full text-[0.875rem] sm:w-80"
                 />
             </div>
 
-            <div className="border-t">
+            <div className="border-t border-slate-200/70 dark:border-white/10">
                 {visible.length === 0 ? (
                     <p className="px-4 py-10 text-center text-sm text-muted-foreground">{t('propertyPayments.cheques.noMatches')}</p>
                 ) : (

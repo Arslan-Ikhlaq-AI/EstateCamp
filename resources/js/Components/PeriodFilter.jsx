@@ -150,9 +150,10 @@ function RangeDialog({ period, onApply, open, onOpenChange }) {
  * as the URL carries it, '' for the page's default (`period.default`).
  * `presets` replaces the named periods offered, and `allowsAll` false
  * leaves out all time. `compact` sets the arrows and the menu on one
- * slim white track that leads with the dates.
+ * slim white track that leads with the dates; `large` makes that track as
+ * tall as a two-line tab bar beside it.
  */
-export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESETS, allowsAll = true, compact = false, className }) {
+export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESETS, allowsAll = true, compact = false, large = false, className }) {
     const { t } = useTranslation();
     const { name, range } = usePeriodLabel();
     const [dialog, setDialog] = useState(null);
@@ -175,7 +176,7 @@ export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESET
             size={compact ? 'icon-sm' : 'icon'}
             aria-label={label}
             onClick={() => step(months)}
-            className={cn(compact && 'rounded-lg text-muted-foreground hover:text-foreground')}
+            className={cn(compact && (large ? 'size-10' : 'size-8'), compact && 'rounded-lg text-slate-500 hover:bg-blue-50 hover:text-brand-royal dark:text-muted-foreground dark:hover:bg-brand-cyan/10 dark:hover:text-brand-cyan')}
         >
             <Icon className="rtl:-scale-x-100" />
         </Button>
@@ -185,7 +186,12 @@ export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESET
         <div
             className={cn(
                 'flex items-center',
-                compact ? 'h-10 w-fit gap-0.5 rounded-xl bg-card p-1 shadow-xs ring-1 ring-foreground/10 dark:bg-muted/60' : 'gap-1',
+                compact
+                    ? cn(
+                          'w-fit rounded-xl bg-card p-1 shadow-[0_1px_2px_rgb(15_23_42/0.05)] ring-1 ring-slate-200 dark:bg-muted/60 dark:ring-white/10',
+                          large ? 'h-14 gap-1' : 'h-10 gap-0.5',
+                      )
+                    : 'gap-1',
                 className,
             )}
         >
@@ -194,20 +200,40 @@ export default function PeriodFilter({ period, onChange, presets = PERIOD_PRESET
                 <DropdownMenuTrigger
                     render={
                         compact ? (
-                            <Button variant="ghost" size="sm" className="gap-2 rounded-lg px-2.5 text-[0.875rem] data-popup-open:bg-muted" />
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className={cn(
+                                    'gap-2.5 rounded-lg ps-1 pe-2 text-heading hover:bg-slate-50 hover:text-heading data-popup-open:bg-blue-50 dark:text-foreground dark:hover:bg-white/5',
+                                    large ? 'h-12 gap-3 ps-1.5 pe-2.5 text-[0.9375rem]' : 'h-8 text-[0.875rem]',
+                                )}
+                            />
                         ) : (
                             <Button variant="outline" className={cn(period?.kind !== 'all' && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')} />
                         )
                     }
                 >
-                    <CalendarDaysIcon data-icon="inline-start" className={cn(period?.kind !== 'all' && 'text-brand-cyan')} />
                     {compact ? (
                         <>
-                            <span className="font-semibold tabular-nums">{subtitle ?? name(period)}</span>
-                            {subtitle && <span className="hidden font-normal text-muted-foreground sm:inline">{name(period)}</span>}
+                            <span
+                                aria-hidden="true"
+                                className={cn(
+                                    'flex shrink-0 items-center justify-center bg-blue-50 text-brand-royal ring-1 ring-brand-blue/15 dark:bg-brand-cyan/10 dark:text-brand-cyan',
+                                    large ? 'size-9 rounded-lg' : 'size-6 rounded-md',
+                                )}
+                            >
+                                <CalendarDaysIcon className={large ? 'size-[1.125rem]' : 'size-3.5'} />
+                            </span>
+                            <span className="font-display font-bold tracking-[-0.01em] tabular-nums">{subtitle ?? name(period)}</span>
+                            {subtitle && (
+                                <span className="hidden rounded-full bg-blue-50 px-2 text-xs leading-5 font-semibold text-brand-royal sm:inline dark:bg-brand-cyan/10 dark:text-brand-cyan">
+                                    {name(period)}
+                                </span>
+                            )}
                         </>
                     ) : (
                         <>
+                            <CalendarDaysIcon data-icon="inline-start" className={cn(period?.kind !== 'all' && 'text-brand-cyan')} />
                             <span className="font-medium">{name(period)}</span>
                             {subtitle && <span className="hidden font-normal text-muted-foreground sm:inline">· {subtitle}</span>}
                         </>

@@ -22,14 +22,19 @@ const PINNED_SELECTED_BACKGROUND = 'group-data-[state=selected]/row:bg-[color-mi
 
 // Spreadsheet look without the grid: no lines between cells or rows, every
 // other row faintly shaded (a solid colour, so the pinned actions column
-// matches it), quiet row numbers and a pale-blue totals row.
+// matches it), quiet row numbers, and a header and totals row washed in
+// the colour of the section around the table (`--section-tint`, the brand
+// blue elsewhere).
 const SHEET_CELL = 'py-2.5';
 const SHEET_CHECKBOX = '[&:has([role=checkbox])]:pe-3';
 const SHEET_GUTTER = 'w-10 px-0 text-center text-xs text-muted-foreground/60 tabular-nums';
-const SHEET_HEADER = 'bg-[color-mix(in_oklab,var(--foreground)_3.5%,var(--card))] [&_tr]:border-b-0';
+const SHEET_HEADER_BACKGROUND = 'bg-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_7%,var(--card))]';
+const SHEET_HEADER = cn(SHEET_HEADER_BACKGROUND, '[&_tr]:border-b-0');
+const SHEET_HEADER_TEXT = 'text-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_70%,var(--foreground))]';
 const SHEET_ROW = 'border-b-0 even:bg-[color-mix(in_oklab,var(--foreground)_2.2%,var(--card))]';
 const SHEET_PINNED_EVEN = 'group-even/row:bg-[color-mix(in_oklab,var(--foreground)_2.2%,var(--card))]';
-const SHEET_TOTALS = 'border-0 bg-[color-mix(in_oklab,var(--color-brand-blue)_7%,var(--card))] text-heading hover:bg-[color-mix(in_oklab,var(--color-brand-blue)_7%,var(--card))]';
+const SHEET_TOTALS =
+    'border-0 border-t border-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_18%,var(--card))] bg-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_9%,var(--card))] text-heading hover:bg-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_9%,var(--card))]';
 
 // The first and last columns line up with the card's own padding.
 const edgePadding = (index, count, hasActions) =>
@@ -72,7 +77,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
         <Table>
             <TableHeader className={isSheet ? SHEET_HEADER : HEADER_BACKGROUND}>
                 <TableRow className="hover:bg-transparent">
-                    {isSheet && <TableHead className={cn(SHEET_GUTTER, 'h-10')}>#</TableHead>}
+                    {isSheet && <TableHead className={cn(SHEET_GUTTER, SHEET_HEADER_TEXT, 'h-10 opacity-70')}>#</TableHead>}
                     {details && (
                         <TableHead className="w-10 ps-3 pe-0 sm:ps-4 lg:ps-5">
                             <span className="sr-only">{t('leasing.common.details')}</span>
@@ -91,7 +96,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                         <TableHead
                             key={column.id}
                             className={cn(
-                                isSheet && 'h-10 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase',
+                                isSheet && cn('h-10 text-xs font-bold tracking-[0.05em] uppercase', SHEET_HEADER_TEXT),
                                 edgePadding(index, columns.length, Boolean(actions)),
                                 hasLeading && index === 0 && 'ps-3 sm:ps-3 lg:ps-3',
                                 column.align === 'end' && 'text-end',
@@ -102,7 +107,7 @@ export default function DataTable({ columns, rows, rowKey = 'id', actions, foote
                         </TableHead>
                     ))}
                     {actions && (
-                        <TableHead className={cn('sticky end-0 w-12 pe-4 sm:pe-5 lg:pe-6', isSheet ? 'bg-[color-mix(in_oklab,var(--foreground)_3.5%,var(--card))]' : HEADER_BACKGROUND)}>
+                        <TableHead className={cn('sticky end-0 w-12 pe-4 sm:pe-5 lg:pe-6', isSheet ? SHEET_HEADER_BACKGROUND : HEADER_BACKGROUND)}>
                             <span className="sr-only">{t('leasing.common.actions')}</span>
                         </TableHead>
                     )}

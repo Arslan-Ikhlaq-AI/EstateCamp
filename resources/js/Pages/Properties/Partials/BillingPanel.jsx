@@ -318,7 +318,7 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
                 className={cn('flex flex-col gap-1.5', compact ? 'items-start' : 'md:items-end')}
             >
                 <div className={cn('flex w-full items-center', compact ? 'gap-1.5' : 'gap-2')}>
-                    <InputGroup className={cn('min-w-0 flex-1 md:flex-none', compact ? 'h-8 md:w-44' : 'md:w-48')}>
+                    <InputGroup className={cn('min-w-0 flex-1 md:flex-none', compact ? 'h-9 md:w-44' : 'md:w-48')}>
                         <InputGroupAddon>
                             <InputGroupText>{currency}</InputGroupText>
                         </InputGroupAddon>
@@ -350,7 +350,7 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
                             <SelectTrigger
                                 size={compact ? 'sm' : 'default'}
                                 aria-label={t('propertyAllocation.billing.collect.method')}
-                                className={cn('shrink-0', compact ? 'w-32' : 'w-30 md:w-36')}
+                                className={cn('shrink-0', compact ? 'h-9 w-32' : 'w-30 md:w-36')}
                             >
                                 <SelectValue />
                             </SelectTrigger>
@@ -372,7 +372,7 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
                                 <Button
                                     type="submit"
                                     variant="brand"
-                                    size={compact ? 'icon-sm' : 'icon'}
+                                    size="icon"
                                     className="shrink-0"
                                     disabled={form.processing || amount <= 0 || isOverLimit}
                                     aria-label={t('propertyAllocation.billing.collect.record')}
@@ -383,29 +383,8 @@ export function CollectForm({ account, currency, propertyId, through, methods, b
                         </TooltipTrigger>
                         <TooltipContent>{t('propertyAllocation.billing.collect.record')}</TooltipContent>
                     </Tooltip>
-                    {compact && canPayExtra && (
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="icon-sm"
-                                        onClick={payExtra}
-                                        aria-label={t('propertyAllocation.billing.collect.payExtra')}
-                                        className="shrink-0"
-                                    />
-                                }
-                            >
-                                <PlusIcon />
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                {t('propertyAllocation.billing.collect.payExtra')} ·{' '}
-                                {t('propertyAllocation.billing.collect.payExtraHint', { amount: formatCurrency(account.monthly, currency) })}
-                            </TooltipContent>
-                        </Tooltip>
-                    )}
                 </div>
+                {/* Not on the payments page's sheet rows, where only what is owed is collected. */}
                 {!compact && canPayExtra && (
                     <Tooltip>
                         <TooltipTrigger render={<Button type="button" variant="outline" size="xs" onClick={payExtra} />}>

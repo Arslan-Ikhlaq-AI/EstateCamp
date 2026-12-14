@@ -3,20 +3,35 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { InfoIcon, UserRoundIcon } from 'lucide-react';
-import { useId } from 'react';
+import { createContext, useContext, useId } from 'react';
 
 /**
- * The icon tile of each kind of section: soft tints, as on the dashboard's
- * figure cards and the website's feature tiles.
+ * Each kind of section in its own colour: a solid icon tile, as on the
+ * figure cards of the list pages, and the hue (`tint`) that washes the
+ * section's header band, its chips and its tables' header and totals rows.
  */
 export const SECTION_TONES = {
-    brand: 'bg-blue-50 text-brand-blue ring-brand-blue/10 dark:bg-brand-cyan/10 dark:text-brand-cyan dark:ring-brand-cyan/15',
-    violet: 'bg-violet-50 text-violet-600 ring-violet-500/15 dark:bg-violet-400/10 dark:text-violet-300 dark:ring-violet-400/15',
-    emerald: 'bg-emerald-50 text-emerald-600 ring-emerald-500/15 dark:bg-emerald-400/10 dark:text-emerald-300 dark:ring-emerald-400/15',
-    gold: 'bg-amber-50 text-amber-600 ring-amber-500/15 dark:bg-amber-400/10 dark:text-amber-300 dark:ring-amber-400/15',
-    orange: 'bg-orange-50 text-orange-600 ring-orange-500/15 dark:bg-orange-400/10 dark:text-orange-300 dark:ring-orange-400/15',
-    slate: 'bg-slate-100 text-slate-600 ring-slate-500/15 dark:bg-white/5 dark:text-slate-300 dark:ring-white/10',
+    brand: 'bg-brand-royal text-white shadow-brand-royal/30 dark:bg-brand-cyan dark:text-brand-navy',
+    violet: 'bg-violet-600 text-white shadow-violet-600/30',
+    emerald: 'bg-emerald-600 text-white shadow-emerald-600/30',
+    gold: 'bg-amber-500 text-white shadow-amber-500/30',
+    orange: 'bg-orange-500 text-white shadow-orange-500/30',
+    slate: 'bg-slate-600 text-white shadow-slate-600/30',
 };
+
+const SECTION_TINTS = {
+    brand: '#2554c7',
+    violet: '#7c3aed',
+    emerald: '#059669',
+    gold: '#d97706',
+    orange: '#ea580c',
+    slate: '#475569',
+};
+
+/**
+ * The section's colour, for the chips of its parts.
+ */
+const SectionToneContext = createContext('brand');
 
 /**
  * A summary figure by meaning: money in hand in green, waiting in gold,
@@ -32,14 +47,15 @@ const FIGURE_TONES = {
 };
 
 /**
- * The dot before each figure of a one-line summary, by the same meanings.
+ * Each figure of a one-line summary as a white chip on the section's band:
+ * a coloured dot, the label, and the amount in the figure's colour.
  */
-const SUMMARY_DOTS = {
-    brand: 'bg-brand-cyan',
-    success: 'bg-success',
-    gold: 'bg-gold',
-    danger: 'bg-destructive',
-    muted: 'bg-muted-foreground/40',
+const SUMMARY_CHIPS = {
+    brand: { dot: 'bg-brand-blue', value: 'text-brand-royal dark:text-brand-cyan' },
+    success: { dot: 'bg-emerald-500', value: 'text-emerald-700 dark:text-emerald-300' },
+    gold: { dot: 'bg-amber-500', value: 'text-amber-700 dark:text-amber-300' },
+    danger: { dot: 'bg-red-500', value: 'text-red-600 dark:text-red-300' },
+    muted: { dot: 'bg-slate-300 dark:bg-white/20', value: 'text-muted-foreground' },
 };
 
 const GRID_COLUMNS = { 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'sm:grid-cols-3 xl:grid-cols-5', 6: 'sm:grid-cols-3 xl:grid-cols-6' };
@@ -97,25 +113,27 @@ export function InfoTip({ text, label, side = 'top' }) {
 }
 
 /**
- * A section's figures in one quiet line under its title, each with a
- * coloured dot: an amount of money to the fils, so it adds up with the
- * list's total, or a plain `number` of items.
+ * A section's figures in one line under its title, each a white chip
+ * with a coloured dot: an amount of money to the fils, so it adds up with
+ * the list's total, or a plain `number` of items.
  */
 function SummaryLine({ items, currency }) {
     const { formatMoney, formatNumber } = useTranslation();
 
     return (
-        <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[0.8125rem]">
+        <dl className="flex flex-wrap items-center gap-2 text-[0.875rem]">
             {items.map(({ label, amount, number, tone }) => {
                 const value = amount === undefined ? number : amount;
+                const chip = SUMMARY_CHIPS[value === 0 ? 'muted' : tone];
 
                 return (
-                    <div key={label} className="flex items-center gap-1.5">
-                        <span aria-hidden="true" className={cn('size-1.5 rounded-full', SUMMARY_DOTS[value === 0 ? 'muted' : tone])} />
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd className={cn('font-semibold tabular-nums', value === 0 ? 'text-muted-foreground' : 'text-heading')}>
-                            {amount === undefined ? formatNumber(number) : formatMoney(amount, currency)}
-                        </dd>
+                    <div
+                        key={label}
+                        className="flex items-center gap-2 rounded-full bg-card px-3.5 py-1.5 shadow-[0_1px_3px_rgb(15_23_42/0.08)] ring-1 ring-slate-200 dark:bg-white/5 dark:ring-white/10"
+                    >
+                        <span aria-hidden="true" className={cn('size-2.5 rounded-full', chip.dot)} />
+                        <dt className="font-semibold text-slate-600 dark:text-muted-foreground">{label}</dt>
+                        <dd className={cn('font-display text-base font-extrabold tracking-[-0.01em] tabular-nums', chip.value)}>{amount === undefined ? formatNumber(number) : formatMoney(amount, currency)}</dd>
                     </div>
                 );
             })}
@@ -134,35 +152,42 @@ export default function PaymentSection({ number, tone, icon: Icon, title, owner,
     const id = useId();
 
     return (
-        <section aria-labelledby={`${id}-title`} className="overflow-hidden rounded-2xl bg-card shadow-(--card-shadow) ring-1 ring-foreground/[0.08]">
-            <div className={cn('flex flex-col gap-5 p-4', summary ? 'sm:px-6 sm:py-5' : 'sm:p-6')}>
-                <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                    <div className="flex min-w-0 items-start gap-3.5">
-                        <span
-                            aria-hidden="true"
-                            className={cn('relative flex size-10 shrink-0 items-center justify-center rounded-xl ring-1', SECTION_TONES[tone])}
-                        >
-                            <Icon className="size-5" />
+        <SectionToneContext.Provider value={tone}>
+            <section
+                aria-labelledby={`${id}-title`}
+                style={{ '--section-tint': SECTION_TINTS[tone] }}
+                className="overflow-hidden rounded-2xl bg-card shadow-(--elevated-shadow) ring-1 ring-[color-mix(in_oklab,var(--section-tint)_22%,var(--card))] dark:ring-white/10"
+            >
+                <div
+                    className={cn(
+                        'flex flex-col gap-4 bg-[color-mix(in_oklab,var(--section-tint)_9%,var(--card))] p-4 md:flex-row md:items-start md:justify-between',
+                        summary ? 'sm:px-6 sm:py-5' : 'sm:p-6',
+                        (children || figures) && 'border-b border-[color-mix(in_oklab,var(--section-tint)_20%,var(--card))]',
+                    )}
+                >
+                    <div className="flex min-w-0 items-start gap-4">
+                        <span aria-hidden="true" className={cn('relative flex size-11 shrink-0 items-center justify-center rounded-xl shadow-md', SECTION_TONES[tone])}>
+                            <Icon className="size-5.5" />
                             {number !== undefined && (
-                                <span className="absolute -end-1.5 -top-1.5 flex size-[1.125rem] items-center justify-center rounded-full bg-card text-[0.625rem] font-bold text-heading shadow-xs ring-1 ring-foreground/10">
+                                <span className="absolute -end-2 -top-2 flex size-5 items-center justify-center rounded-full bg-card text-[0.6875rem] font-extrabold text-heading shadow-sm ring-2 ring-[color-mix(in_oklab,var(--section-tint)_35%,var(--card))]">
                                     {number}
                                 </span>
                             )}
                         </span>
-                        <div className="flex min-w-0 flex-col gap-1">
+                        <div className="flex min-w-0 flex-col gap-2.5">
                             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                <h2 id={`${id}-title`} className="font-display text-lg font-bold tracking-[-0.02em] text-heading sm:text-[1.1875rem]">
+                                <h2 id={`${id}-title`} className="font-display text-[1.125rem] font-extrabold tracking-[-0.025em] text-heading sm:text-[1.25rem]">
                                     {title}
                                 </h2>
                                 {owner && (
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 text-xs leading-6 font-medium text-muted-foreground ring-1 ring-border">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-card px-2.5 text-[0.8125rem] leading-6 font-semibold text-[color-mix(in_oklab,var(--section-tint)_80%,var(--foreground))] ring-1 ring-[color-mix(in_oklab,var(--section-tint)_25%,var(--card))]">
                                         <UserRoundIcon aria-hidden="true" className="size-3.5" />
                                         {owner}
                                     </span>
                                 )}
                                 {info && <InfoTip text={info} />}
                             </div>
-                            {description && <p className="max-w-3xl text-[0.875rem] text-pretty text-muted-foreground">{description}</p>}
+                            {description && <p className="max-w-3xl text-[0.875rem] text-pretty text-slate-600 dark:text-muted-foreground">{description}</p>}
                             {summary && <SummaryLine items={summary} currency={currency} />}
                         </div>
                     </div>
@@ -170,16 +195,16 @@ export default function PaymentSection({ number, tone, icon: Icon, title, owner,
                 </div>
 
                 {figures && (
-                    <dl className={cn('grid grid-cols-2 gap-2.5 sm:gap-3', GRID_COLUMNS[figures.length])}>
+                    <dl className={cn('grid grid-cols-2 gap-2.5 p-4 sm:gap-3 sm:p-6', GRID_COLUMNS[figures.length])}>
                         {figures.map((figure) => (
                             <Figure key={figure.label} figure={figure} currency={currency} />
                         ))}
                     </dl>
                 )}
-            </div>
 
-            {children && <div className="flex flex-col divide-y divide-foreground/[0.05] border-t border-foreground/[0.05]">{children}</div>}
-        </section>
+                {children && <div className="flex flex-col divide-y divide-slate-200/70 dark:divide-white/10">{children}</div>}
+            </section>
+        </SectionToneContext.Provider>
     );
 }
 
@@ -190,14 +215,18 @@ export default function PaymentSection({ number, tone, icon: Icon, title, owner,
  */
 export function SectionPart({ title, count, hint, actions, children }) {
     const { formatNumber } = useTranslation();
+    const tone = useContext(SectionToneContext);
 
     return (
         <div className="flex flex-col">
-            <div className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 sm:px-6">
-                <h3 className="flex items-center gap-2 font-display text-[0.9375rem] font-bold tracking-[-0.01em] text-heading">
+            <div className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                <h3 className="flex items-center gap-2.5 font-display text-base font-bold tracking-[-0.01em] text-heading">
+                    <span aria-hidden="true" className={cn('size-2 rounded-full shadow-none', SECTION_TONES[tone])} />
                     {title}
                     {count !== undefined && (
-                        <span className="rounded-full bg-foreground/[0.07] px-2 text-xs leading-5 font-semibold text-muted-foreground tabular-nums">{formatNumber(count)}</span>
+                        <span className="rounded-full bg-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_10%,var(--card))] px-2 text-[0.8125rem] leading-6 font-bold text-[color-mix(in_oklab,var(--section-tint,var(--color-brand-blue))_85%,var(--foreground))] tabular-nums">
+                            {formatNumber(count)}
+                        </span>
                     )}
                     {hint && <InfoTip text={hint} />}
                 </h3>
@@ -212,5 +241,5 @@ export function SectionPart({ title, count, hint, actions, children }) {
  * What a list within a section says when it has nothing to show.
  */
 export function SectionEmpty({ children }) {
-    return <p className="border-t px-4 py-6 text-center text-[0.8125rem] text-muted-foreground sm:px-6">{children}</p>;
+    return <p className="border-t px-4 py-6 text-center text-sm text-muted-foreground sm:px-6">{children}</p>;
 }

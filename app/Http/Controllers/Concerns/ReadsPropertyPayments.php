@@ -296,11 +296,13 @@ trait ReadsPropertyPayments
 
     /**
      * The period in short: the camp boss's cash, what came in, went out and
-     * was left over, and what is still to pay.
+     * was left over, and what is still to pay. Without `$withLandlord` (for
+     * a camp boss) the landlord's rent is left out of what went out and is
+     * still to pay, and so is the profit, which would not add up without it.
      *
      * @return array<string, mixed>
      */
-    protected function periodTotals(Property $property, CarbonImmutable $from, CarbonImmutable $to): array
+    protected function periodTotals(Property $property, CarbonImmutable $from, CarbonImmutable $to, bool $withLandlord = true): array
     {
         [$contractCheques, $settledCheques, $rentalCheques] = $this->chequesHere($property, $from, $to);
         [$cashReceipts, $bankReceipts] = $this->receiptsHere($property, $from, $to);
@@ -326,11 +328,19 @@ trait ReadsPropertyPayments
             'others' => round((float) $paidSince($othersPaid, 'payment_date')->sum('amount'), 2),
         ];
 
+        $profit = round(array_sum($income) - array_sum($spent), 2);
+
+        if (! $withLandlord) {
+            unset($spent['landlord']);
+            $agreements = $agreements->where('kind', '!=', 'head_lease');
+            $profit = null;
+        }
+
         return [
             'campBoss' => $this->campBossCash($cashReceipts->toBase()->concat($this->cashIncomes($incomes)), $this->cashSpent($property, $from, $to), $from),
             'income' => [...$income, 'total' => round(array_sum($income), 2), 'notVerified' => round((float) $this->unverified($bankReceipts)->sum('amount'), 2)],
             'expenses' => [...$spent, 'total' => round(array_sum($spent), 2)],
-            'profit' => round(array_sum($income) - array_sum($spent), 2),
+            'profit' => $profit,
             'toPay' => round($agreements->sum('due') + (float) $this->unpaidBills($property, $from, $to)->sum('amount') + (float) $expenses->where('status', 'pending')->sum('amount'), 2),
             'paidOut' => round(array_sum($spent), 2),
         ];

@@ -83,6 +83,15 @@ trait HasPermissions
      */
     public function paysOutInCashOnly(): bool
     {
+        return $this->isCampBoss();
+    }
+
+    /**
+     * Whether the user is a camp boss, who looks after a camp's day-to-day
+     * money and is kept away from the landlord's side of it.
+     */
+    public function isCampBoss(): bool
+    {
         return ! $this->is_admin && $this->role?->slug === UserRole::CAMP_BOSS;
     }
 
