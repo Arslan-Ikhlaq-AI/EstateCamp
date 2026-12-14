@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -14,12 +15,20 @@ return new class extends Migration
      * rate (when two lines share a unit, the later one); rooms of active
      * short-term rentals take an equal share of the rental's rent, the last
      * room taking what rounding leaves. Units under no agreement keep the
-     * rent they have.
+     * rent they have. A leftover bed line (from a database where beds were
+     * not converted) sets its room's rent, at the rate times the beds taken
+     * when that count is still kept; any other unknown unit type is skipped.
      */
     public function up(): void
     {
         $today = now()->toDateString();
-        $columns = ['room' => ['rooms', 'room_id'], 'apartment' => ['apartments', 'apartment_id'], 'shop' => ['shops', 'shop_id']];
+        $columns = ['room' => ['rooms', 'room_id'], 'bed' => ['rooms', 'room_id'], 'apartment' => ['apartments', 'apartment_id'], 'shop' => ['shops', 'shop_id']];
+        $hasQuantity = Schema::hasColumn('contract_lines', 'quantity');
+        $selects = ['contract_lines.unit_type', 'contract_lines.room_id', 'contract_lines.apartment_id', 'contract_lines.shop_id', 'contract_lines.monthly_rate'];
+
+        if ($hasQuantity) {
+            $selects[] = 'contract_lines.quantity';
+        }
 
         DB::table('contract_lines')
             ->join('contracts', 'contracts.id', '=', 'contract_lines.contract_id')
@@ -28,13 +37,23 @@ return new class extends Migration
             ->whereDate('contract_lines.end_date', '>=', $today)
             ->orderBy('contract_lines.start_date')
             ->orderBy('contract_lines.id')
-            ->get(['contract_lines.unit_type', 'contract_lines.room_id', 'contract_lines.apartment_id', 'contract_lines.shop_id', 'contract_lines.monthly_rate'])
-            ->each(function (object $line) use ($columns) {
+            ->get($selects)
+            ->each(function (object $line) use ($columns, $hasQuantity) {
+                if (! isset($columns[$line->unit_type])) {
+                    return;
+                }
+
                 [$table, $column] = $columns[$line->unit_type];
 
-                if ($line->{$column} !== null) {
-                    DB::table($table)->where('id', $line->{$column})->update(['monthly_rent' => $line->monthly_rate]);
+                if ($line->{$column} === null) {
+                    return;
                 }
+
+                $rent = $line->unit_type === 'bed' && $hasQuantity
+                    ? round((float) $line->monthly_rate * max(1, (int) $line->quantity), 2)
+                    : $line->monthly_rate;
+
+                DB::table($table)->where('id', $line->{$column})->update(['monthly_rent' => $rent]);
             });
 
         DB::table('room_rentals')
