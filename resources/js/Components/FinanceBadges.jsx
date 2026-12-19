@@ -47,7 +47,8 @@ import {
  * Each kind of money movement in the payments overview: its icon, its
  * colour (fixed per kind, so a filter never repaints the others) and the
  * page that lists it. A property's own expenses and income are the
- * "other" bucket of their side.
+ * "other" bucket of their side; the income reports take the bills out of
+ * the expenses (`bill`).
  */
 export const CASH_CATEGORIES = {
     client_payment: { icon: FileSignatureIcon, color: 'var(--cash-clients)', routeName: 'payments.index' },
@@ -58,6 +59,7 @@ export const CASH_CATEGORIES = {
     maintenance_contract: { icon: FileStackIcon, color: 'var(--cash-contracts)', routeName: 'cheques.index' },
     salary: { icon: UsersRoundIcon, color: 'var(--cash-salaries)', routeName: 'salaries.index' },
     other_payment: { icon: ReceiptIcon, color: 'var(--cash-other)', routeName: null },
+    bill: { icon: ZapIcon, color: 'var(--cash-utilities)', routeName: null },
     commission: { icon: PercentIcon, color: 'var(--cash-commission)', routeName: 'commissions.index' },
     deposit: { icon: ShieldCheckIcon, color: 'var(--cash-deposit)', routeName: 'deposits.index' },
     extra_income: { icon: BadgePercentIcon, color: 'var(--cash-extra-income)', routeName: 'extra-incomes.index' },

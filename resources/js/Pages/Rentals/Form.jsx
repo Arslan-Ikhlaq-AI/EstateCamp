@@ -4,6 +4,7 @@ import { METHOD_ICONS, useRentalPlace } from '@/Components/FinanceBadges';
 import { ChoiceField, FormSection, MoneyField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import RenterFields, { renterValues } from '@/Components/RenterFields';
+import { VatSection, YearlyVatFields } from '@/Components/VatFields';
 import { evenShares } from '@/Pages/Contracts/Partials/rent';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -13,6 +14,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
+import { rentalVatYears, vatPayload, vatTypeOf, yearlyVatValues } from '@/lib/vat';
 import { Head, useForm } from '@inertiajs/react';
 import { BanknoteIcon, Building2Icon, CalendarRangeIcon, CheckIcon, ClockIcon, DoorOpenIcon, InfoIcon, LayersIcon, ListChecksIcon, LockIcon, UserRoundIcon, WalletIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
@@ -43,10 +45,9 @@ function standardRent(rooms) {
  * ended, and what that comes to for each room. Any deposit is shown on its
  * own: it is not part of the rent.
  */
-function AtAGlance({ data, currency, isEdit, roomCount }) {
+function AtAGlance({ data, vatRate, currency, isEdit, roomCount }) {
     const { t, formatMoney } = useTranslation();
-    const rent = withVat(amount(data.monthly_rent), data.vat_rate);
-    const vatRate = amount(data.vat_rate);
+    const rent = withVat(amount(data.monthly_rent), vatRate);
     const deposit = amount(data.security_deposit);
     const isPaidNow = !isEdit && data.first_payment === 'now';
 
@@ -280,7 +281,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
 
     const form = useForm(
         isEdit
-            ? { ...rental.form, security_deposit: rental.form.security_deposit || '', ...extraPaymentValues(rental.commission, rental.deposit) }
+            ? { ...rental.form, security_deposit: rental.form.security_deposit || '', ...extraPaymentValues(rental.commission, rental.deposit), ...yearlyVatValues(rental.vat) }
             : {
                   ...renterValues(clients, idTypes, defaults?.client_type ?? 'company', defaults?.client_id ?? null),
                   property_id: defaults?.property_id ?? properties[0]?.id ?? null,
@@ -291,6 +292,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                   people_count: sleepsOf(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
                   security_deposit: '',
                   ...extraPaymentValues(),
+                  ...yearlyVatValues(),
                   first_payment: 'now',
                   payment_method: paymentMethods[0] ?? null,
                   payment_reference: '',
@@ -302,12 +304,18 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
               },
     );
     const { data, setData, errors, processing } = form;
+    const vatYears = rentalVatYears(data);
+    const isVatOnTop = vatTypeOf(data, vatYears) === 'on_top';
+    // VAT adds to the rent only when it is charged on top of it. Once rent has been paid, that stays as it is.
+    const vatRate = isVatOnTop ? data.vat_rate : 0;
+    const isRentLocked = isEdit && !rental.canChangeRent;
+    const vatTypes = isRentLocked ? (Number(rental.form.vat_rate) > 0 ? ['on_top'] : ['none', 'percentage', 'amount']) : ['none', 'percentage', 'amount', 'on_top'];
     const title = isEdit ? t('finance.rentals.form.editTitle', { number: rental.number }) : t('finance.rentals.form.title');
     const rooms = properties.find((property) => property.id === data.property_id)?.rooms ?? [];
     const bind = (field) => ({ id: field, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
     const roomsError = errors.room_ids ?? Object.entries(errors).find(([key]) => key.startsWith('room_ids.'))?.[1];
     const chosenRent = standardRent(rooms.filter((room) => data.room_ids.includes(room.id)));
-    const paidNow = withVat(amount(data.monthly_rent), data.vat_rate);
+    const paidNow = withVat(amount(data.monthly_rent), vatRate);
     const isPaidByCheque = data.payment_method === 'cheque';
     const isPaidByTransfer = data.payment_method === 'bank_transfer';
     const methodHint = { cash: 'cashHint', cheque: 'chequeHint' }[data.payment_method];
@@ -356,7 +364,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
 
     // Photos of how the commission or deposit was paid only travel by POST, so a change posts as a PUT.
     const submit = () => {
-        form.transform((values) => (isEdit ? { ...values, _method: 'put' } : values));
+        form.transform((values) => ({ ...values, vat_rate: vatRate, ...vatPayload(values, vatYears), ...(isEdit ? { _method: 'put' } : {}) }));
         form.post(isEdit ? route('rentals.update', rental.id) : route('rentals.store'));
     };
 
@@ -372,7 +380,7 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                 submitLabel={isEdit ? t('finance.rentals.form.saveChanges') : t('finance.rentals.form.save')}
                 processing={processing}
                 onSubmit={submit}
-                aside={<AtAGlance data={data} currency={currency} isEdit={isEdit} roomCount={isEdit ? rental.rooms.length : data.room_ids.length} />}
+                aside={<AtAGlance data={data} vatRate={amount(vatRate)} currency={currency} isEdit={isEdit} roomCount={isEdit ? rental.rooms.length : data.room_ids.length} />}
             >
                 {!isEdit && <RenterSection clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />}
 
@@ -415,17 +423,6 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                             description={chosenRent !== '' ? t('finance.rentals.form.rentHint', { amount: formatMoney(chosenRent, currency) }) : undefined}
                         />
                         <TextField
-                            {...bind('vat_rate')}
-                            type="number"
-                            inputMode="decimal"
-                            min={0}
-                            max={100}
-                            step="0.01"
-                            label={t('finance.rentals.form.vatRate')}
-                            description={t('finance.rentals.form.vatHint')}
-                            disabled={isEdit && !rental.canChangeRent}
-                        />
-                        <TextField
                             {...bind('people_count')}
                             onChange={(value) => {
                                 setPeopleTyped(true);
@@ -439,6 +436,24 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                         />
                     </FieldGroup>
                 </FormSection>
+
+                <VatSection>
+                    <YearlyVatFields data={data} setData={setData} errors={errors} years={vatYears} currency={currency} types={vatTypes}>
+                        {isVatOnTop && (
+                            <TextField
+                                {...bind('vat_rate')}
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                max={100}
+                                step="0.01"
+                                label={t('vat.form.percentage')}
+                                disabled={isRentLocked}
+                                className="sm:max-w-40"
+                            />
+                        )}
+                    </YearlyVatFields>
+                </VatSection>
 
                 <ExtraPaymentFields
                     data={data}

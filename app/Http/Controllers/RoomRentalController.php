@@ -168,6 +168,8 @@ class RoomRentalController extends Controller
 
             $rental->syncCommission($request->commissionTerms(), $request->user());
             $rental->syncDeposit($request->depositTerms(), $request->user());
+            $rental->syncVat($request->rentVatTerms(), $request->user());
+            $rental->commission()->first()?->syncVat($request->vatTerms('commission_'), $request->user());
             $rental->syncInvoices();
 
             return $rental;
@@ -211,6 +213,7 @@ class RoomRentalController extends Controller
                 'createdAt' => $roomRental->created_at?->toDateString(),
                 'depositStanding' => $roomRental->depositStanding(),
                 ...ExtraPaymentController::ofAgreement($roomRental),
+                'vat' => $roomRental->vatDetails(),
                 'otherPaid' => $roomRental->paidFor('other'),
                 'canChangeRent' => ! $roomRental->payments->contains(fn (RentalPayment $payment) => $payment->purpose === 'rent' && ! $payment->isVoid()),
             ],
@@ -250,6 +253,7 @@ class RoomRentalController extends Controller
                 ...self::listDetails($roomRental, $roomRental->rentStanding()),
                 'canChangeRent' => ! $roomRental->payments()->where('purpose', 'rent')->where('status', 'cleared')->exists(),
                 'occupants' => $roomRental->occupants()->count(),
+                'vat' => $roomRental->vatDetails(),
                 'form' => [
                     'start_date' => $roomRental->start_date->toDateString(),
                     'monthly_rent' => (float) $roomRental->monthly_rent,
@@ -294,6 +298,8 @@ class RoomRentalController extends Controller
             }
             $roomRental->syncCommission($request->commissionTerms(), $request->user());
             $roomRental->syncDeposit($request->depositTerms(), $request->user());
+            $roomRental->syncVat($request->rentVatTerms(), $request->user());
+            $roomRental->commission()->first()?->syncVat($request->vatTerms('commission_'), $request->user());
             $roomRental->syncInvoices();
         });
 

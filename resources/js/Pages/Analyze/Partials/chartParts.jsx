@@ -16,26 +16,29 @@ export function useSources() {
 }
 
 /**
- * Where revenue comes from, as one ramp of the brand blue, strongest for
- * client contracts (the main money) and palest for property income.
- * Validated as an ordinal ramp in both themes; on the dark theme the ramp
- * runs the other way, so the strongest is the brightest.
+ * Where revenue comes from, each source in a brand colour of its own: royal
+ * for client contracts (the main money), cyan for short-term rentals, gold
+ * for property income. Validated together in both themes.
  */
 export const SOURCE_COLORS = {
-    contract_rent: 'var(--chart-4)',
-    short_term: 'var(--chart-1)',
-    property_income: 'var(--chart-context)',
-    extra_payments: 'var(--cash-deposit)',
+    contract_rent: 'var(--source-contracts)',
+    short_term: 'var(--source-short-term)',
+    property_income: 'var(--source-property)',
+    extra_payments: 'var(--source-extra)',
 };
+
+/** What was kept and what was lost, told apart by side of zero or a label too. */
+export const PROFIT = 'var(--chart-profit)';
+export const LOSS = 'var(--chart-loss)';
 
 /**
  * The ink of a figure set inside each source's fill: white or navy,
- * whichever reads best on it (by APCA) in each theme.
+ * whichever reads best on it.
  */
 export const SOURCE_INKS = {
-    contract_rent: 'fill-white dark:fill-[#070d33]',
-    short_term: 'fill-white',
-    property_income: 'fill-[#070d33] dark:fill-white',
+    contract_rent: 'fill-white',
+    short_term: 'fill-[#070d33]',
+    property_income: 'fill-[#070d33]',
     extra_payments: 'fill-white',
 };
 
@@ -100,35 +103,6 @@ export function useTimelineLabels(by, timeline) {
     }, [by, intl, crossesYear, formatDate]);
 }
 
-/**
- * A horizontal bar (or a segment of one) whose data end, on `side`, is
- * rounded 4px and whose base stays square. Recharts may hand over a
- * negative width when the axis runs right to left, so the box is
- * normalised first.
- */
-export function RoundedBar({ x, y, width, height, fill, side, stroke = 'var(--card)' }) {
-    const left = Math.min(x, x + width);
-    const right = Math.max(x, x + width);
-    const w = right - left;
-
-    if (w <= 0 || height <= 0) {
-        return null;
-    }
-
-    if (!side) {
-        return <rect x={left} y={y} width={w} height={height} fill={fill} stroke={stroke} strokeWidth={2} />;
-    }
-
-    const r = Math.min(4, w, height / 2);
-    const bottom = y + height;
-    const path =
-        side === 'right'
-            ? `M${left},${y} H${right - r} Q${right},${y} ${right},${y + r} V${bottom - r} Q${right},${bottom} ${right - r},${bottom} H${left} Z`
-            : `M${right},${y} H${left + r} Q${left},${y} ${left},${y + r} V${bottom - r} Q${left},${bottom} ${left + r},${bottom} H${right} Z`;
-
-    return <path d={path} fill={fill} stroke={stroke} strokeWidth={2} />;
-}
-
 function TooltipRow({ row, isStrong = false }) {
     return (
         <div className="flex items-center gap-2 leading-none">
@@ -190,21 +164,5 @@ export function SourcesTooltip({ active, payload, long, currency }) {
                 ...(step.previous === null || step.previous === undefined ? [] : [{ key: 'previous', label: t('analyze.columns.previous'), value: formatMoney(step.previous, currency) }]),
             ]}
         />
-    );
-}
-
-/**
- * A name on a bar chart's axis, cut short with an ellipsis so long
- * property names keep the bars in line.
- */
-export function NameTick({ x, y, payload, anchor = 'end', maxLength = 22 }) {
-    const name = String(payload.value);
-    const shown = name.length > maxLength ? `${name.slice(0, maxLength - 1)}…` : name;
-
-    return (
-        <text x={x} y={y} dy={4} textAnchor={anchor} className="fill-muted-foreground text-xs">
-            <title>{name}</title>
-            {shown}
-        </text>
     );
 }

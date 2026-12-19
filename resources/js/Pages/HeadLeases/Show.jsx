@@ -7,6 +7,7 @@ import PageHeader from '@/Components/PageHeader';
 import PropertyCover from '@/Components/PropertyCover';
 import RentFreeBanner from '@/Components/RentFreeBanner';
 import StatCard from '@/Components/StatCard';
+import VatCard from '@/Components/VatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -370,6 +371,8 @@ export default function Show({ lease, property, documents, stats, cheques, banks
                             ]}
                         />
                     </SectionCard>
+
+                    <VatCard vat={lease.vat} currency={currency} direction="out" />
 
                     {lease.securityDeposit > 0 && <DepositCard deposit={lease.deposit} amount={lease.securityDeposit} currency={currency} />}
 

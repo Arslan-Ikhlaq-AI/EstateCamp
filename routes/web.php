@@ -3,11 +3,11 @@
 use App\Http\Controllers\Admin\CompanyController as AdminCompanyController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DemoRequestController as AdminDemoRequestController;
+use App\Http\Controllers\Admin\MonthImportController as AdminMonthImportController;
 use App\Http\Controllers\Admin\SupportTicketController as AdminSupportTicketController;
 use App\Http\Controllers\AgreementMoneyController;
 use App\Http\Controllers\AnalyzeController;
 use App\Http\Controllers\ApartmentController;
-use App\Http\Controllers\CashReportController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ChequeController;
 use App\Http\Controllers\ChequeStatusController;
@@ -16,6 +16,8 @@ use App\Http\Controllers\CompanyOnboardingController;
 use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\CompanyUserController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\ContractNoticeAnswerController;
+use App\Http\Controllers\ContractNoticeController;
 use App\Http\Controllers\ContractReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExtraIncomeController;
@@ -33,6 +35,7 @@ use App\Http\Controllers\MaintenanceJobController;
 use App\Http\Controllers\MaintenanceReportController;
 use App\Http\Controllers\MaintenanceStatusController;
 use App\Http\Controllers\MaintenanceVisitController;
+use App\Http\Controllers\MonthDownloadController;
 use App\Http\Controllers\MyLeaveController;
 use App\Http\Controllers\OccupancyReportController;
 use App\Http\Controllers\OccupantController;
@@ -56,7 +59,6 @@ use App\Http\Controllers\QuotationWhatsappController;
 use App\Http\Controllers\ReceivablesReportController;
 use App\Http\Controllers\RegionalOfficeController;
 use App\Http\Controllers\RentalPaymentController;
-use App\Http\Controllers\RentCollectionReportController;
 use App\Http\Controllers\RoomAllocationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\RoomRentalController;
@@ -69,12 +71,14 @@ use App\Http\Controllers\StaffLeaveController;
 use App\Http\Controllers\StaffMemberController;
 use App\Http\Controllers\StaffPortalController;
 use App\Http\Controllers\StaffRoleController;
-use App\Http\Controllers\StandardRentReportController;
+use App\Http\Controllers\StandardReportController;
 use App\Http\Controllers\SummaryReportController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\TenantContractController;
 use App\Http\Controllers\UnitMoveController;
 use App\Http\Controllers\UtilityBillController;
+use App\Http\Controllers\VatController;
+use App\Http\Controllers\VatReportController;
 use App\Models\Company;
 use App\Models\MaintenanceContract;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
@@ -109,11 +113,18 @@ Route::get('w/{company:slug}', fn (Company $company) => to_route('login', ['work
 // A quotation's PDF, opened by the customer from the link they were sent, without signing in.
 Route::get('q/{token}', [QuotationSendController::class, 'open'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('quotations.public');
 
+// Where a client answers the email about their contract ending, without signing in.
+Route::controller(ContractNoticeAnswerController::class)->prefix('contract-renewal/{token}')->where(['token' => '[A-Za-z0-9]{40}'])->group(function () {
+    Route::get('/', 'show')->middleware('throttle:60,1')->name('contract-notices.show');
+    Route::post('/', 'store')->middleware('throttle:20,1')->name('contract-notices.store');
+});
+
 // Everything a signed-in user opens. Each route is refused to anyone without
 // a permission that opens it, as config/permissions.php lists them.
 Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     // Anyone who may not see the dashboard is sent on from here to a page they may open.
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
+    Route::get('month-download/{month}', MonthDownloadController::class)->where('month', '\d{4}-(0[1-9]|1[0-2])')->name('month-download');
 
     // Each staff member's own attendance and pay.
     Route::get('my', [StaffPortalController::class, 'index'])->name('my.index');
@@ -156,8 +167,9 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::put('configuration/regional-offices/{regionalOffice}', [RegionalOfficeController::class, 'update'])->name('configuration.regional-offices.update');
     Route::delete('configuration/regional-offices/{regionalOffice}', [RegionalOfficeController::class, 'destroy'])->name('configuration.regional-offices.destroy');
 
-    // How each property earns over a period, charted.
+    // How each property earns over a period, charted, and one chart again for dates of its own.
     Route::get('analyze', AnalyzeController::class)->name('analyze');
+    Route::get('analyze/{section}', [AnalyzeController::class, 'chart'])->whereIn('section', AnalyzeController::SECTIONS)->name('analyze.chart');
 
     Route::resource('properties', PropertyController::class)->except(['destroy'])->whereNumber('property');
     Route::get('properties/{property}/allocation', [RoomAllocationController::class, 'show'])->whereNumber('property')->name('properties.allocation');
@@ -211,6 +223,10 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::resource('extra-incomes', ExtraIncomeController::class)->only(['index', 'create', 'store', 'edit', 'update'])->parameters(['extra-incomes' => 'extraIncome'])->whereNumber('extraIncome');
     Route::post('extra-incomes/{extraIncome}/status', [ExtraIncomeController::class, 'changeStatus'])->whereNumber('extraIncome')->name('extra-incomes.status');
     Route::get('extra-incomes/{extraIncome}/invoice', [ExtraIncomeController::class, 'invoice'])->whereNumber('extraIncome')->name('extra-incomes.invoice');
+
+    // VAT: what was collected with the money coming in and paid to landlords, and when.
+    Route::get('vat', [VatController::class, 'index'])->name('vat.index');
+    Route::put('vat/{vatEntry}', [VatController::class, 'update'])->whereNumber('vatEntry')->name('vat.update');
     Route::resource('rooms', RoomController::class)->except(['destroy']);
     Route::resource('apartments', ApartmentController::class)->except(['destroy']);
     Route::resource('shops', ShopController::class)->except(['destroy']);
@@ -230,6 +246,9 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::post('contracts/{contract}/activate', [ContractController::class, 'activate'])->name('contracts.activate');
     Route::post('contracts/{contract}/terminate', [ContractController::class, 'terminate'])->name('contracts.terminate');
     Route::post('contracts/{contract}/renew', [ContractController::class, 'renew'])->name('contracts.renew');
+    Route::post('contracts/{contract}/notices', [ContractNoticeController::class, 'store'])->middleware('throttle:30,1')->name('contracts.notices.store');
+    Route::post('contracts/{contract}/notices/link', [ContractNoticeController::class, 'link'])->middleware('throttle:30,1')->name('contracts.notices.link');
+    Route::post('contracts/{contract}/notices/answer', [ContractNoticeController::class, 'answer'])->name('contracts.notices.answer');
     Route::post('contracts/{contract}/invoices', [InvoiceController::class, 'store'])->name('contracts.invoices.store');
     Route::post('contracts/{contract}/cheques', [ChequeController::class, 'scheduleContract'])->name('contracts.cheques.store');
     Route::get('invoices', [InvoiceController::class, 'index'])->name('invoices.index');
@@ -280,19 +299,10 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('reports/payments', [PaymentReportController::class, 'index'])->name('reports.payments');
     Route::get('reports/payments/download', [PaymentReportController::class, 'download'])->name('reports.payments.download');
     Route::get('reports/income', IncomeReportController::class)->name('reports.income');
-    Route::get('reports/cash', [CashReportController::class, 'index'])->name('reports.cash');
-    Route::get('reports/cash/download', [CashReportController::class, 'download'])->name('reports.cash.download');
-
-    // Rent on the day it was paid, and rent spread over the months it is for: from tenants (in) and to landlords (out).
-    Route::get('reports/rent-collection', [RentCollectionReportController::class, 'index'])->defaults('flow', 'in')->name('reports.rent_collection');
-    Route::get('reports/rent-collection/download', [RentCollectionReportController::class, 'download'])->defaults('flow', 'in')->name('reports.rent_collection.download');
-    Route::get('reports/standard-rent', [StandardRentReportController::class, 'index'])->defaults('flow', 'in')->name('reports.standard_rent');
-    Route::get('reports/standard-rent/download', [StandardRentReportController::class, 'download'])->defaults('flow', 'in')->name('reports.standard_rent.download');
-    Route::get('reports/landlord-rent-paid', [RentCollectionReportController::class, 'index'])->defaults('flow', 'out')->name('reports.landlord_rent_paid');
-    Route::get('reports/landlord-rent-paid/download', [RentCollectionReportController::class, 'download'])->defaults('flow', 'out')->name('reports.landlord_rent_paid.download');
-    Route::get('reports/standard-landlord-rent', [StandardRentReportController::class, 'index'])->defaults('flow', 'out')->name('reports.standard_landlord_rent');
-    Route::get('reports/standard-landlord-rent/download', [StandardRentReportController::class, 'download'])->defaults('flow', 'out')->name('reports.standard_landlord_rent.download');
-
+    Route::get('reports/standard', [StandardReportController::class, 'index'])->name('reports.standard');
+    Route::get('reports/standard/download', [StandardReportController::class, 'download'])->name('reports.standard.download');
+    Route::get('reports/vat', [VatReportController::class, 'index'])->name('reports.vat');
+    Route::get('reports/vat/download', [VatReportController::class, 'download'])->name('reports.vat.download');
     Route::get('reports/receivables', ReceivablesReportController::class)->name('reports.receivables');
     Route::get('reports/contracts', [ContractReportController::class, 'index'])->name('reports.contracts');
     Route::get('reports/contracts/download', [ContractReportController::class, 'download'])->name('reports.contracts.download');
@@ -442,6 +452,14 @@ Route::middleware(['auth', 'verified', 'can:view-admin-dashboard'])->group(funct
     Route::get('/admin/companies', [AdminCompanyController::class, 'index'])->name('admin.companies.index');
     Route::get('/admin/companies/{company}', [AdminCompanyController::class, 'edit'])->whereNumber('company')->name('admin.companies.edit');
     Route::put('/admin/companies/{company}', [AdminCompanyController::class, 'update'])->whereNumber('company')->name('admin.companies.update');
+
+    // Putting a month a company downloaded back into it: the zip is sent in parts, checked, then imported.
+    Route::controller(AdminMonthImportController::class)->prefix('/admin/companies/{company}/import')->whereNumber('company')->name('admin.companies.import.')->group(function () {
+        Route::get('/', 'create')->name('create');
+        Route::post('/parts', 'storePart')->name('parts');
+        Route::post('/check', 'check')->name('check');
+        Route::post('/', 'store')->name('store');
+    });
 
     // The parent super admin working inside any company, and back in their own.
     Route::post('/admin/companies/{company}/open', [AdminCompanyController::class, 'open'])->whereNumber('company')->name('admin.companies.open');

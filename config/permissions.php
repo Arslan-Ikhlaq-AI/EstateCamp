@@ -62,11 +62,8 @@ $campWork = [
     'report_occupancy.view', 'report_maintenance.view',
 ];
 
-// Rent as it was paid and as it is spread over the months, from tenants and to landlords.
-$rentReports = ['rent_collection', 'standard_rent', 'landlord_rent_paid', 'standard_landlord_rent'];
-
-$reportPages = collect(['summary', 'payments', 'income', 'cash', 'receivables', 'contracts', 'occupancy', 'maintenance', 'salaries', ...$rentReports])->mapWithKeys(fn (string $report): array => [
-    "report_{$report}" => ['view' => in_array($report, ['cash', 'payments', 'contracts', 'occupancy', 'salaries', ...$rentReports], true) ? ["reports.{$report}", "reports.{$report}.download"] : ["reports.{$report}"]],
+$reportPages = collect(['summary', 'payments', 'income', 'standard', 'vat', 'receivables', 'contracts', 'occupancy', 'maintenance', 'salaries'])->mapWithKeys(fn (string $report): array => [
+    "report_{$report}" => ['view' => in_array($report, ['payments', 'standard', 'vat', 'contracts', 'occupancy', 'salaries'], true) ? ["reports.{$report}", "reports.{$report}.download"] : ["reports.{$report}"]],
 ])->all();
 
 return [
@@ -79,9 +76,11 @@ return [
         'overview' => [
             // The dashboard sends anyone without it to a page they may open, so it lists no route.
             'dashboard' => ['view' => []],
-            'analyze' => ['view' => ['analyze']],
+            'analyze' => ['view' => ['analyze', 'analyze.chart']],
             // Scout, the AI assistant that works through the company's MCP server.
             'assistant' => ['view' => ['assistant']],
+            // Everything recorded in one month, as a folder of spreadsheets, receipts and photos.
+            'month_download' => ['view' => ['month-download']],
         ],
 
         'properties' => [
@@ -117,7 +116,7 @@ return [
                 'view' => ['contracts.index', 'contracts.show', 'properties.tenant-contracts', 'commissions.proof', 'deposits.proof', 'commissions.settlements.proof', 'deposits.settlements.proof'],
                 // Renewing writes the next contract.
                 'create' => ['contracts.create', 'contracts.store', 'contracts.renew'],
-                'edit' => ['contracts.edit', 'contracts.update', 'contracts.activate', 'properties.allocation.move'],
+                'edit' => ['contracts.edit', 'contracts.update', 'contracts.activate', 'contracts.notices.store', 'contracts.notices.link', 'contracts.notices.answer', 'properties.allocation.move'],
                 'terminate' => ['contracts.terminate'],
             ],
             'individuals' => [
@@ -233,6 +232,11 @@ return [
             ],
             'salaries' => [
                 'view' => ['salaries.index'],
+            ],
+            // The VAT within the money coming in and paid to landlords, and the day each year's was received or paid.
+            'vat' => [
+                'view' => ['vat.index'],
+                'edit' => ['vat.update'],
             ],
             // Each meter's monthly electricity and water bill, on its own page and on a property's payments page.
             'utility_bills' => [
@@ -361,8 +365,7 @@ return [
     | would reach past the user's camps.
     */
     'company_wide' => [
-        'payments_overview', 'report_payments', 'report_income', 'report_cash', 'report_summary', 'report_contracts',
-        'report_rent_collection', 'report_standard_rent', 'report_landlord_rent_paid', 'report_standard_landlord_rent',
+        'month_download', 'payments_overview', 'report_payments', 'report_income', 'report_standard', 'report_vat', 'report_summary', 'report_contracts',
         'company_profile', 'maintenance_statuses', 'maintenance_categories', 'cheque_statuses', 'staff_roles',
         'regional_offices', 'users',
     ],

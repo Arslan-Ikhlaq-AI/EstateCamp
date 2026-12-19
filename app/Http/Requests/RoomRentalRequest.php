@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesExtraPayments;
+use App\Http\Requests\Concerns\ValidatesVat;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Room;
@@ -27,7 +28,7 @@ use Illuminate\Validation\Validator;
  */
 class RoomRentalRequest extends CompanyScopedRequest
 {
-    use ValidatesExtraPayments;
+    use ValidatesExtraPayments, ValidatesVat;
 
     protected ?string $recordParameter = 'roomRental';
 
@@ -41,10 +42,12 @@ class RoomRentalRequest extends CompanyScopedRequest
         $terms = [
             'start_date' => ['required', 'date'],
             'monthly_rent' => ['required', 'numeric', 'gt:0', 'max:10000000'],
-            'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'vat_rate' => [Rule::requiredIf($this->input('vat_type') === 'on_top'), 'nullable', 'numeric', 'min:0', 'max:100'],
             'people_count' => ['required', 'integer', 'min:1', 'max:10000', $this->notFewerThanOccupants()],
             'security_deposit' => ['nullable', 'numeric', 'min:0', 'max:10000000'],
             ...$this->extraPaymentRules(),
+            ...$this->yearlyVatRules(canBeOnTop: true),
+            ...$this->vatRules('commission_'),
         ];
 
         if ($this->route('roomRental')) {
@@ -167,7 +170,21 @@ class RoomRentalRequest extends CompanyScopedRequest
     }
 
     /**
-     * The rental's terms as the model fills them.
+     * The rental's VAT as HasVat::syncVat() takes it. Sent with only a
+     * `vat_rate`, it is charged on top of the rent.
+     *
+     * @return array{basis: ?string, rate: mixed, years: list<array{amount?: mixed, settled_on?: mixed}>}
+     */
+    public function rentVatTerms(): array
+    {
+        $terms = $this->yearlyVatTerms();
+
+        return [...$terms, 'basis' => $terms['basis'] ?? ((float) $this->validated('vat_rate') > 0 ? 'on_top' : null)];
+    }
+
+    /**
+     * The rental's terms as the model fills them. VAT adds to the rent only
+     * when it is charged on top of it.
      *
      * @return array<string, mixed>
      */
@@ -175,7 +192,7 @@ class RoomRentalRequest extends CompanyScopedRequest
     {
         return [
             'monthly_rent' => $this->validated('monthly_rent'),
-            'vat_rate' => $this->validated('vat_rate') ?? 0,
+            'vat_rate' => in_array($this->validated('vat_type'), [null, 'on_top'], true) ? ($this->validated('vat_rate') ?? 0) : 0,
             'people_count' => $this->validated('people_count'),
             'security_deposit' => $this->validated('security_deposit') ?? 0,
             'start_date' => Carbon::parse($this->validated('start_date'))->toDateString(),
@@ -214,6 +231,7 @@ class RoomRentalRequest extends CompanyScopedRequest
             'payment_front_image' => 'photo of the payment',
             'payment_back_image' => 'back of the cheque',
             ...$this->extraPaymentAttributes(),
+            ...$this->vatAttributes(),
         ];
     }
 

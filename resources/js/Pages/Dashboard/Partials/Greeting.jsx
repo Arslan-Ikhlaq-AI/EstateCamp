@@ -43,9 +43,9 @@ function FactIcon({ icon: Icon, className }) {
  * The top of the dashboard, plain on the page: today's date, the greeting
  * and the portfolio in a few words; beside them the box to ask ECScout, the
  * AI assistant, for those who have it, exactly as long as the row of
- * shortcuts under it.
+ * shortcuts under it. Anything in `children` goes under the portfolio.
  */
-export default function Greeting({ summary, attentionCount }) {
+export default function Greeting({ summary, attentionCount, children }) {
     const { t, formatLongDate, formatPercent } = useTranslation();
     const can = useCan();
     const canOpenLink = useCanOpen();
@@ -96,6 +96,7 @@ export default function Greeting({ summary, attentionCount }) {
                         </li>
                     )}
                 </ul>
+                {children}
             </div>
 
             <div className="flex min-w-0 flex-col gap-5 sm:w-fit lg:shrink-0">

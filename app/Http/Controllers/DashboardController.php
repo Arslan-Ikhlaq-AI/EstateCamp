@@ -10,6 +10,7 @@ use App\Models\Company;
 use App\Models\Contract;
 use App\Models\Invoice;
 use App\Models\MaintenanceVisit;
+use App\Models\MonthDownload;
 use App\Models\Payment;
 use App\Models\Property;
 use App\Models\PropertyDocument;
@@ -126,6 +127,10 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'company' => $this->companyDetails($company),
+            'monthDownload' => $user->can('month_download.view') ? [
+                'current' => $company->localNow()->format('Y-m'),
+                'offered' => MonthDownload::monthToOffer($company, $user),
+            ] : null,
             'summary' => [
                 'properties' => $properties->count(),
                 'rooms' => $rooms->count(),

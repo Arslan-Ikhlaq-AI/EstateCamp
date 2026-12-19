@@ -8,6 +8,8 @@ use App\Models\Property;
 use App\Models\PropertyIncome;
 use App\Models\Room;
 use App\Models\RoomRental;
+use App\Models\VatEntry;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -67,3 +69,33 @@ Artisan::command('invoices:issue {--all : Also go over ended rentals, property i
 })->purpose('Invoice each month of rent begun on the short-term rentals, and with --all every property income, commission and deposit not yet invoiced');
 
 Schedule::command('invoices:issue')->dailyAt('00:20');
+
+Artisan::command('vat:refresh {--all : Also list the VAT already charged on top of the rent of contracts and rentals that have none listed, such as after an upgrade}', function () {
+    $refreshed = 0;
+    $added = 0;
+
+    foreach (VatEntry::YEARLY_KINDS as $kind) {
+        Relation::getMorphedModel($kind)::query()->whereHas('vatEntries')->each(function ($agreement) use (&$refreshed) {
+            $agreement->refreshVat();
+            $refreshed++;
+        });
+    }
+
+    if ($this->option('all')) {
+        $charging = [
+            Contract::query()->whereHas('lines', fn ($lines) => $lines->where('vat_rate', '>', 0)),
+            RoomRental::query()->where('vat_rate', '>', 0),
+        ];
+
+        foreach ($charging as $agreements) {
+            $agreements->whereDoesntHave('vatEntries')->get()->each(function ($agreement) use (&$added) {
+                $agreement->syncVat(['basis' => 'on_top']);
+                $added++;
+            });
+        }
+    }
+
+    $this->info("VAT is up to date for {$refreshed} agreement(s)".($this->option('all') ? ", and was added for {$added}." : '.'));
+})->purpose('Add the year just begun to the VAT of short-term rentals, and with --all list the VAT already charged on top of rent');
+
+Schedule::command('vat:refresh')->dailyAt('00:25');

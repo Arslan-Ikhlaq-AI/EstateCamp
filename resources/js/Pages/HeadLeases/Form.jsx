@@ -3,10 +3,12 @@ import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextF
 import FormShell from '@/Components/FormShell';
 import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
 import RentFreeFields from '@/Components/RentFreeFields';
+import { VatSection, YearlyVatFields } from '@/Components/VatFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { chequePayload, emptyChequeEntry, initialChequeEntries, planLeaseCheques, scheduleRows } from '@/lib/cheques';
+import { leaseVatYears, vatPayload, yearlyVatValues } from '@/lib/vat';
 import { Head, useForm } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { ActivityIcon, CalendarRangeIcon, FilePlusIcon, FileTextIcon, HandshakeIcon, NotebookPenIcon, PiggyBankIcon, WalletCardsIcon } from 'lucide-react';
@@ -68,6 +70,7 @@ function initialData(lease, prefill, landlords) {
         payments_per_year: source.payments_per_year ?? 4,
         security_deposit: source.security_deposit ?? '',
         ...depositPaymentValues(lease),
+        ...yearlyVatValues(source.vat),
         notice_period_days: source.notice_period_days ?? 90,
         status: source.status ?? 'draft',
         notes: source.notes ?? '',
@@ -124,7 +127,7 @@ export default function Form({
     const bind = (field) => ({ id: field, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
 
     const submit = () => {
-        form.transform((values) => ({ ...values, cheques: chequePayload(chequeRows(values)), ...(isEditing ? { _method: 'put' } : {}) }));
+        form.transform((values) => ({ ...values, cheques: chequePayload(chequeRows(values)), ...vatPayload(values, leaseVatYears(values)), ...(isEditing ? { _method: 'put' } : {}) }));
         form.post(isEditing ? route('head-leases.update', lease.id) : route('head-leases.store'), { forceFormData: true });
     };
 
@@ -187,6 +190,10 @@ export default function Form({
                         />
                     </FieldGroup>
                 </FormSection>
+
+                <VatSection direction="out">
+                    <YearlyVatFields data={data} setData={setData} errors={errors} years={leaseVatYears(data)} currency={currency} direction="out" />
+                </VatSection>
 
                 <FormSection title={t('leasing.deposit.title')} icon={PiggyBankIcon} description={t('leasing.deposit.description')}>
                     <LeaseDepositFields data={data} setData={setData} errors={errors} currency={currency} banks={banks} saved={lease} />

@@ -57,11 +57,7 @@ trait ReadsAgreements
         $inPeriod = $period['from'] === null && $period['to'] === null ? $money : $this->agreementMoney($company, $period);
         $next = $this->nextCheques($company);
 
-        return collect()
-            ->concat($this->clientContracts($company, $propertyId))
-            ->concat($this->shortTermRentals($company, $propertyId))
-            ->concat($this->landlordLeases($company, $propertyId))
-            ->concat($this->maintenanceContracts($company, $propertyId))
+        return $this->agreementRows($company, $propertyId)
             ->map(function (array $agreement) use ($money, $inPeriod, $next) {
                 ['kind' => $kind, 'id' => $id, 'share' => $share] = $agreement;
                 $moved = round(($money[$kind][$id] ?? 0) * $share, 2);
@@ -85,6 +81,21 @@ trait ReadsAgreements
                 ];
             })
             ->values();
+    }
+
+    /**
+     * Every agreement of the company, or those at `$propertyId`, with its
+     * dates and what it is worth, before any money paid on it is read.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    protected function agreementRows(Company $company, ?int $propertyId = null): Collection
+    {
+        return collect()
+            ->concat($this->clientContracts($company, $propertyId))
+            ->concat($this->shortTermRentals($company, $propertyId))
+            ->concat($this->landlordLeases($company, $propertyId))
+            ->concat($this->maintenanceContracts($company, $propertyId));
     }
 
     /**

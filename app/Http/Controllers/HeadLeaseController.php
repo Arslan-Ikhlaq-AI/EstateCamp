@@ -29,7 +29,7 @@ class HeadLeaseController extends Controller
     /**
      * Lease fields set by hand rather than mass assigned.
      */
-    private const RELATION_FIELDS = ['property_id', 'landlord_id', 'renewed_from_id', 'landlord_mode', 'new_landlord', 'documents'];
+    private const RELATION_FIELDS = ['property_id', 'landlord_id', 'renewed_from_id', 'landlord_mode', 'new_landlord', 'documents', 'vat_type', 'vat_percentage', 'vat_years'];
 
     /**
      * List the company's head leases with what has been paid and when the next cheque is due.
@@ -92,6 +92,7 @@ class HeadLeaseController extends Controller
                 'start_date' => $start->toDateString(),
                 'end_date' => $start->copy()->addMonthsNoOverflow($termMonths)->subDay()->toDateString(),
                 'status' => 'draft',
+                'vat' => $renewing->vatToCarry(),
             ];
         }
 
@@ -124,6 +125,7 @@ class HeadLeaseController extends Controller
 
             $lease->syncCheques($request->chequeEntries(), $request->user());
             $lease->recordDeposit($request->depositPayment());
+            $lease->syncVat($request->yearlyVatTerms(), $request->user());
             $lease->syncPropertyLease();
             $this->addDocuments($lease, $request);
 
@@ -167,6 +169,7 @@ class HeadLeaseController extends Controller
                 ...self::leaseDetails($headLease),
                 'securityDeposit' => $headLease->security_deposit === null ? null : (float) $headLease->security_deposit,
                 'deposit' => $headLease->depositDetails(),
+                'vat' => $headLease->vatDetails(),
                 'noticePeriodDays' => $headLease->notice_period_days,
                 'notes' => $headLease->notes,
                 'landlord' => [
@@ -218,6 +221,7 @@ class HeadLeaseController extends Controller
                 'start_date' => $headLease->start_date->toDateString(),
                 'end_date' => $headLease->end_date->toDateString(),
                 ...$headLease->depositDetails(),
+                'vat' => $headLease->vatDetails(),
                 'hasLockedCheques' => $headLease->cheques()->whereNotIn('status', Cheque::EDITABLE_STATUSES)->exists(),
                 'cheques' => $headLease->cheques()->whereNull('replaces_id')->with('chequeStatus:id,name,slug,color,stage')->get()->map(fn (Cheque $cheque) => ChequeController::formDetails($cheque)),
             ],
@@ -244,6 +248,7 @@ class HeadLeaseController extends Controller
             $rebuilt = $headLease->syncCheques($request->chequeEntries(), $request->user());
 
             $headLease->recordDeposit($request->depositPayment());
+            $headLease->syncVat($request->yearlyVatTerms(), $request->user());
             $headLease->syncPropertyLease();
             $this->addDocuments($headLease, $request);
 

@@ -126,9 +126,31 @@ trait ReadsUnitOccupancy
 
             return [
                 'month' => $month->format('Y-m'),
-                'occupied' => $units->filter(fn (array $unit) => collect($unit['spells'])->contains(fn (array $spell) => $spell[0] <= $on && ($spell[1] ?? $on) >= $on))->count(),
+                'occupied' => $this->unitsLetOn($units, $on),
             ];
         }, range(0, $count - 1));
+    }
+
+    /**
+     * How many of `$units` an agreement held on the day `$on`.
+     *
+     * @param  Collection<int, array<string, mixed>>  $units
+     */
+    protected function unitsLetOn(Collection $units, string $on): int
+    {
+        $let = 0;
+
+        foreach ($units as $unit) {
+            foreach ($unit['spells'] as [$first, $last]) {
+                if ($first <= $on && ($last ?? $on) >= $on) {
+                    $let++;
+
+                    break;
+                }
+            }
+        }
+
+        return $let;
     }
 
     /**

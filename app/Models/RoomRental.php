@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasBillingStatement;
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasExtraPayments;
+use App\Models\Concerns\HasVat;
 use App\Models\Concerns\LimitedToCamps;
 use App\Models\Concerns\SharesRentEvenly;
 use Carbon\CarbonImmutable;
@@ -58,7 +59,7 @@ use Illuminate\Validation\ValidationException;
 class RoomRental extends Model
 {
     /** @use HasFactory<RoomRentalFactory> */
-    use HasBillingStatement, HasDocumentNumber, HasExtraPayments, HasFactory, LimitedToCamps, SharesRentEvenly;
+    use HasBillingStatement, HasDocumentNumber, HasExtraPayments, HasFactory, HasVat, LimitedToCamps, SharesRentEvenly;
 
     public const NUMBER_PREFIX = 'RNT';
 
@@ -190,6 +191,32 @@ class RoomRental extends Model
         }
 
         return $periods;
+    }
+
+    /**
+     * Each year begun since the rental started, twelve months of rent or
+     * fewer when the renter has moved out. A running rental counts the
+     * whole of its current year.
+     *
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, base: float, on_top: float}>
+     */
+    protected function vatYears(): array
+    {
+        $start = $this->start_date->toImmutable();
+        $begun = $start->gt(today()) ? 1 : intdiv((int) $start->diffInMonths(today()), 12) + 1;
+        $months = array_slice($this->rentPeriods($start->addMonthsNoOverflow(12 * $begun)->subDay()), 0, 12 * $begun);
+
+        return array_map(fn (array $year) => [
+            'start' => $year[0]['start'],
+            'end' => end($year)['end'],
+            'base' => round(array_sum(array_column($year, 'rent')), 2),
+            'on_top' => round(array_sum(array_column($year, 'vat')), 2),
+        ], array_chunk($months, 12));
+    }
+
+    protected function vatCounts(): bool
+    {
+        return true;
     }
 
     /**

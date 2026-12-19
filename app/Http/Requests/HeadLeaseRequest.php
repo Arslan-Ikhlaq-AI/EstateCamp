@@ -6,6 +6,7 @@ use App\Http\Requests\Concerns\ValidatesChequeSchedule;
 use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
 use App\Http\Requests\Concerns\ValidatesNewLandlord;
 use App\Http\Requests\Concerns\ValidatesRentFreeMonths;
+use App\Http\Requests\Concerns\ValidatesVat;
 use App\Models\HeadLease;
 use App\Models\PropertyDocument;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -14,7 +15,7 @@ use Illuminate\Validation\Validator;
 
 class HeadLeaseRequest extends CompanyScopedRequest
 {
-    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesRentFreeMonths;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesRentFreeMonths, ValidatesVat;
 
     protected ?string $recordParameter = 'head_lease';
 
@@ -67,6 +68,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             'documents.*.notes' => ['nullable', 'string', 'max:2000'],
             ...$this->chequeRules(),
             ...$this->depositRules(),
+            ...$this->yearlyVatRules(),
         ];
     }
 
@@ -128,6 +130,7 @@ class HeadLeaseRequest extends CompanyScopedRequest
             ...$this->rentFreeAttributes(),
             ...$this->chequeAttributes(),
             ...$this->depositAttributes(),
+            ...$this->vatAttributes(),
         ];
     }
 }

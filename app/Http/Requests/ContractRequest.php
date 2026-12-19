@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesChequeSchedule;
 use App\Http\Requests\Concerns\ValidatesExtraPayments;
+use App\Http\Requests\Concerns\ValidatesVat;
 use App\Models\Apartment;
 use App\Models\Client;
 use App\Models\Contract;
@@ -29,7 +30,7 @@ use Illuminate\Validation\Validator;
  */
 class ContractRequest extends CompanyScopedRequest
 {
-    use ValidatesChequeSchedule, ValidatesExtraPayments;
+    use ValidatesChequeSchedule, ValidatesExtraPayments, ValidatesVat;
 
     protected ?string $recordParameter = 'contract';
 
@@ -74,6 +75,8 @@ class ContractRequest extends CompanyScopedRequest
             'documents.*.notes' => ['nullable', 'string', 'max:2000'],
             ...$this->chequeRules(),
             ...$this->extraPaymentRules(),
+            ...$this->yearlyVatRules(canBeOnTop: true),
+            ...$this->vatRules('commission_'),
         ];
     }
 
@@ -305,6 +308,7 @@ class ContractRequest extends CompanyScopedRequest
             'lines.*.end_date' => 'line end date',
             ...$this->chequeAttributes(),
             ...$this->extraPaymentAttributes(),
+            ...$this->vatAttributes(),
         ];
     }
 

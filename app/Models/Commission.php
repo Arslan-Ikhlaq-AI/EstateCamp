@@ -6,6 +6,8 @@ use App\Models\Concerns\ComesWithAgreement;
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasOneInvoice;
 use App\Models\Concerns\HasSettlements;
+use App\Models\Concerns\HasVat;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\CommissionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -25,7 +27,7 @@ use Illuminate\Database\Eloquent\Model;
 class Commission extends Model
 {
     /** @use HasFactory<CommissionFactory> */
-    use ComesWithAgreement, HasDocumentNumber, HasFactory, HasOneInvoice, HasSettlements;
+    use ComesWithAgreement, HasDocumentNumber, HasFactory, HasOneInvoice, HasSettlements, HasVat;
 
     public const NUMBER_PREFIX = 'CM';
 
@@ -45,6 +47,24 @@ class Commission extends Model
             'received_on' => 'date',
             'cheque_date' => 'date',
         ];
+    }
+
+    /**
+     * The whole commission, with its VAT received when the commission is.
+     *
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, base: float, settled_on: ?CarbonImmutable}>
+     */
+    protected function vatYears(): array
+    {
+        $receivedOn = $this->status === 'pending' ? null : $this->received_on?->toImmutable();
+        $day = $receivedOn ?? CarbonImmutable::parse($this->created_at ?? today())->startOfDay();
+
+        return [['start' => $day, 'end' => $day, 'base' => (float) $this->amount, 'settled_on' => $receivedOn]];
+    }
+
+    protected function vatCounts(): bool
+    {
+        return $this->status !== 'cancelled';
     }
 
     /**

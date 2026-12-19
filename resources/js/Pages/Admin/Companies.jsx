@@ -4,25 +4,26 @@ import { ListEmpty } from '@/Components/RecordList';
 import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useTranslation } from '@/hooks/use-translation';
 import { Head, Link } from '@inertiajs/react';
-import { Building2Icon, ChevronRightIcon, LayoutGridIcon, PowerOffIcon, ToggleRightIcon, UsersRoundIcon } from 'lucide-react';
+import { ArchiveRestoreIcon, Building2Icon, ChevronRightIcon, LayoutGridIcon, PowerOffIcon, ToggleRightIcon, UsersRoundIcon } from 'lucide-react';
 import CompanyMark from './Partials/CompanyMark';
 
 /**
  * One company in the list: who it is, its users, how many of its pages are
- * on, and the way to its pages.
+ * on, and the ways to its pages and to importing a month it downloaded.
  */
 function CompanyRow({ company }) {
     const { t, tOr, formatNumber } = useTranslation();
     const on = company.pages - company.disabled;
 
     return (
-        <li>
+        <li className="flex flex-col transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:pe-5 lg:pe-6">
             <Link
                 href={route('admin.companies.edit', company.id)}
-                className="group flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:flex-row sm:items-center sm:gap-5 sm:px-5 lg:px-6"
+                className="group flex min-w-0 flex-1 flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-5 sm:px-5 lg:px-6"
             >
                 <span className="flex min-w-0 flex-1 items-center gap-3">
                     <CompanyMark company={company} />
@@ -54,6 +55,10 @@ function CompanyRow({ company }) {
                     <ChevronRightIcon className="size-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5" />
                 </span>
             </Link>
+            <Button variant="soft" size="sm" nativeButton={false} className="max-sm:mx-4 max-sm:mb-3.5" render={<Link href={route('admin.companies.import.create', company.id)} />}>
+                <ArchiveRestoreIcon data-icon="inline-start" />
+                {t('monthImport.button')}
+            </Button>
         </li>
     );
 }

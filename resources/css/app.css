@@ -298,8 +298,14 @@
     --chart-5: #1cb5e0;
     /* Context series beside chart-1 (same hue, validated as an ordinal pair). */
     --chart-context: #6cb8e2;
-    /* Losses against chart-1's gains: the red pole of the diverging pair. */
+    /* Profit and loss: the teal and red poles of a diverging pair, told apart by colour-blind readers too. */
+    --chart-profit: #0d9488;
     --chart-loss: #d03b3b;
+    /* Where revenue comes from: royal, cyan, gold and berry, validated together for colour-blind readers. */
+    --source-contracts: #2554c7;
+    --source-short-term: #1cb5e0;
+    --source-property: #eda100;
+    --source-extra: #b0417a;
     /* Money by where it comes from or goes, validated together for colour-blind readers (light surface). */
     --cash-in: #0e7fb8;
     --cash-out: #eda100;
@@ -383,7 +389,12 @@
     --chart-4: #5cc2ec;
     --chart-5: #1cb5e0;
     --chart-context: #25557f;
+    --chart-profit: #14a394;
     --chart-loss: #e66767;
+    --source-contracts: #4a72e8;
+    --source-short-term: #22a9cf;
+    --source-property: #c98500;
+    --source-extra: #d06a9e;
     --cash-in: #2897cb;
     --cash-out: #c98500;
     --cash-clients: #3987e5;

@@ -159,6 +159,7 @@ class PropertyController extends Controller
         $contractModels = $this->contracts($property, $mayViewClientCheques);
         $contracts = $contractModels->map(fn (Contract $contract) => [
             ...ContractController::listDetails($contract),
+            'notice' => ContractNoticeController::ofContract($contract),
             'people' => $contract->peopleAt($property->id),
             'cheques' => $mayViewClientCheques ? $contract->cheques->map(fn (Cheque $cheque) => ChequeController::details($cheque))->all() : null,
             'chequeSummary' => $mayViewClientCheques ? TenantContractController::chequeSummary($contract->cheques) : null,
@@ -243,6 +244,7 @@ class PropertyController extends Controller
                 'lease_end_date' => ($lease?->end_date ?? $property->lease_end_date)?->toDateString(),
                 ...($lease?->only(PropertyRequest::LEASE_TERMS) ?? []),
                 ...($lease?->depositDetails() ?? []),
+                'vat' => $lease?->vatDetails(),
                 'lease' => $lease ? [
                     'id' => $lease->id,
                     'number' => $lease->lease_number,
@@ -518,8 +520,9 @@ class PropertyController extends Controller
         return Contract::query()
             ->whereHas('lines', $here)
             ->with([
-                'client:id,name,client_type',
+                'client:id,name,client_type,email',
                 'lines' => $here,
+                ...ContractNoticeController::relations(),
                 ...($withCheques ? ['cheques' => fn (MorphMany $cheques) => ChequeController::scheduleOrder($cheques)] : []),
             ])
             ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
@@ -537,7 +540,7 @@ class PropertyController extends Controller
      */
     private function propertyAttributes(PropertyRequest $request, Company $company): array
     {
-        $attributes = Arr::except($request->validated(), ['cover_image', 'documents', 'cheques', 'landlord_mode', 'new_landlord', 'units', 'unit_edits', 'removed_units', 'meters', ...PropertyRequest::LEASE_TERMS]);
+        $attributes = Arr::except($request->validated(), ['cover_image', 'documents', 'cheques', 'landlord_mode', 'new_landlord', 'units', 'unit_edits', 'removed_units', 'meters', ...PropertyRequest::LEASE_TERMS, ...PropertyRequest::VAT_FIELDS]);
 
         if ($request->validated('landlord_mode') === 'new') {
             $attributes['landlord_id'] = $company->landlords()->create($request->validated('new_landlord'))->id;
@@ -562,6 +565,7 @@ class PropertyController extends Controller
 
         $lease = $property->syncHeadLease($request->safe()->only(PropertyRequest::LEASE_TERMS), $request->chequeEntries(), $request->user());
         $lease->recordDeposit($request->depositPayment());
+        $lease->syncVat($request->yearlyVatTerms(), $request->user());
 
         return $lease;
     }

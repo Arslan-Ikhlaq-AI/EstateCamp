@@ -3,6 +3,7 @@ import ExtraPaymentFields, { extraPaymentValues } from '@/Components/ExtraPaymen
 import { FormSection, MoneyField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
 import RenterFields, { renterValues } from '@/Components/RenterFields';
+import { VatSection, YearlyVatFields } from '@/Components/VatFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { FieldGroup } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { addDays, chequePayload, emptyChequeEntry, initialChequeEntries, monthsBetween, planContractCheques, scheduleRows } from '@/lib/cheques';
+import { contractVatYears, vatPayload, yearlyVatValues } from '@/lib/vat';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { DetailList } from '@/Components/DetailCards';
 import { ContractStatusBadge, PartyTypeBadge } from '@/Components/LeasingBadges';
@@ -50,6 +52,7 @@ function initialData(contract, clientId, clients, idTypes) {
             payment_terms_days: 7,
             security_deposit: '',
             ...extraPaymentValues(),
+            ...yearlyVatValues(),
             monthly_rent: '',
             signed_on: '',
             notes: '',
@@ -76,6 +79,7 @@ function initialData(contract, clientId, clients, idTypes) {
         payment_terms_days: contract.payment_terms_days,
         security_deposit: contract.security_deposit ?? '',
         ...extraPaymentValues(contract.commission, contract.deposit),
+        ...yearlyVatValues(contract.vat),
         monthly_rent: contract.monthly_rent,
         signed_on: contract.signed_on ?? '',
         notes: contract.notes ?? '',
@@ -198,6 +202,10 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
     const pricedLines = (values) => shareRent(values.lines, values.monthly_rent);
     const chequeRows = (values) => scheduleRows(planContractCheques({ ...values, lines: pricedLines(values) }), values.cheques, contract?.cheques ?? [], isKept);
     const rows = chequeRows(data);
+    // Until units are chosen, the whole rent stands in for their shares.
+    const vatYears = (values) => contractVatYears({ ...values, lines: values.lines.length > 0 ? pricedLines(values) : [{ monthly_rate: values.monthly_rent }] });
+    const yearsOfVat = vatYears(data);
+    const hasVatOnTop = yearsOfVat.some((year) => year.onTop > 0);
     const standard = standardTotal(data.lines, properties);
     const sleeps = sleepsTotal(data.lines, properties);
     const perYear = Number(data.payments_per_year) || 12;
@@ -248,6 +256,7 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                 end_date: line.end_date || values.end_date,
             })),
             cheques: chequePayload(chequeRows(values), { withCollected: true }),
+            ...vatPayload(values, vatYears(values)),
             ...(isEditing ? { _method: 'put' } : {}),
         }));
 
@@ -398,6 +407,17 @@ export default function Form({ contract, clientId, currency, clients, idTypes, d
                         )}
                     </FieldGroup>
                 </FormSection>
+
+                <VatSection>
+                    <YearlyVatFields
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                        years={yearsOfVat}
+                        currency={currency}
+                        types={['none', 'percentage', 'amount', ...(hasVatOnTop || data.vat_type === 'on_top' ? ['on_top'] : [])]}
+                    />
+                </VatSection>
 
                 <ExtraPaymentFields
                     data={data}

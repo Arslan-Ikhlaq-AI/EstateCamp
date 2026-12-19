@@ -6,6 +6,7 @@ use App\Models\Concerns\HasBillingStatement;
 use App\Models\Concerns\HasCheques;
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasExtraPayments;
+use App\Models\Concerns\HasVat;
 use App\Models\Concerns\LimitedToCamps;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -54,7 +55,7 @@ use Illuminate\Validation\ValidationException;
 class Contract extends Model
 {
     /** @use HasFactory<ContractFactory> */
-    use HasBillingStatement, HasCheques, HasDocumentNumber, HasExtraPayments, HasFactory, LimitedToCamps, SoftDeletes;
+    use HasBillingStatement, HasCheques, HasDocumentNumber, HasExtraPayments, HasFactory, HasVat, LimitedToCamps, SoftDeletes;
 
     public const NUMBER_PREFIX = 'CTR';
 
@@ -66,6 +67,11 @@ class Contract extends Model
      * How many payments a year a contract can be paid in.
      */
     public const PAYMENTS_PER_YEAR = HeadLease::PAYMENTS_PER_YEAR;
+
+    /**
+     * A contract finishing within this many days can have its client emailed, to ask whether they continue.
+     */
+    public const NOTICE_DAYS = 100;
 
     /**
      * Get the attributes that should be cast.
@@ -129,6 +135,17 @@ class Contract extends Model
     public function isEditable(): bool
     {
         return in_array($this->status, ['draft', 'active'], true);
+    }
+
+    /**
+     * Whether the contract is running, finishes within NOTICE_DAYS days and
+     * has no renewal yet, so its client can be asked what they want.
+     */
+    public function isFinishingSoon(): bool
+    {
+        return $this->status === 'active'
+            && $this->end_date->betweenIncluded(today(), today()->addDays(self::NOTICE_DAYS))
+            && $this->renewal === null;
     }
 
     /**
@@ -212,9 +229,21 @@ class Contract extends Model
      */
     public function plannedChequeAmount(CarbonImmutable $from, CarbonImmutable $to): float
     {
-        $total = 0.0;
+        return round(array_sum($this->rentBetween($this->lines, $from, $to)), 2);
+    }
 
-        foreach ($this->lines as $line) {
+    /**
+     * The rent of `$lines` from `$from` to `$to`, and the VAT charged on top of it.
+     *
+     * @param  Collection<int, ContractLine>  $lines
+     * @return array{rent: float, vat: float}
+     */
+    private function rentBetween(Collection $lines, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $rent = 0.0;
+        $vat = 0.0;
+
+        foreach ($lines as $line) {
             $lineFrom = $line->start_date->gt($from) ? $line->start_date->toImmutable() : $from;
             $lineTo = $line->end_date->lt($to) ? $line->end_date->toImmutable() : $to;
 
@@ -223,10 +252,39 @@ class Contract extends Model
             }
 
             $amount = round((float) $line->monthly_rate * $lineFrom->floatDiffInMonths($lineTo->addDay()), 2);
-            $total += $amount + round($amount * (float) $line->vat_rate / 100, 2);
+            $rent += $amount;
+            $vat += round($amount * (float) $line->vat_rate / 100, 2);
         }
 
-        return round($total, 2);
+        return ['rent' => round($rent, 2), 'vat' => round($vat, 2)];
+    }
+
+    /**
+     * Each contract year's rent, up to the day it was terminated. Lines are
+     * read afresh and from every camp, as they may have just been saved.
+     *
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, base: float, on_top: float}>
+     */
+    protected function vatYears(): array
+    {
+        $lines = $this->lines()->withoutGlobalScope('camps')->get();
+        $end = $this->terminated_on?->lt($this->end_date) ? $this->terminated_on : $this->end_date;
+
+        return array_map(function (array $year) use ($lines) {
+            ['rent' => $rent, 'vat' => $vat] = $this->rentBetween($lines, ...$year);
+
+            return ['start' => $year[0], 'end' => $year[1], 'base' => $rent, 'on_top' => $vat];
+        }, Cheque::yearlyPeriods($this->start_date, $end, 1));
+    }
+
+    protected function vatCounts(): bool
+    {
+        return $this->status !== 'draft';
+    }
+
+    protected function vatPropertyId(): ?int
+    {
+        return $this->extraPaymentPropertyId();
     }
 
     /**
@@ -509,6 +567,8 @@ class Contract extends Model
             foreach ($this->lines as $line) {
                 $line->replicate()->forceFill(['contract_id' => $renewal->id, 'start_date' => $start, 'end_date' => $end])->save();
             }
+
+            $renewal->carryVatFrom($this);
 
             return $renewal;
         });
@@ -961,6 +1021,24 @@ class Contract extends Model
     public function renewal(): HasOne
     {
         return $this->hasOne(Contract::class, 'renewed_from_id');
+    }
+
+    /**
+     * The emails asking the client whether they continue or terminate.
+     *
+     * @return HasMany<ContractNotice, $this>
+     */
+    public function notices(): HasMany
+    {
+        return $this->hasMany(ContractNotice::class);
+    }
+
+    /**
+     * @return HasOne<ContractNotice, $this>
+     */
+    public function latestNotice(): HasOne
+    {
+        return $this->hasOne(ContractNotice::class)->latestOfMany();
     }
 
     /**

@@ -1,9 +1,11 @@
 import { ChequePhotoInput } from '@/Components/ChequeScheduleFields';
 import { ChoiceField, FormSection, MoneyField, TextField } from '@/Components/FormFields';
+import { SingleVatFields } from '@/Components/VatFields';
 import { FieldDescription, FieldGroup } from '@/components/ui/field';
 import { Separator } from '@/components/ui/separator';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
+import { singleVatValues } from '@/lib/vat';
 import { BanknoteIcon, ClockIcon, HandCoinsIcon, LandmarkIcon, ScrollTextIcon } from 'lucide-react';
 
 const round2 = (value) => Math.round(value * 100) / 100;
@@ -72,6 +74,7 @@ export function extraPaymentValues(commission = null, deposit = null) {
         commission_payment: paymentChoice(commission),
         ...chequeValues('commission', commission),
         ...noPhotos('commission'),
+        ...singleVatValues(commission?.vat, 'commission_'),
         deposit_payment: paymentChoice(deposit),
         ...chequeValues('deposit', deposit),
         ...noPhotos('deposit'),
@@ -173,6 +176,7 @@ export default function ExtraPaymentFields({ data, setData, errors, currency, co
             <FieldGroup className="grid gap-4 sm:grid-cols-2">
                 <ChoiceField
                     {...bind('commission_type')}
+                    onChange={(value) => setData((current) => ({ ...current, commission_type: value, ...(value === 'none' ? { commission_vat_type: 'none' } : {}) }))}
                     label={t('extraPayments.form.commission.label')}
                     className="sm:col-span-2"
                     options={['none', 'percentage', 'amount'].map((value) => ({ value, label: t(`extraPayments.form.commission.${value}`) }))}
@@ -197,6 +201,17 @@ export default function ExtraPaymentFields({ data, setData, errors, currency, co
                         setData={setData}
                         errors={errors}
                         banksId="extra-payment-banks"
+                    />
+                )}
+                {hasCommission && (
+                    <SingleVatFields
+                        prefix="commission_"
+                        data={data}
+                        setData={setData}
+                        errors={errors}
+                        amount={type === 'percentage' ? worked : data.commission_amount}
+                        currency={currency}
+                        className="sm:col-span-2"
                     />
                 )}
                 {commission?.settled > 0 && (

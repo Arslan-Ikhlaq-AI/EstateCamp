@@ -13,6 +13,7 @@ import AttentionBoard from './Dashboard/Partials/AttentionBoard';
 import ChequesOverview from './Dashboard/Partials/ChequesOverview';
 import Greeting from './Dashboard/Partials/Greeting';
 import KpiCards from './Dashboard/Partials/KpiCards';
+import { MonthDownloadButton, MonthDownloadPrompt } from './Dashboard/Partials/MonthDownload';
 import RecentActivity from './Dashboard/Partials/RecentActivity';
 import TopDebtors from './Dashboard/Partials/TopDebtors';
 import { useAttention } from './Dashboard/Partials/use-attention';
@@ -34,7 +35,7 @@ function NoCompany() {
     );
 }
 
-export default function Dashboard({ company, summary, rent, finance, cheques, attention, visitAlerts, activity }) {
+export default function Dashboard({ company, monthDownload, summary, rent, finance, cheques, attention, visitAlerts, activity }) {
     const { t } = useTranslation();
     const board = useAttention(attention);
 
@@ -46,7 +47,11 @@ export default function Dashboard({ company, summary, rent, finance, cheques, at
                 <NoCompany />
             ) : (
                 <div className="flex flex-col gap-10 pt-2 lg:gap-14 lg:pt-6 [&_[data-slot=card]]:rounded-2xl [&_[data-slot=card]]:shadow-(--elevated-shadow) [&_[data-slot=card]:not([role=alert])]:ring-slate-900/[0.06] [&_[data-slot=card]]:lg:[--card-spacing:--spacing(5)] [&_a:hover>[data-slot=card]]:shadow-(--elevated-shadow-hover) [&_a:hover>[data-slot=card]]:ring-brand-blue/25 [&_[data-slot=card]]:transition-shadow [&_[data-slot=card]]:duration-300">
-                    <Greeting summary={summary} attentionCount={board.total} />
+                    <Greeting summary={summary} attentionCount={board.total}>
+                        {monthDownload && <MonthDownloadButton month={monthDownload.current} />}
+                    </Greeting>
+
+                    {monthDownload?.offered && <MonthDownloadPrompt month={monthDownload.offered} isLastDay={monthDownload.offered === monthDownload.current} />}
 
                     <VisitAlerts visits={visitAlerts} />
 

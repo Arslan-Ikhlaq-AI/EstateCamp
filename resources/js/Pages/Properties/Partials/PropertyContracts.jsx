@@ -1,4 +1,5 @@
 import ChequeSchedule from '@/Components/ChequeSchedule';
+import { ContractNoticeCell } from '@/Components/ContractNotice';
 import { SectionCard } from '@/Components/DetailCards';
 import { ContractStatusBadge, ToneBadge } from '@/Components/LeasingBadges';
 import { Button } from '@/components/ui/button';
@@ -90,6 +91,7 @@ function ContractRow({ contract, currency, chequeStatuses, banks, isOpen, onOpen
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-3 ps-12 lg:flex-nowrap lg:ps-0">
+                    <ContractNoticeCell contract={contract} withActions />
                     {hasCheques && (
                         <div className="flex items-center gap-2 sm:w-64">
                             <ChequeBar stages={contract.chequeSummary.stages} total={contract.cheques.filter((cheque) => cheque.status !== 'cancelled').length} />

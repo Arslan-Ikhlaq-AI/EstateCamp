@@ -4,6 +4,7 @@ import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
 import PageHeader from '@/Components/PageHeader';
 import RentFreeFields from '@/Components/RentFreeFields';
+import { YearlyVatFields } from '@/Components/VatFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -48,6 +49,7 @@ import RequiredDocuments, { hasFile } from './Partials/RequiredDocuments';
 import { emptyRemovedUnits, emptyUnitEdits, newUnitCount, removedUnitCount, unitEditsPayload } from './Partials/SavedUnits';
 import UnitBatches, { emptyUnits } from './Partials/UnitBatches';
 import { unitCount, unitNumbers } from '@/lib/unitNumbering';
+import { leaseVatYears, vatPayload, yearlyVatValues } from '@/lib/vat';
 
 
 const PROPERTY_FIELDS = {
@@ -139,6 +141,7 @@ function initialData(property, landlords, requiredTypes, defaultLocation) {
         landlord_mode: property && (property.landlord_id || landlords.length > 0) ? 'existing' : 'new',
         new_landlord: emptyLandlord(),
         ...depositPaymentValues(property),
+        ...yearlyVatValues(property?.vat),
         meters: initialMeters(property?.meters),
         units: emptyUnits(),
         unit_edits: emptyUnitEdits(),
@@ -204,6 +207,7 @@ const STEP_FIELDS = {
     lease: [
         'lease_start_date', 'lease_end_date', 'rent_free_months', 'rent_free_at', 'ejari_number', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days', 'cheques',
         'deposit_method', 'deposit_cheque_number', 'deposit_bank_name', 'deposit_cheque_date', 'deposit_front_image', 'deposit_back_image',
+        'vat_type', 'vat_percentage', 'vat_years',
     ],
 };
 
@@ -233,7 +237,7 @@ function stepStates(data, errors, requiredTypes, defaults) {
             removedUnitCount(data.removed_units) > 0,
         documents: data.documents.some(hasFile) || data.documents.length > requiredTypes.length,
         meters: data.meters.some(isFilledMeter),
-        lease: isEntered(STEP_FIELDS.lease.filter((field) => field !== 'cheques')),
+        lease: isEntered(STEP_FIELDS.lease.filter((field) => !['cheques', 'vat_years'].includes(field))),
     };
     const isDone = {
         basics: Boolean(data.name && data.code),
@@ -290,7 +294,7 @@ export default function Form({
     const { data, setData, errors, processing } = form;
     const isLeased = data.ownership_type === 'leased';
     const steps = STEPS.filter((step) => isLeased || !step.leasedOnly);
-    const states = stepStates(data, errors, requiredDocumentTypes, { ...PROPERTY_FIELDS, ...defaultLocation, ...depositPaymentValues() });
+    const states = stepStates(data, errors, requiredDocumentTypes, { ...PROPERTY_FIELDS, ...defaultLocation, ...depositPaymentValues(), ...yearlyVatValues() });
     const current = useCurrentStep(steps.map((step) => step.key));
     const [showMoreLocation, setShowMoreLocation] = useState(() => EXTRA_LOCATION_FIELDS.some((field) => data[field]));
 
@@ -351,6 +355,7 @@ export default function Form({
         form.transform((values) => ({
             ...values,
             cheques: values.ownership_type === 'leased' ? chequePayload(chequeRows(values)) : [],
+            ...(values.ownership_type === 'leased' ? vatPayload(values, leaseVatYears(leaseTerms(values))) : {}),
             unit_edits: unitEditsPayload(values.unit_edits, values.removed_units),
             ...(isEditing ? { _method: 'put' } : {}),
         }));
@@ -580,6 +585,14 @@ export default function Form({
                                         />
                                         <TextField {...bind('ejari_number')} label={t('leasing.common.ejariNumber')} optional />
                                     </FieldGroup>
+
+                                    <section className="flex flex-col gap-4 border-t pt-6">
+                                        <div className="flex flex-col gap-0.5">
+                                            <h3 className="text-sm font-bold">{t('vat.title')}</h3>
+                                            <p className="text-[0.8125rem] text-muted-foreground">{t('vat.form.description.out')}</p>
+                                        </div>
+                                        <YearlyVatFields data={data} setData={setData} errors={errors} years={leaseVatYears(leaseTerms(data))} currency={currency} direction="out" />
+                                    </section>
 
                                     <section className="flex flex-col gap-4 border-t pt-6">
                                         <div className="flex flex-col gap-0.5">

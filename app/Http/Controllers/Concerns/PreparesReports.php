@@ -56,4 +56,16 @@ trait PreparesReports
 
         return array_map(fn (int $offset) => $end->subMonthsNoOverflow($count - 1 - $offset)->format('Y-m'), range(0, $count - 1));
     }
+
+    /**
+     * The months (`Y-m`) from the one `$from` falls in to `$to`'s.
+     *
+     * @return list<string>
+     */
+    protected function monthsOver(string $from, string $to): array
+    {
+        $count = ((int) substr($to, 0, 4) - (int) substr($from, 0, 4)) * 12 + (int) substr($to, 5, 2) - (int) substr($from, 5, 2) + 1;
+
+        return $this->monthsEndingWith($to, $count);
+    }
 }

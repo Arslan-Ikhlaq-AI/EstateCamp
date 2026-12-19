@@ -1,93 +1,95 @@
 import ChangeBadge from '@/Components/ChangeBadge';
-import { Button } from '@/components/ui/button';
+import { usePeriodLabel } from '@/Components/PeriodFilter';
 import { Card } from '@/components/ui/card';
 import { ChartContainer, ChartTooltip } from '@/components/ui/chart';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuLabel,
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { Building2Icon, ChartColumnStackedIcon, ChevronDownIcon } from 'lucide-react';
+import { ActivityIcon, ChartColumnStackedIcon, HistoryIcon, TrophyIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts';
+import { loadingClass, useChartFilters } from './chartFilters';
 import { ColumnSegment, SOURCE_COLORS, SOURCE_INKS, SourcesTooltip, useCompactNumber, useSources, useTimelineLabels } from './chartParts';
 
-function Figure({ label, value, color, children }) {
+/**
+ * A small figure in the card's header: what it is over the amount. Small
+ * desktops leave out the icon and any `isExtra` figure, so the header stays one line.
+ */
+function Figure({ icon: Icon, className, label, value, isExtra = false }) {
     return (
-        <div className="flex flex-col gap-0.5">
-            <span className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
-                {color && <span aria-hidden="true" className="size-2.5 rounded-full" style={{ backgroundColor: color }} />}
-                {label}
+        <div className={cn('flex items-center gap-2.5', isExtra && 'lg:max-2xl:hidden')}>
+            <span aria-hidden="true" className={cn('flex size-8 shrink-0 lg:max-2xl:hidden items-center justify-center rounded-lg', className)}>
+                <Icon className="size-4" />
             </span>
-            <span className="text-lg font-bold tracking-tight tabular-nums">{value}</span>
-            {children}
+            <div className="flex flex-col">
+                <dt className="text-xs text-slate-600 dark:text-muted-foreground">{label}</dt>
+                <dd className="font-display text-[0.9375rem] leading-tight font-extrabold tracking-[-0.02em] text-heading tabular-nums">{value}</dd>
+            </div>
         </div>
     );
 }
 
 /**
- * Which revenue the chart shows: every property together or one of them,
- * each with what it earned in the period.
+ * The figures beside the chart: the total with its change, then each source
+ * with its amount and share, which is the chart's legend.
  */
-function PropertyPicker({ focus, onChange, properties, totals }) {
-    const { t } = useTranslation();
-    const compact = useCompactNumber();
-    const chosen = properties.find((property) => String(property.id) === focus);
+function Summary({ figures, sources, previousLabel, currency }) {
+    const { t, formatCurrency, formatPercent } = useTranslation();
 
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" size="sm" className={cn('max-w-full font-semibold', chosen && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')} />}>
-                <Building2Icon data-icon="inline-start" className="text-brand-ink" />
-                <span dir="auto" className="max-w-52 truncate">
-                    {chosen?.name ?? t('analyze.columns.allProperties')}
-                </span>
-                <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-80 w-72">
-                <DropdownMenuGroup>
-                    <DropdownMenuLabel>{t('analyze.columns.choose')}</DropdownMenuLabel>
-                    <DropdownMenuRadioGroup value={chosen ? focus : 'all'} onValueChange={onChange}>
-                        <DropdownMenuRadioItem value="all">
-                            <span className="flex-1 font-medium">{t('analyze.columns.allProperties')}</span>
-                            <span className="text-xs text-muted-foreground tabular-nums">{compact.format(totals.revenue)}</span>
-                        </DropdownMenuRadioItem>
-                        <DropdownMenuSeparator />
-                        {properties.map((property) => (
-                            <DropdownMenuRadioItem key={property.id} value={String(property.id)}>
-                                <span dir="auto" className="min-w-0 flex-1 truncate">
-                                    {property.name}
-                                </span>
-                                <span className="text-xs text-muted-foreground tabular-nums">{compact.format(property.revenue)}</span>
-                            </DropdownMenuRadioItem>
-                        ))}
-                    </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="flex flex-col justify-center gap-4 border-b bg-linear-to-b from-blue-50/80 to-card px-(--card-spacing) py-4 lg:order-last lg:border-s lg:border-b-0 dark:from-brand-cyan/[0.07]">
+            <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-semibold text-slate-600 dark:text-muted-foreground">{t('analyze.columns.total')}</span>
+                <span className="font-display text-[1.625rem] leading-tight font-extrabold tracking-[-0.035em] text-heading tabular-nums">{formatCurrency(figures.revenue, currency)}</span>
+                <ChangeBadge current={figures.revenue} previous={figures.previous?.revenue} previousLabel={previousLabel} />
+            </div>
+
+            <ul className="flex flex-col gap-2.5">
+                {sources.map((source) => {
+                    const value = figures.sources[source];
+                    const share = figures.revenue > 0 ? (value / figures.revenue) * 100 : 0;
+
+                    return (
+                        <li key={source} className="flex flex-col gap-1.5">
+                            <span className="flex items-baseline gap-2 text-[0.8125rem]">
+                                <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: SOURCE_COLORS[source] }} />
+                                <span className="min-w-0 flex-1 truncate font-medium text-slate-700 dark:text-slate-300">{t(`analyze.sources.${source}`)}</span>
+                                <span className="font-bold text-heading tabular-nums">{formatCurrency(value, currency)}</span>
+                                <span className="min-w-9 text-end text-xs text-slate-600 tabular-nums dark:text-muted-foreground">{formatPercent(share)}</span>
+                            </span>
+                            <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-slate-200/70 dark:bg-white/10">
+                                <span
+                                    className="block h-full rounded-full transition-[width] duration-500"
+                                    style={{ width: `${Math.min(Math.max(share, 0), 100)}%`, backgroundColor: SOURCE_COLORS[source] }}
+                                />
+                            </span>
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
     );
 }
 
 /**
  * Revenue along the timeline as stacked columns, one part for each source
  * (client contracts, short-term rentals, extra income), for every property
- * together or the one chosen (`focus`, a property id or 'all'). Each column
+ * together or the one chosen. Each column
  * carries its total, the best one in gold, and parts big enough their own
- * amount when the column has more than one.
+ * amount when the column has more than one. The figures sit beside the
+ * chart, and its height follows the screen's, so on a desktop the whole card
+ * shows under the headline figures without scrolling.
  */
-export default function RevenueColumns({ id, timeline, by, totals, properties, focus, onFocusChange, previousLabel, currency }) {
+export default function RevenueColumns({ shared, currency }) {
+    const { data: money, property: chosen, filters, isLoading } = useChartFilters('money', shared);
+    const { timeline, by, totals, properties, previousPeriod } = money;
+    const { range } = usePeriodLabel();
+    const previousLabel = previousPeriod ? range(previousPeriod) : null;
     const sources = useSources();
     const { t, dir, isRtl, formatCurrency } = useTranslation();
     const { short, long } = useTimelineLabels(by, timeline);
     const compact = useCompactNumber();
     const isAnimated = useMemo(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches, []);
-    const figures = properties.find((property) => String(property.id) === focus) ?? totals;
+    const figures = properties.find((property) => String(property.id) === chosen) ?? totals;
     const data = timeline.map((step, index) => ({
         ...step,
         label: short(step),
@@ -128,37 +130,53 @@ export default function RevenueColumns({ id, timeline, by, totals, properties, f
     };
 
     return (
-        <Card id={id} className="min-w-0 scroll-mt-24 gap-0 py-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b px-(--card-spacing) py-3.5">
-                <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-brand-cyan to-brand-navy text-white shadow-sm rtl:bg-linear-to-bl">
-                    <ChartColumnStackedIcon className="size-4" />
+        <Card aria-busy={isLoading} className="min-w-0 gap-0 py-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-(--card-spacing) py-3">
+                <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-royal text-white shadow-md shadow-brand-royal/30 dark:bg-brand-cyan dark:text-brand-navy">
+                    <ChartColumnStackedIcon className="size-[1.125rem]" />
                 </span>
-                <h2 className="flex flex-wrap items-center gap-x-1.5 text-[0.9375rem] text-muted-foreground">
-                    <span className="font-heading font-semibold text-foreground">{t('analyze.columns.title')}</span>
+                <h2 className="flex flex-wrap items-baseline gap-x-1.5 text-[0.9375rem] text-slate-600 dark:text-muted-foreground">
+                    <span className="font-display text-[1.0625rem] font-extrabold tracking-[-0.02em] text-heading">{t('analyze.columns.title')}</span>
                     <span>{t(`analyze.columns.by.${by}`)}</span>
-                    <span>{t('analyze.columns.for')}</span>
                 </h2>
-                <PropertyPicker focus={focus} onChange={onFocusChange} properties={properties} totals={totals} />
+                {filters}
+                <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 lg:ms-auto">
+                    {figures.previous && (
+                        <Figure
+                            isExtra
+                            icon={HistoryIcon}
+                            className="bg-violet-100 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300"
+                            label={t('analyze.columns.previous')}
+                            value={formatCurrency(figures.previous.revenue, currency)}
+                        />
+                    )}
+                    <Figure
+                        icon={ActivityIcon}
+                        className="bg-blue-100 text-brand-royal dark:bg-brand-cyan/15 dark:text-brand-cyan"
+                        label={t('analyze.columns.average', { bucket })}
+                        value={formatCurrency(average, currency)}
+                    />
+                    {best !== null && (
+                        <Figure
+                            icon={TrophyIcon}
+                            className="bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-300"
+                            label={`${t('analyze.columns.best', { bucket })} · ${data[best].label}`}
+                            value={formatCurrency(data[best].total, currency)}
+                        />
+                    )}
+                </dl>
             </div>
 
-            <div className="flex flex-col gap-6 p-(--card-spacing)">
-                <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-                    <div className="flex flex-col gap-1">
-                        <span className="text-[0.8125rem] text-muted-foreground">{t('analyze.columns.total')}</span>
-                        <span className="font-heading text-3xl font-bold tracking-tight sm:text-[2.25rem] sm:leading-10">{formatCurrency(figures.revenue, currency)}</span>
-                        <ChangeBadge current={figures.revenue} previous={figures.previous?.revenue} previousLabel={previousLabel} />
-                    </div>
-                    {figures.previous && <Figure label={t('analyze.columns.previous')} value={formatCurrency(figures.previous.revenue, currency)} />}
-                    <Figure label={t('analyze.columns.average', { bucket })} value={formatCurrency(average, currency)} />
-                    {best !== null && (
-                        <Figure label={t('analyze.columns.best', { bucket })} value={formatCurrency(data[best].total, currency)} color="var(--gold)">
-                            <span className="text-xs text-muted-foreground">{long(data[best])}</span>
-                        </Figure>
-                    )}
-                </div>
+            <div className={cn('grid lg:grid-cols-[minmax(0,1fr)_19rem] 2xl:grid-cols-[minmax(0,1fr)_22rem]', loadingClass(isLoading))}>
+                <Summary
+                    figures={figures}
+                    sources={sources}
+                    previousLabel={previousLabel}
+                    currency={currency}
+                />
 
-                <div className="relative">
-                    <ChartContainer config={config} dir="ltr" className="aspect-auto h-80 w-full lg:h-96" initialDimension={{ width: 960, height: 384 }}>
+                <div className="relative min-w-0 px-(--card-spacing) py-4 lg:min-h-[clamp(15rem,calc(100svh-28rem),22rem)]">
+                    <ChartContainer config={config} dir="ltr" className="aspect-auto h-64 w-full lg:absolute lg:inset-x-(--card-spacing) lg:inset-y-4 lg:h-auto lg:w-auto" initialDimension={{ width: 960, height: 320 }}>
                         <BarChart accessibilityLayer data={data} margin={{ top: 24, left: 4, right: 4, bottom: 0 }} barCategoryGap="18%" maxBarSize={by === 'month' ? 76 : 44}>
                             <CartesianGrid vertical={false} />
                             <XAxis dataKey="label" reversed={isRtl} tickLine={false} axisLine={false} tickMargin={10} minTickGap={8} />
@@ -185,16 +203,6 @@ export default function RevenueColumns({ id, timeline, by, totals, properties, f
                         </p>
                     )}
                 </div>
-
-                <ul className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5">
-                    {sources.map((source) => (
-                        <li key={source} className="flex items-center gap-2 text-sm">
-                            <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: SOURCE_COLORS[source] }} />
-                            <span className="text-muted-foreground">{config[source].label}</span>
-                            <span className="font-semibold tabular-nums">{formatCurrency(figures.sources[source], currency)}</span>
-                        </li>
-                    ))}
-                </ul>
             </div>
         </Card>
     );

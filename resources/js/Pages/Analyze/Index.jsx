@@ -1,111 +1,165 @@
 import ChangeBadge from '@/Components/ChangeBadge';
-import { CASH_CATEGORIES } from '@/Components/FinanceBadges';
+import KpiCard from '@/Components/KpiCard';
 import PageHeader from '@/Components/PageHeader';
-import PeriodFilter, { usePeriodLabel } from '@/Components/PeriodFilter';
+import { usePeriodLabel } from '@/Components/PeriodFilter';
+import PropertyFilter from '@/Components/PropertyFilter';
 import { ListEmpty, NoCompany } from '@/Components/RecordList';
-import StatCard from '@/Components/StatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuLabel,
+    DropdownMenuRadioGroup,
+    DropdownMenuRadioItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
-import { Building2Icon, ChartNoAxesCombinedIcon, CoinsIcon, InfoIcon, PlusIcon, ReceiptIcon, ScaleIcon, TrophyIcon, ZapIcon } from 'lucide-react';
+import { Building2Icon, ChartNoAxesCombinedIcon, ChevronDownIcon, CoinsIcon, InfoIcon, PlusIcon, ReceiptIcon, ScaleIcon, TrophyIcon } from 'lucide-react';
 import { useState } from 'react';
-import MoneyMix from './Partials/MoneyMix';
-import ProfitByProperty from './Partials/ProfitByProperty';
+import DateRangeFilter from './Partials/DateRangeFilter';
+import MoneyFlow from './Partials/MoneyFlow';
+import PortfolioCharts from './Partials/PortfolioCharts';
+import ProfitChart from './Partials/ProfitChart';
 import PropertyRanking from './Partials/PropertyRanking';
-import PropertyTrends from './Partials/PropertyTrends';
-import RevenueByProperty from './Partials/RevenueByProperty';
 import RevenueColumns from './Partials/RevenueColumns';
-import { SOURCE_COLORS, useSources } from './Partials/chartParts';
+import StandardByMonth from './Partials/StandardByMonth';
+import { PageFiltersProvider } from './Partials/chartFilters';
 
-/**
- * What the company spends on its properties, in the colours and icons the
- * payments section gives the same money. The order keeps the violet of the
- * bills away from the grey of other payments, which sit too close on the
- * dark theme to touch round the donut.
- */
-const SPENDING = {
-    landlord: CASH_CATEGORIES.landlord_rent,
-    bills: CASH_CATEGORIES.maintenance,
-    contracts: CASH_CATEGORIES.maintenance_contract,
-    utilities: { icon: ZapIcon, color: 'var(--cash-utilities)' },
-    others: CASH_CATEGORIES.other_payment,
-    extra_paid_out: CASH_CATEGORIES.extra_paid_out,
-};
+/** A slim white track, as the period's, for the filters beside it. */
+const TRACK = 'h-10 rounded-xl bg-card shadow-[0_1px_2px_rgb(15_23_42/0.05)] ring-1 ring-slate-200 dark:bg-muted/60 dark:ring-white/10';
 
-const SOURCE_ICONS = {
-    contract_rent: CASH_CATEGORIES.client_payment.icon,
-    short_term: CASH_CATEGORIES.rental_payment.icon,
-    property_income: CASH_CATEGORIES.property_income.icon,
-    extra_payments: CASH_CATEGORIES.extra_paid_out.icon,
-};
-
-const PRESSED = 'aria-pressed:bg-primary aria-pressed:text-primary-foreground';
-
-const COLUMNS_ID = 'analyze-revenue-columns';
-
-/**
- * The filters over the whole page, in one row: the period, the kind of
- * property and how the timeline groups its days.
- */
-function Filters({ period, type, propertyTypes, by, buckets, onChange }) {
+/** The kind of property the page covers, all of them by default. */
+function TypePicker({ type, propertyTypes, onChange }) {
     const { t, formatNumber } = useTranslation();
+    const chosen = propertyTypes.find((option) => option.value === type);
 
     return (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
-            <PeriodFilter period={period} allowsAll={false} onChange={(value) => onChange({ period: value || undefined, by: undefined })} />
-
-            {propertyTypes.length > 1 && (
-                <div className="max-w-full overflow-x-auto">
-                    <ToggleGroup
-                        variant="outline"
-                        spacing={0}
-                        value={[type ?? 'all']}
-                        onValueChange={([value]) => value && onChange({ type: value === 'all' ? undefined : value })}
-                        aria-label={t('analyze.filters.type')}
-                    >
-                        <ToggleGroupItem value="all" className={PRESSED}>
-                            <Building2Icon data-icon="inline-start" />
-                            {t('analyze.filters.allTypes')}
-                        </ToggleGroupItem>
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                aria-label={t('analyze.filters.type')}
+                render={
+                    <Button
+                        variant="ghost"
+                        className={cn(TRACK, 'gap-2 px-3 text-[0.875rem] text-heading hover:bg-slate-50 hover:text-heading data-popup-open:bg-blue-50 dark:text-foreground dark:hover:bg-white/5')}
+                    />
+                }
+            >
+                <Building2Icon data-icon="inline-start" className="text-brand-royal dark:text-brand-cyan" />
+                {chosen?.label ?? t('analyze.filters.allTypes')}
+                <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuGroup>
+                    <DropdownMenuLabel>{t('analyze.filters.type')}</DropdownMenuLabel>
+                    <DropdownMenuRadioGroup value={type ?? 'all'} onValueChange={(value) => onChange({ type: value === 'all' ? undefined : value })}>
+                        <DropdownMenuRadioItem value="all">{t('analyze.filters.allTypes')}</DropdownMenuRadioItem>
                         {propertyTypes.map((option) => (
-                            <ToggleGroupItem key={option.value} value={option.value} className={cn('gap-2', PRESSED)}>
-                                {option.label}
-                                <span className="text-xs opacity-70 tabular-nums">{formatNumber(option.count)}</span>
-                            </ToggleGroupItem>
+                            <DropdownMenuRadioItem key={option.value} value={option.value}>
+                                <span className="flex-1">{option.label}</span>
+                                <span className="text-xs text-muted-foreground tabular-nums">{formatNumber(option.count)}</span>
+                            </DropdownMenuRadioItem>
                         ))}
-                    </ToggleGroup>
-                </div>
-            )}
-
-            {buckets.length > 1 && (
-                <div className="flex items-center gap-2 sm:ms-auto">
-                    <span className="text-sm text-muted-foreground">{t('analyze.filters.groupBy')}</span>
-                    <ToggleGroup variant="outline" spacing={0} value={[by]} onValueChange={([value]) => value && onChange({ by: value })} aria-label={t('analyze.filters.groupBy')}>
-                        {buckets.map((bucket) => (
-                            <ToggleGroupItem key={bucket} value={bucket} className={PRESSED}>
-                                {t(`analyze.filters.${bucket}`)}
-                            </ToggleGroupItem>
-                        ))}
-                    </ToggleGroup>
-                </div>
-            )}
-        </div>
+                    </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
-export default function Index({ company, period, through, isToDate, previousPeriod, by, buckets, type, propertyTypes, timeline, totals, properties, unlinked }) {
-    const sourceKinds = useSources();
+/**
+ * The filters over the whole page, beside its title: the dates, then the
+ * property, which every chart starts from, then the kind of property and
+ * how the timeline groups its days.
+ */
+function Filters({ period, property, properties, type, propertyTypes, by, buckets, onChange, onPropertyChange }) {
+    const { t } = useTranslation();
+
+    return (
+        <>
+            <DateRangeFilter period={period} onChange={(value) => onChange({ period: value === period.default ? undefined : value, by: undefined })} />
+            <div className="w-full sm:w-auto sm:[&_[data-slot=input-group]]:w-44 2xl:[&_[data-slot=input-group]]:w-64">
+                <PropertyFilter properties={properties} chosen={property} onChange={onPropertyChange} />
+            </div>
+            {propertyTypes.length > 1 && <TypePicker type={type} propertyTypes={propertyTypes} onChange={({ type }) => onChange({ type, property: undefined })} />}
+
+            {buckets.length > 1 && (
+                <ToggleGroup
+                    spacing={1}
+                    value={[by]}
+                    onValueChange={([value]) => value && onChange({ by: value })}
+                    aria-label={t('analyze.filters.groupBy')}
+                    className={cn(TRACK, 'p-1')}
+                >
+                    {buckets.map((bucket) => (
+                        <ToggleGroupItem
+                            key={bucket}
+                            value={bucket}
+                            className="h-8 rounded-lg px-3 text-[0.8125rem] font-semibold text-slate-600 aria-pressed:bg-brand-royal aria-pressed:text-white aria-pressed:hover:bg-brand-royal aria-pressed:hover:text-white dark:text-muted-foreground dark:aria-pressed:bg-brand-blue dark:aria-pressed:text-white"
+                        >
+                            {t(`analyze.filters.${bucket}`)}
+                        </ToggleGroupItem>
+                    ))}
+                </ToggleGroup>
+            )}
+        </>
+    );
+}
+
+/** The fourth headline figure: the property that earns the most, or where the one chosen comes among them. */
+function TopCard({ properties, chosen, totals, currency }) {
+    const { t, formatCurrency, formatNumber, formatPercent } = useTranslation();
+    const shareOf = (property) => `${formatCurrency(property.revenue, currency)} · ${t('analyze.stats.topShare', { percent: formatPercent((property.revenue / totals.revenue) * 100) })}`;
+
+    if (chosen) {
+        return (
+            <KpiCard
+                compact
+                icon={TrophyIcon}
+                tone="violet"
+                label={t('analyze.stats.place')}
+                value={chosen.revenue > 0 ? t('analyze.stats.placeOf', { place: formatNumber(properties.indexOf(chosen) + 1), total: formatNumber(properties.length) }) : '—'}
+                detail={chosen.revenue > 0 ? shareOf(chosen) : t('analyze.stats.noTop')}
+                href={route('properties.show', chosen.id)}
+            />
+        );
+    }
+
+    const top = properties[0]?.revenue > 0 ? properties[0] : null;
+
+    return (
+        <KpiCard
+            compact
+            icon={TrophyIcon}
+            tone="violet"
+            label={t('analyze.stats.top')}
+            value={
+                top ? (
+                    <span dir="auto" className="block truncate rtl:text-right">
+                        {top.name}
+                    </span>
+                ) : (
+                    '—'
+                )
+            }
+            detail={top ? shareOf(top) : t('analyze.stats.noTop')}
+            href={top ? route('properties.show', top.id) : undefined}
+        />
+    );
+}
+
+export default function Index({ company, type, propertyTypes, property, standard, charts, ...money }) {
     const { t, formatCurrency, formatDate, formatPercent } = useTranslation();
     const can = useCan();
     const { full, range } = usePeriodLabel();
     const [isLoading, setIsLoading] = useState(false);
-    const [focus, setFocus] = useState('all');
     const title = t('analyze.title');
 
     if (company === null) {
@@ -118,11 +172,16 @@ export default function Index({ company, period, through, isToDate, previousPeri
         );
     }
 
+    const { period, through, isToDate, previousPeriod, by, buckets, totals, properties } = money;
     const currency = company.currency;
+    // What the charts show until one is given dates or a property of its own.
+    const shared = { ...money, standard, charts };
     const previousLabel = previousPeriod ? range(previousPeriod) : null;
-    const top = properties[0]?.revenue > 0 ? properties[0] : null;
+    const chosen = properties.find(({ id }) => id === property);
+    const figures = chosen ?? totals;
     const earning = properties.filter((property) => property.revenue > 0).length;
     const isAhead = period.from > todayIso();
+    const compared = [previousLabel && t('analyze.comparedWith', { period: previousLabel }), isToDate && t('analyze.countedTo', { date: formatDate(through) })].filter(Boolean).join(' · ');
 
     const visit = (params) =>
         router.get(route('analyze'), { ...route().params, ...params }, {
@@ -132,34 +191,40 @@ export default function Index({ company, period, through, isToDate, previousPeri
             onFinish: () => setIsLoading(false),
         });
 
-    const toggleFocus = (id) => {
-        if (focus === String(id)) {
-            setFocus('all');
-
-            return;
-        }
-
-        setFocus(String(id));
-        document.getElementById(COLUMNS_ID)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    };
-
-    const sources = sourceKinds.map((source) => ({ key: source, label: t(`analyze.sources.${source}`), value: totals.sources[source], color: SOURCE_COLORS[source], icon: SOURCE_ICONS[source] }));
-    // Paid out of extra payments only for a company that counts them as revenue.
-    const spending = Object.entries(SPENDING).filter(([kind]) => totals.spending[kind] !== undefined).map(([kind, category]) => ({ key: kind, label: t(`analyze.spending.${kind}`), value: totals.spending[kind], color: category.color, icon: category.icon }));
+    // Every property's figures are here already, so choosing one only notes it in the address.
+    const showProperty = (id) =>
+        router.replace({
+            url: route('analyze', { ...route().params, property: id || undefined }),
+            props: (props) => ({ ...props, property: id === '' ? null : Number(id) }),
+            preserveScroll: true,
+            preserveState: true,
+        });
 
     return (
         <DashboardLayout>
             <Head title={`${title} · ${full(period)}`} />
 
-            <PageHeader breadcrumbs={[{ label: title }]} title={title} description={t('analyze.description')} />
-
-            <div className="flex flex-col gap-2.5">
-                <Filters period={period} type={type} propertyTypes={propertyTypes} by={by} buckets={buckets} onChange={visit} />
-                <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-                    {previousLabel && <span>{t('analyze.comparedWith', { period: previousLabel })}</span>}
-                    {previousLabel && isToDate && <span aria-hidden="true">·</span>}
-                    {isToDate && <span>{t('analyze.countedTo', { date: formatDate(through) })}</span>}
-                </p>
+            {/* Closer to the top on a short screen, so the chart still fits under the figures. */}
+            <div className="lg:[@media(max-height:800px)]:-mt-5">
+                <PageHeader
+                    breadcrumbs={[{ label: title }]}
+                    title={title}
+                    description={compared ? <p className="text-[0.8125rem] leading-snug">{compared}</p> : t('analyze.description')}
+                    actions={
+                        <Filters
+                            period={period}
+                            property={String(property ?? '')}
+                            properties={properties}
+                            type={type}
+                            propertyTypes={propertyTypes}
+                            by={by}
+                            buckets={buckets}
+                            onChange={visit}
+                            onPropertyChange={showProperty}
+                        />
+                    }
+                    actionsClassName="sm:max-w-[72%]"
+                />
             </div>
 
             {properties.length === 0 ? (
@@ -179,111 +244,61 @@ export default function Index({ company, period, through, isToDate, previousPeri
                     />
                 </Card>
             ) : (
-                <div aria-busy={isLoading} className={cn('flex flex-col gap-6 transition-opacity duration-200 lg:gap-8', isLoading && 'opacity-60')}>
-                    {isAhead && (
-                        <p className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
-                            <InfoIcon className="size-4 shrink-0 text-brand-ink" />
-                            {t('analyze.future')}
-                        </p>
-                    )}
+                <PageFiltersProvider period={period} property={String(property ?? '')} type={type} properties={properties}>
+                    <div aria-busy={isLoading} className={cn('flex flex-col gap-5 transition-opacity duration-200 lg:-mt-3 lg:gap-6', isLoading && 'opacity-60')}>
+                        {isAhead && (
+                            <p className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+                                <InfoIcon className="size-4 shrink-0 text-brand-ink" />
+                                {t('analyze.future')}
+                            </p>
+                        )}
 
-                    <RevenueColumns
-                        id={COLUMNS_ID}
-                        timeline={timeline}
-                        by={by}
-                        totals={totals}
-                        properties={properties}
-                        focus={focus}
-                        onFocusChange={setFocus}
-                        previousLabel={previousLabel}
-                        currency={currency}
-                    />
+                        <section aria-label={t('analyze.stats.label')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+                            <KpiCard
+                                compact
+                                icon={CoinsIcon}
+                                tone="royal"
+                                label={t('analyze.stats.revenue')}
+                                value={formatCurrency(figures.revenue, currency)}
+                                detail={chosen ? t('analyze.stats.revenueDetail') : t('analyze.stats.earning', { count: earning, total: properties.length })}
+                                badge={<ChangeBadge current={figures.revenue} previous={figures.previous?.revenue} compact />}
+                            />
+                            <KpiCard
+                                compact
+                                icon={ReceiptIcon}
+                                tone="amber"
+                                label={t('analyze.stats.expenses')}
+                                value={formatCurrency(figures.expenses, currency)}
+                                detail={t('analyze.stats.expensesDetail')}
+                                badge={<ChangeBadge current={figures.expenses} previous={figures.previous?.expenses} isGoodWhenUp={false} compact />}
+                            />
+                            <KpiCard
+                                compact
+                                icon={ScaleIcon}
+                                tone={figures.net < 0 ? 'red' : 'emerald'}
+                                label={t('analyze.stats.net')}
+                                value={formatCurrency(figures.net, currency)}
+                                detail={figures.net < 0 ? t('analyze.stats.loss') : figures.revenue > 0 ? t('analyze.stats.margin', { percent: formatPercent((figures.net / figures.revenue) * 100) }) : null}
+                                badge={<ChangeBadge current={figures.net} previous={figures.previous?.net} compact />}
+                            />
+                            <TopCard properties={properties} chosen={chosen} totals={totals} currency={currency} />
+                        </section>
 
-                    <section aria-label={t('analyze.stats.label')} className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
-                        <StatCard
-                            icon={CoinsIcon}
-                            label={t('analyze.stats.revenue')}
-                            value={formatCurrency(totals.revenue, currency)}
-                            detail={t('analyze.stats.earning', { count: earning, total: properties.length })}
-                            badge={<ChangeBadge current={totals.revenue} previous={totals.previous?.revenue} previousLabel={previousLabel} />}
-                        />
-                        <StatCard
-                            icon={ReceiptIcon}
-                            tone="gold"
-                            label={t('analyze.stats.expenses')}
-                            value={formatCurrency(totals.expenses, currency)}
-                            detail={t('analyze.stats.expensesDetail')}
-                            badge={<ChangeBadge current={totals.expenses} previous={totals.previous?.expenses} isGoodWhenUp={false} previousLabel={previousLabel} />}
-                        />
-                        <StatCard
-                            icon={ScaleIcon}
-                            tone={totals.net < 0 ? 'warning' : 'success'}
-                            label={t('analyze.stats.net')}
-                            value={formatCurrency(totals.net, currency)}
-                            detail={totals.net < 0 ? t('analyze.stats.loss') : totals.revenue > 0 ? t('analyze.stats.margin', { percent: formatPercent((totals.net / totals.revenue) * 100) }) : null}
-                            badge={<ChangeBadge current={totals.net} previous={totals.previous?.net} previousLabel={previousLabel} />}
-                        />
-                        <StatCard
-                            icon={TrophyIcon}
-                            tone="violet"
-                            label={t('analyze.stats.top')}
-                            value={
-                                top ? (
-                                    <span dir="auto" className="block truncate">
-                                        {top.name}
-                                    </span>
-                                ) : (
-                                    '—'
-                                )
-                            }
-                            detail={
-                                top
-                                    ? `${formatCurrency(top.revenue, currency)} · ${t('analyze.stats.topShare', { percent: formatPercent((top.revenue / totals.revenue) * 100) })}`
-                                    : t('analyze.stats.noTop')
-                            }
-                            href={top ? route('properties.show', top.id) : undefined}
-                        />
-                    </section>
+                        <RevenueColumns shared={shared} currency={currency} />
 
-                    <div className="grid items-start gap-6 lg:gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
-                        <RevenueByProperty properties={properties} totals={totals} currency={currency} />
-                        <MoneyMix
-                            title={t('analyze.sources.title')}
-                            description={t('analyze.sources.description')}
-                            totalLabel={t('analyze.sources.total')}
-                            segments={sources}
-                            currency={currency}
-                            empty={t('analyze.stats.noTop')}
-                        />
+                        <StandardByMonth shared={shared} currency={currency} />
+
+                        <ProfitChart shared={shared} currency={currency} />
+
+                        <MoneyFlow shared={shared} currency={currency} />
+
+                        <PortfolioCharts shared={shared} currency={currency} />
+
+                        <PropertyRanking shared={shared} currency={currency} />
+
+                        <p className="max-w-4xl text-[0.8125rem] text-pretty text-muted-foreground">{t('analyze.notes')}</p>
                     </div>
-
-                    <PropertyTrends
-                        properties={properties}
-                        totals={totals}
-                        timeline={timeline}
-                        by={by}
-                        previousLabel={previousLabel}
-                        currency={currency}
-                        focus={focus}
-                        onFocus={toggleFocus}
-                    />
-
-                    <div className="grid items-start gap-6 lg:gap-8 xl:grid-cols-[minmax(0,1fr)_24rem]">
-                        <ProfitByProperty properties={properties} currency={currency} />
-                        <MoneyMix
-                            title={t('analyze.spending.title')}
-                            description={t('analyze.spending.description')}
-                            totalLabel={t('analyze.spending.total')}
-                            segments={spending}
-                            currency={currency}
-                            empty={t('analyze.spending.none')}
-                        />
-                    </div>
-
-                    <PropertyRanking properties={properties} totals={totals} unlinked={unlinked} period={period} previousLabel={previousLabel} currency={currency} />
-
-                    <p className="max-w-4xl text-[0.8125rem] text-pretty text-muted-foreground">{t('analyze.notes')}</p>
-                </div>
+                </PageFiltersProvider>
             )}
         </DashboardLayout>
     );

@@ -1,4 +1,5 @@
 import ChequeSchedule from '@/Components/ChequeSchedule';
+import { ContractNoticeCell } from '@/Components/ContractNotice';
 import { DetailList } from '@/Components/DetailCards';
 import { ClientStatusBadge, ContractStatusBadge, PartyTypeBadge, ToneBadge } from '@/Components/LeasingBadges';
 import { useHoldingSummary } from '@/Components/PropertyHoldings';
@@ -237,6 +238,7 @@ function ContractPanel({ contract, currency, isOpen, onOpenChange, chequeStatuse
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2 ps-12 md:ps-0">
+                    <ContractNoticeCell contract={contract} withActions />
                     <ChequeBar stages={contract.chequeSummary.stages} total={chequeTotal} />
                     <div className="flex flex-col items-end">
                         <span className="font-bold tabular-nums">{money(contract.monthlyValue)}</span>

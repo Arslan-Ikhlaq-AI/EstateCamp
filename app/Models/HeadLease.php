@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasCheques;
 use App\Models\Concerns\HasDocumentNumber;
+use App\Models\Concerns\HasVat;
 use App\Models\Concerns\LimitedToCamps;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -46,7 +47,7 @@ use Illuminate\Support\Str;
 class HeadLease extends Model
 {
     /** @use HasFactory<HeadLeaseFactory> */
-    use HasCheques, HasDocumentNumber, HasFactory, LimitedToCamps, SoftDeletes;
+    use HasCheques, HasDocumentNumber, HasFactory, HasVat, LimitedToCamps, SoftDeletes;
 
     public const NUMBER_PREFIX = 'HL';
 
@@ -207,6 +208,38 @@ class HeadLease extends Model
     public function plannedChequeAmount(CarbonImmutable $from, CarbonImmutable $to): float
     {
         return round((float) $this->annual_rent / $this->payments_per_year, 2);
+    }
+
+    /**
+     * Each contract year's rent to the landlord: what its cheques come to.
+     * A terminated lease keeps only the VAT already paid.
+     *
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, base: float}>
+     */
+    protected function vatYears(): array
+    {
+        if ($this->status === 'terminated') {
+            return [];
+        }
+
+        return array_map(fn (array $periods) => [
+            'start' => $periods[0][0],
+            'end' => end($periods)[1],
+            'base' => round(array_sum(array_map(fn (array $period) => $this->plannedChequeAmount(...$period), $periods)), 2),
+        ], array_chunk($this->chequePeriods(), $this->payments_per_year));
+    }
+
+    protected function vatCounts(): bool
+    {
+        return $this->status !== 'draft';
+    }
+
+    /**
+     * VAT on a landlord's rent is paid out.
+     */
+    protected function vatDirection(): string
+    {
+        return 'out';
     }
 
     /**

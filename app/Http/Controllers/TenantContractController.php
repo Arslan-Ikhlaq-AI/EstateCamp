@@ -51,6 +51,7 @@ class TenantContractController extends Controller
                     ->orderBy('id'),
                 'documents' => fn (HasMany $documents) => $documents->orderBy('id'),
                 'renewedFrom:id,contract_number',
+                ...ContractNoticeController::relations(),
                 'cheques' => fn (MorphMany $cheques) => $cheques
                     ->with([
                         'chequeStatus:id,name,slug,color,stage',
@@ -178,6 +179,7 @@ class TenantContractController extends Controller
     {
         return [
             ...ContractController::listDetails($contract),
+            'notice' => ContractNoticeController::ofContract($contract),
             'people' => $otherProperties === 0 ? $contract->people_count : $contract->peopleAt($contract->lines->first()->property_id),
             'ejariNumber' => $contract->ejari_number,
             'paymentTermsDays' => $contract->payment_terms_days,

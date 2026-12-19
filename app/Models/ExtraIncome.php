@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasSettlements;
+use App\Models\Concerns\HasVat;
 use App\Models\Concerns\LimitedToCamps;
+use Carbon\CarbonImmutable;
 use Database\Factories\ExtraIncomeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -29,7 +31,7 @@ use Illuminate\Support\Str;
 class ExtraIncome extends Model
 {
     /** @use HasFactory<ExtraIncomeFactory> */
-    use HasDocumentNumber, HasFactory, HasSettlements, LimitedToCamps;
+    use HasDocumentNumber, HasFactory, HasSettlements, HasVat, LimitedToCamps;
 
     public const NUMBER_PREFIX = 'EI';
 
@@ -56,6 +58,23 @@ class ExtraIncome extends Model
             'settled_amount' => 'decimal:2',
             'received_on' => 'date',
         ];
+    }
+
+    /**
+     * The whole income, with its VAT received the same day.
+     *
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, base: float, settled_on: CarbonImmutable}>
+     */
+    protected function vatYears(): array
+    {
+        $day = $this->received_on->toImmutable();
+
+        return [['start' => $day, 'end' => $day, 'base' => (float) $this->amount, 'settled_on' => $day]];
+    }
+
+    protected function vatCounts(): bool
+    {
+        return $this->isReceived();
     }
 
     public function isReceived(): bool

@@ -340,15 +340,16 @@ trait ReadsCashFlow
     }
 
     /**
-     * Money moved in each of `$months` (`Y-m`, oldest first), by category
-     * and in and out together.
+     * Money of `$ledger` moved in each of `$months` (`Y-m`, oldest first),
+     * by category and in and out together.
      *
      * @param  list<string>  $months
+     * @param  list<string>  $categories
      * @return list<array{month: string, categories: array<string, float>, in: float, out: float}>
      */
-    protected function cashByMonth(Company $company, bool $withSalaries, array $months): array
+    protected function cashByMonth(QueryBuilder $ledger, array $months, array $categories): array
     {
-        $rows = $this->cashLedger($company, $withSalaries)
+        $rows = (clone $ledger)
             ->whereDate('date', '>=', "{$months[0]}-01")
             ->whereDate('date', '<=', CarbonImmutable::parse(end($months).'-01')->endOfMonth()->toDateString())
             ->groupBy('date', 'category', 'direction')
@@ -358,7 +359,7 @@ trait ReadsCashFlow
         $table = [];
 
         foreach ($months as $month) {
-            $table[$month] = ['month' => $month, 'categories' => array_fill_keys($this->cashCategories($withSalaries, $company->countsExtraPaymentsAsRevenue()), 0.0), 'in' => 0.0, 'out' => 0.0];
+            $table[$month] = ['month' => $month, 'categories' => array_fill_keys($categories, 0.0), 'in' => 0.0, 'out' => 0.0];
         }
 
         foreach ($rows as $row) {

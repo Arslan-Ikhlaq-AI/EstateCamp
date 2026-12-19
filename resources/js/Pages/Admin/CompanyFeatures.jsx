@@ -9,8 +9,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { Head, router, useForm } from '@inertiajs/react';
-import { LogInIcon, LockIcon, PiggyBankIcon, UsersRoundIcon } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { ArchiveRestoreIcon, LogInIcon, LockIcon, PiggyBankIcon, UsersRoundIcon } from 'lucide-react';
 import CompanyMark from './Partials/CompanyMark';
 
 /**
@@ -156,6 +156,10 @@ export default function CompanyFeatures({ company, modules, disabled, extraPayme
                     description={t('permissions.features.description')}
                     actions={
                         <>
+                            <Button variant="outline" nativeButton={false} render={<Link href={route('admin.companies.import.create', company.id)} />}>
+                                <ArchiveRestoreIcon data-icon="inline-start" />
+                                {t('monthImport.button')}
+                            </Button>
                             <Button type="button" variant="outline" onClick={() => router.post(route('admin.companies.open', company.id))}>
                                 <LogInIcon data-icon="inline-start" />
                                 {t('permissions.features.open')}

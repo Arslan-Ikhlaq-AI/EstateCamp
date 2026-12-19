@@ -1,10 +1,12 @@
 import { ExtraIncomeStatusBadge } from '@/Components/FinanceBadges';
 import { FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import { SingleVatFields } from '@/Components/VatFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
+import { singleVatValues } from '@/lib/vat';
 import { Head, useForm } from '@inertiajs/react';
 import { InvoiceInput } from '../Maintenance/Partials/CostFields';
 import { BanknoteIcon, ReceiptTextIcon, TagIcon } from 'lucide-react';
@@ -18,6 +20,7 @@ const initialValues = (income, defaults, properties) => ({
     method: income?.method ?? 'bank_transfer',
     invoice_number: income?.invoice_number ?? '',
     notes: income?.notes ?? '',
+    ...singleVatValues(income?.vat),
     invoice: null,
     remove_invoice: false,
 });
@@ -113,6 +116,7 @@ export default function Form({ income, defaults, properties, methods, currency }
                             placeholder={t('finance.extraIncome.form.fields.invoiceNumberPlaceholder')}
                             optional
                         />
+                        <SingleVatFields data={data} setData={setData} errors={errors} amount={data.amount} currency={currency} className="sm:col-span-2" />
                     </FieldGroup>
                 </FormSection>
 

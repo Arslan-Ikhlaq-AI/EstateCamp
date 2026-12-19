@@ -8,6 +8,7 @@ use App\Http\Requests\Concerns\ValidatesLeaseDeposit;
 use App\Http\Requests\Concerns\ValidatesNewLandlord;
 use App\Http\Requests\Concerns\ValidatesRentFreeMonths;
 use App\Http\Requests\Concerns\ValidatesUnitEdits;
+use App\Http\Requests\Concerns\ValidatesVat;
 use App\Models\Apartment;
 use App\Models\HeadLease;
 use App\Models\Property;
@@ -25,7 +26,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class PropertyRequest extends FormRequest
 {
-    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesRentFreeMonths, ValidatesUnitEdits;
+    use ValidatesChequeSchedule, ValidatesLeaseDeposit, ValidatesNewLandlord, ValidatesRentFreeMonths, ValidatesUnitEdits, ValidatesVat;
 
     /**
      * How the required documents are named in error messages.
@@ -58,6 +59,11 @@ class PropertyRequest extends FormRequest
      * The head lease terms entered with a leased property.
      */
     public const LEASE_TERMS = ['ejari_number', 'rent_free_months', 'rent_free_at', 'annual_rent', 'payments_per_year', 'security_deposit', 'notice_period_days'];
+
+    /**
+     * The VAT on the lease's rent, saved with the lease.
+     */
+    public const VAT_FIELDS = ['vat_type', 'vat_percentage', 'vat_years'];
 
     /**
      * The shared rooms counted with a property. They are numbers only, not
@@ -103,6 +109,7 @@ class PropertyRequest extends FormRequest
                 'lease_end_date' => null,
                 'cheques' => [],
                 'deposit_method' => null,
+                ...array_fill_keys(self::VAT_FIELDS, null),
                 ...array_fill_keys(self::LEASE_TERMS, null),
             ]);
         } elseif ($this->input('landlord_mode') === 'new') {
@@ -224,6 +231,7 @@ class PropertyRequest extends FormRequest
             'notice_period_days' => ['nullable', 'integer', 'between:0,730'],
             ...$this->chequeRules(),
             ...$this->depositRules(),
+            ...$this->yearlyVatRules(),
 
             'notes' => ['nullable', 'string', 'max:5000'],
 

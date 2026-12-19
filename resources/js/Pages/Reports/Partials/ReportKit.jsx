@@ -150,8 +150,9 @@ export function AmountRange({ min, max, onChange, minLabel, maxLabel }) {
 /**
  * The report's filters in one card: the controls in an even grid, and under
  * them in a row of its own whatever is picked with buttons (`choices`).
+ * `isFour` sets four controls in one line on a wide screen.
  */
-export function FilterCard({ isFiltered, onReset, choices, children }) {
+export function FilterCard({ isFiltered, onReset, choices, isFour = false, children }) {
     const { t } = useTranslation();
 
     return (
@@ -166,13 +167,14 @@ export function FilterCard({ isFiltered, onReset, choices, children }) {
                     {t('properties.filters.clearAll')}
                 </Button>
             </div>
-            <div className="grid items-start gap-x-6 gap-y-5 px-4 py-5 sm:px-5 md:grid-cols-2 lg:px-6 2xl:grid-cols-3">{children}</div>
+            <div className={cn('grid items-start gap-x-6 gap-y-5 px-4 py-5 sm:px-5 md:grid-cols-2 lg:px-6', isFour ? '2xl:grid-cols-4' : '2xl:grid-cols-3')}>{children}</div>
             {choices && <div className="flex flex-wrap items-start gap-x-10 gap-y-5 border-t px-4 py-5 sm:px-5 lg:px-6">{choices}</div>}
         </Card>
     );
 }
 
-export function PeriodField({ period, onChange }) {
+/** `options` are PeriodFilter's own, such as which periods are offered. */
+export function PeriodField({ period, onChange, ...options }) {
     const { t } = useTranslation();
 
     return (
@@ -180,6 +182,7 @@ export function PeriodField({ period, onChange }) {
             <PeriodFilter
                 period={period}
                 onChange={onChange}
+                {...options}
                 className="w-full [&>[aria-haspopup]]:min-w-0 [&>[aria-haspopup]]:flex-1 [&>[aria-haspopup]]:justify-start [&>[aria-haspopup]]:overflow-hidden [&>[aria-haspopup]]:rounded-xl [&>[aria-haspopup]]:px-3 [&>[aria-haspopup]>svg:last-child]:ms-auto"
             />
         </FilterGroup>

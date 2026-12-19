@@ -192,6 +192,7 @@ trait ReadsExtraPayments
             'frontImageUrl' => $record->proofImageUrl('front'),
             'backImageUrl' => $record->proofImageUrl('back'),
             'notes' => $record->notes,
+            'vat' => $record instanceof Commission ? $record->vatDetails() : null,
             'client' => $record->client?->only(['id', 'name']),
             'property' => $record->property?->only(['id', 'name', 'code']),
             'agreement' => self::agreementLink($record->agreement),

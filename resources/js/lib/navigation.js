@@ -11,6 +11,7 @@ import {
     CalendarCheck2Icon,
     CalendarCheckIcon,
     CalendarClockIcon,
+    CalendarRangeIcon,
     CalendarPlusIcon,
     ChartColumnBigIcon,
     ChartNoAxesCombinedIcon,
@@ -151,6 +152,7 @@ export const navigation = [
                 children: [
                     { title: 'nav.paymentsOverview', icon: ChartPieIcon, routeName: 'payments.overview', permission: 'payments_overview.view' },
                     { title: 'nav.allCheques', icon: WalletCardsIcon, routeName: 'cheques.index', permission: 'cheques.view' },
+                    { title: 'nav.vat', icon: PercentIcon, routeName: 'vat.index', permission: 'vat.view' },
                     { title: 'nav.overallPayments', icon: LayoutGridIcon, routeName: 'property-payments.overall', permission: 'property_payments.view' },
                     {
                         title: 'nav.payRent',
@@ -223,34 +225,19 @@ export const navigation = [
                 icon: ChartColumnBigIcon,
                 children: [
                     { title: 'nav.reportSummary', icon: PresentationIcon, routeName: 'reports.summary', permission: 'report_summary.view' },
-                    { title: 'nav.reportPayments', icon: HandCoinsIcon, routeName: 'reports.payments', permission: 'report_payments.view' },
                     { title: 'nav.reportOccupancy', icon: BedDoubleIcon, routeName: 'reports.occupancy', permission: 'report_occupancy.view' },
-                    { title: 'nav.reportSalaries', icon: WalletIcon, routeName: 'reports.salaries', permission: 'report_salaries.view' },
                     { title: 'nav.reportMaintenance', icon: WrenchIcon, routeName: 'reports.maintenance', permission: 'report_maintenance.view' },
+                    { title: 'nav.reportContracts', icon: FileSignatureIcon, routeName: 'reports.contracts', permission: 'report_contracts.view' },
                     {
                         title: 'nav.payments',
                         icon: WalletIcon,
                         children: [
-                            { title: 'nav.reportRentCollection', icon: HandCoinsIcon, routeName: 'reports.rent_collection', permission: 'report_rent_collection.view' },
-                            { title: 'nav.reportCash', icon: BanknoteIcon, routeName: 'reports.cash', permission: 'report_cash.view' },
+                            { title: 'nav.reportPayments', icon: HandCoinsIcon, routeName: 'reports.payments', permission: 'report_payments.view' },
                             { title: 'nav.reportReceivables', icon: HourglassIcon, routeName: 'reports.receivables', permission: 'report_receivables.view' },
                             { title: 'nav.reportIncome', icon: ScaleIcon, routeName: 'reports.income', permission: 'report_income.view' },
-                        ],
-                    },
-                    {
-                        title: 'nav.contractsMenu',
-                        icon: FileSignatureIcon,
-                        children: [
-                            { title: 'nav.reportContracts', icon: FileSignatureIcon, routeName: 'reports.contracts', permission: 'report_contracts.view' },
-                            { title: 'nav.reportStandardRent', icon: CalendarCheckIcon, routeName: 'reports.standard_rent', permission: 'report_standard_rent.view' },
-                        ],
-                    },
-                    {
-                        title: 'nav.landlordsMenu',
-                        icon: LandmarkIcon,
-                        children: [
-                            { title: 'nav.reportLandlordRentPaid', icon: FileKeyIcon, routeName: 'reports.landlord_rent_paid', permission: 'report_landlord_rent_paid.view' },
-                            { title: 'nav.reportStandardLandlordRent', icon: CalendarClockIcon, routeName: 'reports.standard_landlord_rent', permission: 'report_standard_landlord_rent.view' },
+                            { title: 'nav.reportStandard', icon: CalendarRangeIcon, routeName: 'reports.standard', permission: 'report_standard.view' },
+                            { title: 'nav.reportVat', icon: PercentIcon, routeName: 'reports.vat', permission: 'report_vat.view' },
+                            { title: 'nav.reportSalaries', icon: WalletIcon, routeName: 'reports.salaries', permission: 'report_salaries.view' },
                         ],
                     },
                 ],

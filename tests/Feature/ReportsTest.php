@@ -34,6 +34,8 @@ test('every report opens', function () {
         'reports.summary' => 'Reports/Summary',
         'reports.payments' => 'Reports/Payments',
         'reports.income' => 'Reports/Income',
+        'reports.standard' => 'Reports/Standard',
+        'reports.vat' => 'Reports/Vat',
         'reports.receivables' => 'Reports/Receivables',
         'reports.contracts' => 'Reports/Contracts',
         'reports.occupancy' => 'Reports/Occupancy',

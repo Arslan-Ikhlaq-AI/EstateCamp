@@ -1,6 +1,7 @@
 import ActionDialog from '@/Components/ActionDialog';
 import AgreementOccupants from '@/Components/AgreementOccupants';
 import ChequeSchedule from '@/Components/ChequeSchedule';
+import { ContractNoticeCard } from '@/Components/ContractNotice';
 import DataTable from '@/Components/DataTable';
 import { DetailList, SectionCard } from '@/Components/DetailCards';
 import FlashMessages from '@/Components/FlashMessages';
@@ -10,6 +11,7 @@ import PageHeader from '@/Components/PageHeader';
 import PostButton from '@/Components/PostButton';
 import PropertyHoldings from '@/Components/PropertyHoldings';
 import StatCard from '@/Components/StatCard';
+import VatCard from '@/Components/VatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { FieldGroup } from '@/components/ui/field';
@@ -322,12 +324,16 @@ export default function Show({ contract, lines, occupants, invoices, documents, 
                 </div>
 
                 <div className="flex flex-col gap-6">
+                    <ContractNoticeCard contract={contract} />
+
                     <DepositCard
                         deposit={contract.deposit}
                         description={[contract.number, contract.client.name].filter(Boolean).join(' · ')}
                         currency={currency}
                         tenant={contract.client.name}
                     />
+
+                    <VatCard vat={contract.vat} currency={currency} />
 
                     <AgreementMoneyCard commission={contract.commission} description={[contract.number, contract.client.name].filter(Boolean).join(' · ')} currency={currency} />
 

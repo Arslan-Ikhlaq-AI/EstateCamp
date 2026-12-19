@@ -8,6 +8,7 @@ import { InvoiceStatusBadge, ToneBadge } from '@/Components/LeasingBadges';
 import PageHeader from '@/Components/PageHeader';
 import PropertyHoldings from '@/Components/PropertyHoldings';
 import StatCard from '@/Components/StatCard';
+import VatCard from '@/Components/VatCard';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import {
@@ -370,6 +371,8 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
                         currency={currency}
                         tenant={rental.client.name}
                     />
+
+                    <VatCard vat={rental.vat} currency={currency} />
 
                     <AgreementMoneyCard commission={rental.commission} description={[rental.number, rental.client.name].filter(Boolean).join(' · ')} currency={currency} />
 

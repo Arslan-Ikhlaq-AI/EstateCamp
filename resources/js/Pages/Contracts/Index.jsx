@@ -1,3 +1,4 @@
+import { ContractNoticeCell, noticeActions, NoticeActionDialog } from '@/Components/ContractNotice';
 import DataTable from '@/Components/DataTable';
 import FlashMessages from '@/Components/FlashMessages';
 import { ContractStatusBadge, PartyTypeBadge } from '@/Components/LeasingBadges';
@@ -27,6 +28,7 @@ import {
     PlusIcon,
     UserIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 
 const STATUS_ICONS = { draft: FileClockIcon, active: CircleCheckIcon, ended: CirclePauseIcon, terminated: FileXIcon };
 const TYPE_ICONS = { company: Building2Icon, individual: UserIcon };
@@ -35,6 +37,7 @@ export default function Index({ company, filters, facets, summary, contracts }) 
     const { t, formatNumber, formatCurrency, formatMoney } = useTranslation();
     const can = useCan();
     const { period, unitsSummary } = useLeasingFormat();
+    const [picked, setPicked] = useState(null);
     const title = t('leasing.contracts.title');
 
     const addButton = can('contracts.create') && (
@@ -98,6 +101,11 @@ export default function Index({ company, filters, facets, summary, contracts }) 
             ),
         },
         { id: 'status', header: t('leasing.common.status'), cell: (contract) => <ContractStatusBadge status={contract.status} /> },
+        {
+            id: 'notice',
+            header: t('leasing.contracts.notice.card'),
+            cell: (contract) => <ContractNoticeCell contract={contract} empty={<span className="text-muted-foreground">—</span>} />,
+        },
     ];
 
     return (
@@ -179,12 +187,15 @@ export default function Index({ company, filters, facets, summary, contracts }) 
                                         ...(['draft', 'active'].includes(contract.status)
                                             ? [{ label: t('leasing.common.edit'), href: route('contracts.edit', contract.id), icon: PencilIcon, permission: 'contracts.edit' }]
                                             : []),
+                                        ...noticeActions(contract, t, (action) => setPicked({ contract, action })),
                                         { label: t('leasing.contracts.viewClient'), href: route('clients.show', contract.client.id), icon: UserIcon, permission: 'clients.view' },
                                     ]}
                                 />
                             )}
                         />
                     </RecordList>
+
+                    {picked && <NoticeActionDialog {...picked} onClose={() => setPicked(null)} />}
                 </>
             )}
         </DashboardLayout>

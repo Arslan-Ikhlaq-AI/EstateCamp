@@ -34,7 +34,7 @@ class ContractController extends Controller
     /**
      * Request fields saved by hand rather than mass assigned.
      */
-    private const RELATION_FIELDS = ['client_mode', 'client_id', 'new_client', 'monthly_rent', 'lines', 'documents'];
+    private const RELATION_FIELDS = ['client_mode', 'client_id', 'new_client', 'monthly_rent', 'lines', 'documents', 'vat_type', 'vat_percentage', 'vat_years'];
 
     /**
      * List the company's contracts with their value, what they rent and how many people live under them.
@@ -64,14 +64,14 @@ class ContractController extends Controller
             ],
             'summary' => $this->summary($company),
             'contracts' => $this->filteredQuery($company, $filters)
-                ->with(['client:id,name,client_type', 'lines.room:id,capacity'])
+                ->with(['client:id,name,client_type,email', 'lines.room:id,capacity', ...ContractNoticeController::relations()])
                 ->withSum(['invoices as balance' => fn (Builder $invoices) => $invoices->whereNot('status', 'void')], DB::raw('total - amount_paid'))
                 ->orderByRaw("case status when 'active' then 0 when 'draft' then 1 else 2 end")
                 ->orderByDesc('start_date')
                 ->orderByDesc('contracts.id')
                 ->paginate($filters['perPage'])
                 ->withQueryString()
-                ->through(fn (Contract $contract) => self::listDetails($contract)),
+                ->through(fn (Contract $contract) => [...self::listDetails($contract), 'notice' => ContractNoticeController::ofContract($contract)]),
         ]);
     }
 
@@ -113,6 +113,8 @@ class ContractController extends Controller
             $contract->syncCheques($request->chequeEntries(), $request->user());
             $contract->syncCommission($request->commissionTerms(), $request->user());
             $contract->syncDeposit($request->depositTerms(), $request->user());
+            $contract->syncVat($request->yearlyVatTerms(), $request->user());
+            $contract->commission()->first()?->syncVat($request->vatTerms('commission_'), $request->user());
 
             return $contract;
         });
@@ -131,7 +133,9 @@ class ContractController extends Controller
         $user = $request->user();
 
         $contract->load([
-            'client:id,name,client_type',
+            'client:id,name,client_type,email',
+            'latestNotice.sender:id,name',
+            'latestNotice.recorder:id,name',
             'lines' => fn (HasMany $lines) => $lines->orderBy('id'),
             'lines.property:id,name,code',
             'lines.room:id,room_number,capacity,block,floor_number',
@@ -155,6 +159,7 @@ class ContractController extends Controller
             'currency' => $contract->company->default_currency,
             'contract' => [
                 ...self::listDetails($contract),
+                'notice' => ContractNoticeController::ofContract($contract),
                 'ejariNumber' => $contract->ejari_number,
                 'paymentTermsDays' => $contract->payment_terms_days,
                 'securityDeposit' => $contract->security_deposit === null ? null : (float) $contract->security_deposit,
@@ -163,6 +168,7 @@ class ContractController extends Controller
                 'terminationReason' => $contract->termination_reason,
                 'notes' => $contract->notes,
                 'renewedFrom' => $contract->renewedFrom ? ['id' => $contract->renewedFrom->id, 'number' => $contract->renewedFrom->contract_number] : null,
+                'vat' => $contract->vatDetails(),
                 'renewal' => $contract->renewal ? ['id' => $contract->renewal->id, 'number' => $contract->renewal->contract_number] : null,
                 ...ExtraPaymentController::ofAgreement($contract),
             ],
@@ -243,6 +249,7 @@ class ContractController extends Controller
                     'id', 'name', 'client_type', 'contact_person_name', 'phone', 'email', 'trade_license_number', 'id_type', 'id_number',
                 ]),
                 'occupants' => $contract->occupants()->count(),
+                'vat' => $contract->vatDetails(),
                 'balance' => (float) $contract->invoices()->whereNot('status', 'void')->sum(DB::raw('total - amount_paid')),
                 'hasLockedCheques' => $contract->cheques()->whereNotIn('status', Cheque::EDITABLE_STATUSES)->exists(),
                 'cheques' => $contract->cheques()->whereNull('replaces_id')->with('chequeStatus:id,name,slug,color,stage')->get()->map(fn (Cheque $cheque) => ChequeController::formDetails($cheque)),
@@ -282,6 +289,8 @@ class ContractController extends Controller
             $this->syncDocuments($contract, $request);
             $contract->syncCommission($request->commissionTerms(), $request->user());
             $contract->syncDeposit($request->depositTerms(), $request->user());
+            $contract->syncVat($request->yearlyVatTerms(), $request->user());
+            $contract->commission()->first()?->syncVat($request->vatTerms('commission_'), $request->user());
 
             return $contract->syncCheques($request->chequeEntries(), $request->user());
         });

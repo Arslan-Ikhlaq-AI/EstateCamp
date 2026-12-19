@@ -108,6 +108,7 @@ class ExtraIncomeController extends Controller
                 'status' => 'received',
                 'created_by' => $request->user()->id,
             ])->save();
+            $income->syncVat($request->vatTerms(), $request->user());
             $this->syncInvoice($income, $request);
 
             return $income;
@@ -131,6 +132,7 @@ class ExtraIncomeController extends Controller
                 ...$extraIncome->only(['property_id', 'title', 'received_from', 'method', 'invoice_number', 'notes', 'invoice_name']),
                 'amount' => (float) $extraIncome->amount,
                 'received_on' => $extraIncome->received_on->toDateString(),
+                'vat' => $extraIncome->vatDetails(),
                 'invoice_url' => self::invoiceUrl($extraIncome),
             ],
             'defaults' => ['property_id' => null],
@@ -146,6 +148,7 @@ class ExtraIncomeController extends Controller
             $extraIncome->fill($request->details());
             $extraIncome->property_id = $property->id;
             $extraIncome->save();
+            $extraIncome->syncVat($request->vatTerms(), $request->user());
             $this->syncInvoice($extraIncome, $request);
         });
 

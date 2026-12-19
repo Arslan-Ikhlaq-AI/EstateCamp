@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesVat;
 use App\Models\ExtraIncome;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -15,6 +16,8 @@ use Illuminate\Validation\Validator;
  */
 class ExtraIncomeRequest extends CompanyScopedRequest
 {
+    use ValidatesVat;
+
     protected ?string $recordParameter = 'extraIncome';
 
     /**
@@ -33,6 +36,7 @@ class ExtraIncomeRequest extends CompanyScopedRequest
             'method' => ['required', Rule::in(ExtraIncome::METHODS)],
             'invoice_number' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            ...$this->vatRules(),
             'invoice' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:10240'],
             'remove_invoice' => ['nullable', 'boolean'],
         ];
@@ -69,6 +73,6 @@ class ExtraIncomeRequest extends CompanyScopedRequest
      */
     public function attributes(): array
     {
-        return ['property_id' => 'property', 'received_from' => 'received from', 'received_on' => 'date received', 'method' => 'payment method'];
+        return [...$this->vatAttributes(), 'property_id' => 'property', 'received_from' => 'received from', 'received_on' => 'date received', 'method' => 'payment method'];
     }
 }

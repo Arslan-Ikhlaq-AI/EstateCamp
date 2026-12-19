@@ -1,10 +1,12 @@
 import { INCOME_TYPE_ICONS, PropertyIncomeStatusBadge } from '@/Components/FinanceBadges';
 import { ChoiceField, FormSection, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import { SingleVatFields } from '@/Components/VatFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { FieldGroup } from '@/components/ui/field';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
+import { singleVatValues } from '@/lib/vat';
 import { Head, useForm } from '@inertiajs/react';
 import { InvoiceInput } from '../Maintenance/Partials/CostFields';
 import { BanknoteIcon, ReceiptIcon, TagIcon } from 'lucide-react';
@@ -19,6 +21,7 @@ const initialValues = (income, defaults, properties) => ({
     method: income?.method ?? 'cash',
     reference: income?.reference ?? '',
     notes: income?.notes ?? '',
+    ...singleVatValues(income?.vat),
     receipt: null,
     remove_receipt: false,
 });
@@ -107,6 +110,7 @@ export default function Form({ income, defaults, properties, methods, types, cur
                             optional
                         />
                         <MoneyField {...bind('amount')} label={t('finance.propertyIncome.form.fields.amount')} currency={currency} />
+                        <SingleVatFields data={data} setData={setData} errors={errors} amount={data.amount} currency={currency} className="sm:col-span-2" />
                     </FieldGroup>
                 </FormSection>
 

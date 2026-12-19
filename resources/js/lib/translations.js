@@ -8,11 +8,13 @@ import { help } from './translations-help';
 import { keyReports } from './translations-key-reports';
 import { leasing } from './translations-leasing';
 import { maintenance } from './translations-maintenance';
+import { monthImport } from './translations-month-import';
 import { permissions } from './translations-permissions';
 import { quotations } from './translations-quotations';
 import { reports } from './translations-reports';
 import { staff } from './translations-staff';
 import { teamChat } from './translations-team-chat';
+import { vat } from './translations-vat';
 
 /**
  * UI strings for the app shell, dashboard and settings. English is the
@@ -27,8 +29,9 @@ import { teamChat } from './translations-team-chat';
  * the users & permissions pages' in translations-permissions.js, the
  * quotations' in translations-quotations.js, Scout's (the AI assistant) in
  * translations-assistant.js, the team chat's in translations-team-chat.js,
- * the website's demo requests' in translations-demo-requests.js and the help
- * centre's in translations-help.js.
+ * the website's demo requests' in translations-demo-requests.js, the help
+ * centre's in translations-help.js, the VAT's in translations-vat.js and the
+ * month import's in translations-month-import.js.
  */
 export const translations = {
     en: {
@@ -46,6 +49,8 @@ export const translations = {
         teamChat: teamChat.en,
         demoRequests: demoRequests.en,
         help: help.en,
+        vat: vat.en,
+        monthImport: monthImport.en,
         common: {
             tagline: 'Camp management',
             dismiss: 'Dismiss',
@@ -106,6 +111,7 @@ export const translations = {
             paymentsReceived: 'Payments received',
             paymentsOverview: 'Overview',
             allCheques: 'All cheques',
+            vat: 'VAT',
             overallPayments: 'Overall payments',
             payRent: 'Rent',
             payBills: 'Bills',
@@ -135,14 +141,11 @@ export const translations = {
             reportSalaries: 'Staff salaries',
             reportPayments: 'All payments',
             reportIncome: 'Income & expenditure',
-            reportCash: 'Cash payments',
+            reportStandard: 'Standard report',
+            reportVat: 'VAT & expenses',
             reportReceivables: 'Receivables & aging',
             reportOccupancy: 'Occupancy',
             reportMaintenance: 'Maintenance',
-            reportRentCollection: 'Rent collection',
-            reportStandardRent: 'Standard rent',
-            reportLandlordRentPaid: 'Landlord rent paid',
-            reportStandardLandlordRent: 'Standard landlord rent',
             landlordPayments: 'Landlord payments',
             cheques: 'Cheques',
             maintenance: 'Maintenance',
@@ -238,6 +241,17 @@ export const translations = {
                 evening: 'Good evening, {name}',
             },
             shortcuts: 'Shortcuts',
+            monthDownload: {
+                button: 'Download {month} data',
+                busy: 'Preparing…',
+                title: '{month} is finished',
+                titleLastDay: '{month} finishes today',
+                description: 'Do you want to download all the data of this month? Payments, expenses, occupancy, contracts, salaries, receipts and photos come in one folder.',
+                later: 'Not now',
+                download: 'Download',
+                wait: 'This can take a few minutes. Keep this page open.',
+                failed: 'The download did not work. Please try again.',
+            },
             portfolio: '{properties} · {rooms}',
             properties: { one: '{count} property', other: '{count} properties' },
             kpi: {
@@ -2583,6 +2597,8 @@ export const translations = {
         teamChat: teamChat.ar,
         demoRequests: demoRequests.ar,
         help: help.ar,
+        vat: vat.ar,
+        monthImport: monthImport.ar,
         common: {
             dismiss: 'إغلاق',
             tagline: 'إدارة المخيمات',
@@ -2650,6 +2666,7 @@ export const translations = {
             paymentsReceived: 'المدفوعات المستلمة',
             paymentsOverview: 'نظرة عامة',
             allCheques: 'كل الشيكات',
+            vat: 'ضريبة القيمة المضافة',
             overallPayments: 'المدفوعات الإجمالية',
             payRent: 'الإيجار',
             payBills: 'الفواتير',
@@ -2679,14 +2696,11 @@ export const translations = {
             reportSalaries: 'رواتب الموظفين',
             reportPayments: 'كل المدفوعات',
             reportIncome: 'الإيرادات والمصروفات',
-            reportCash: 'المدفوعات النقدية',
+            reportStandard: 'التقرير القياسي',
+            reportVat: 'الضريبة والمصروفات',
             reportReceivables: 'المستحقات وأعمارها',
             reportOccupancy: 'الإشغال',
             reportMaintenance: 'الصيانة',
-            reportRentCollection: 'تحصيل الإيجار',
-            reportStandardRent: 'الإيجار القياسي',
-            reportLandlordRentPaid: 'إيجار الملاك المدفوع',
-            reportStandardLandlordRent: 'إيجار الملاك القياسي',
             landlordPayments: 'دفعات الملاك',
             cheques: 'الشيكات',
             maintenance: 'الصيانة',
@@ -2782,6 +2796,17 @@ export const translations = {
                 evening: 'مساء الخير، {name}',
             },
             shortcuts: 'اختصارات',
+            monthDownload: {
+                button: 'تنزيل بيانات {month}',
+                busy: 'جارٍ التحضير…',
+                title: 'انتهى شهر {month}',
+                titleLastDay: 'ينتهي شهر {month} اليوم',
+                description: 'هل تريد تنزيل كل بيانات هذا الشهر؟ المدفوعات والمصروفات والإشغال والعقود والرواتب والإيصالات والصور في مجلد واحد.',
+                later: 'ليس الآن',
+                download: 'تنزيل',
+                wait: 'قد يستغرق هذا بضع دقائق. أبقِ هذه الصفحة مفتوحة.',
+                failed: 'لم ينجح التنزيل. حاول مرة أخرى.',
+            },
             portfolio: '{properties} · {rooms}',
             properties: { zero: 'لا توجد عقارات', one: 'عقار واحد', two: 'عقاران', few: '{count} عقارات', many: '{count} عقارًا', other: '{count} عقار' },
             kpi: {

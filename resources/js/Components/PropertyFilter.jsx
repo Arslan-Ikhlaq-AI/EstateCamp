@@ -14,8 +14,10 @@ const matchesProperty = (option, query) => `${option.label} ${option.code ?? ''}
  * any number of properties. `chosen` and what `onChange` gets are a
  * property's id as a string, or '' for all of them. `labels` (`all`, `label`,
  * `search`, `empty`) renames it for another kind of place, such as where staff work.
+ * `small` is the size of a filter on a card, and `isMarked` says when the field
+ * stands out, by default when a property is chosen.
  */
-export default function PropertyFilter({ properties, chosen, onChange, labels }) {
+export default function PropertyFilter({ properties, chosen, onChange, labels, small = false, isMarked = Boolean(chosen) }) {
     const { t } = useTranslation();
     const allProperties = labels?.all ?? t('finance.overview.property.all');
     const options = useMemo(
@@ -35,16 +37,16 @@ export default function PropertyFilter({ properties, chosen, onChange, labels })
             filter={matchesProperty}
             autoHighlight
         >
-            <div ref={anchor} className="w-full sm:w-auto">
+            <div ref={anchor} className={small ? 'min-w-32 flex-1 sm:w-44 sm:flex-none 2xl:w-56' : 'w-full sm:w-auto'}>
                 <ComboboxInput
                     placeholder={labels?.search ?? t('finance.overview.property.search')}
                     aria-label={labels?.label ?? t('finance.overview.property.label')}
-                    className={cn('w-full sm:w-64', chosen && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')}
-                    inputClassName="font-medium"
+                    className={cn('w-full', small ? 'h-8 rounded-lg' : 'sm:w-64', isMarked && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')}
+                    inputClassName={cn('font-medium', small && 'text-[0.8125rem] md:text-[0.8125rem]')}
                     onClick={(event) => event.currentTarget.select()}
                 >
                     <InputGroupAddon>
-                        <Building2Icon className={cn(chosen && 'text-brand-cyan')} />
+                        <Building2Icon className={cn(isMarked && 'text-brand-cyan', small && 'size-3.5')} />
                     </InputGroupAddon>
                 </ComboboxInput>
             </div>

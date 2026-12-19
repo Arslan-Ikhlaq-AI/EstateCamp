@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Models\Concerns\HasDocumentNumber;
 use App\Models\Concerns\HasOneInvoice;
+use App\Models\Concerns\HasVat;
 use App\Models\Concerns\LimitedToCamps;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\PropertyIncomeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -30,7 +32,7 @@ use Illuminate\Support\Str;
 class PropertyIncome extends Model
 {
     /** @use HasFactory<PropertyIncomeFactory> */
-    use HasDocumentNumber, HasFactory, HasOneInvoice, LimitedToCamps;
+    use HasDocumentNumber, HasFactory, HasOneInvoice, HasVat, LimitedToCamps;
 
     public const NUMBER_PREFIX = 'PI';
 
@@ -95,6 +97,23 @@ class PropertyIncome extends Model
             'isCharged' => $this->isReceived(),
             'isPaid' => true,
         ];
+    }
+
+    /**
+     * The whole income, with its VAT received the same day.
+     *
+     * @return list<array{start: CarbonImmutable, end: CarbonImmutable, base: float, settled_on: CarbonImmutable}>
+     */
+    protected function vatYears(): array
+    {
+        $day = $this->received_on->toImmutable();
+
+        return [['start' => $day, 'end' => $day, 'base' => (float) $this->amount, 'settled_on' => $day]];
+    }
+
+    protected function vatCounts(): bool
+    {
+        return $this->isReceived();
     }
 
     public function isReceived(): bool

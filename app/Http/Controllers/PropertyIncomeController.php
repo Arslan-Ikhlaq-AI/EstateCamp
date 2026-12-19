@@ -54,6 +54,7 @@ class PropertyIncomeController extends Controller
                 'status' => 'received',
                 'created_by' => $request->user()->id,
             ])->save();
+            $income->syncVat($request->vatTerms(), $request->user());
             $this->syncReceipt($income, $request);
 
             return $income;
@@ -77,6 +78,7 @@ class PropertyIncomeController extends Controller
                 ...$propertyIncome->only(['property_id', 'type', 'title', 'received_from', 'method', 'reference', 'notes', 'receipt_name']),
                 'amount' => (float) $propertyIncome->amount,
                 'received_on' => $propertyIncome->received_on->toDateString(),
+                'vat' => $propertyIncome->vatDetails(),
                 'receipt_url' => self::receiptUrl($propertyIncome),
             ],
             'defaults' => null,
@@ -101,6 +103,7 @@ class PropertyIncomeController extends Controller
             }
 
             $propertyIncome->save();
+            $propertyIncome->syncVat($request->vatTerms(), $request->user());
             $this->syncReceipt($propertyIncome, $request);
         });
 
