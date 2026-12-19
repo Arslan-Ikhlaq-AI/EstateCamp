@@ -8,27 +8,43 @@ import { cn } from '@/lib/utils';
 import { Link, usePage } from '@inertiajs/react';
 import { ArrowLeftIcon, EllipsisIcon, PanelLeftCloseIcon, PinIcon, PinOffIcon, PlugZapIcon, SearchIcon, SquarePenIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
-import { MCP_TOOLS } from './sample-chats';
 
 const GROUPS = ['pinned', 'today', 'yesterday', 'week', 'earlier'];
 
-const TOOL_COUNT = MCP_TOOLS.reduce((total, group) => total + group.tools.length, 0);
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The group a chat is listed under, by when it was last used. */
+function groupOf(chat, today) {
+    if (chat.isPinned) {
+        return 'pinned';
+    }
+
+    const usedAt = new Date(chat.usedAt).getTime();
+
+    if (usedAt >= today) {
+        return 'today';
+    }
+
+    return usedAt >= today - DAY ? 'yesterday' : usedAt >= today - 7 * DAY ? 'week' : 'earlier';
+}
 
 /**
  * Scout's side panel, on the navy of the app's sidebar: a new chat, search,
- * past chats by when they were last used (pinned ones on top), the MCP
- * server's status and the way back to the app.
+ * past chats by when they were last used (pinned ones on top), what the MCP
+ * server offers and the way back to the app.
  */
-export default function ChatHistory({ chats, activeId, onSelect, onNew, onTogglePin, onDelete, onCollapse, onOpenServer }) {
+export default function ChatHistory({ chats, toolCount, activeId, onSelect, onNew, onTogglePin, onDelete, onCollapse, onOpenServer }) {
     const { t } = useTranslation();
     const { company } = usePage().props.auth;
     const [query, setQuery] = useState('');
     const needle = query.trim().toLocaleLowerCase();
     const shown = chats.filter((chat) => needle === '' || chat.title.toLocaleLowerCase().includes(needle));
 
+    const today = new Date().setHours(0, 0, 0, 0);
+
     const groups = GROUPS.map((key) => ({
         key,
-        chats: shown.filter((chat) => (key === 'pinned' ? chat.pinned : !chat.pinned && chat.group === key)),
+        chats: shown.filter((chat) => groupOf(chat, today) === key),
     })).filter((group) => group.chats.length > 0);
 
     return (
@@ -76,7 +92,7 @@ export default function ChatHistory({ chats, activeId, onSelect, onNew, onToggle
             </div>
 
             <nav aria-label={t('assistant.history.label')} className="mt-3 flex-1 overflow-y-auto px-3 pb-3">
-                {groups.length === 0 && <p className="px-2.5 py-6 text-center text-sm text-sidebar-foreground/70">{t('assistant.history.none')}</p>}
+                {groups.length === 0 && <p className="px-2.5 py-6 text-center text-sm text-sidebar-foreground/70">{t(needle === '' ? 'assistant.history.empty' : 'assistant.history.none')}</p>}
 
                 {groups.map((group) => (
                     <section key={group.key} className="mt-4 first:mt-1">
@@ -118,11 +134,11 @@ export default function ChatHistory({ chats, activeId, onSelect, onNew, onToggle
                                             </DropdownMenuTrigger>
                                             <DropdownMenuContent align="start" className="w-44">
                                                 <DropdownMenuGroup>
-                                                    <DropdownMenuItem onClick={() => onTogglePin(chat.id)}>
-                                                        {chat.pinned ? <PinOffIcon /> : <PinIcon />}
-                                                        {chat.pinned ? t('assistant.history.unpin') : t('assistant.history.pin')}
+                                                    <DropdownMenuItem onClick={() => onTogglePin(chat)}>
+                                                        {chat.isPinned ? <PinOffIcon /> : <PinIcon />}
+                                                        {chat.isPinned ? t('assistant.history.unpin') : t('assistant.history.pin')}
                                                     </DropdownMenuItem>
-                                                    <DropdownMenuItem variant="destructive" onClick={() => onDelete(chat.id)}>
+                                                    <DropdownMenuItem variant="destructive" onClick={() => onDelete(chat)}>
                                                         <Trash2Icon />
                                                         {t('assistant.history.delete')}
                                                     </DropdownMenuItem>
@@ -148,8 +164,8 @@ export default function ChatHistory({ chats, activeId, onSelect, onNew, onToggle
                         <span aria-hidden="true" className="absolute -end-0.5 -top-0.5 size-2.5 rounded-full bg-emerald-400 ring-2 ring-brand-navy" />
                     </span>
                     <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-[0.8125rem] font-semibold text-white">{t('assistant.mcp.connected')}</span>
-                        <span className="truncate text-xs text-sidebar-foreground">{t('assistant.mcp.toolCount', { count: TOOL_COUNT })}</span>
+                        <span className="truncate text-[0.8125rem] font-semibold text-white">{t('assistant.mcp.button')}</span>
+                        <span className="truncate text-xs text-sidebar-foreground">{t('assistant.mcp.toolCount', { count: toolCount })}</span>
                     </span>
                 </button>
                 {/* The way back to the app stands out: Scout opens in a tab of its own, and this is how people leave it. */}

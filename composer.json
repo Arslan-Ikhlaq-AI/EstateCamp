@@ -8,7 +8,9 @@
     "require": {
         "php": "^8.3",
         "inertiajs/inertia-laravel": "^2.0",
+        "laravel/ai": "^1.6",
         "laravel/framework": "^13.17",
+        "laravel/mcp": "^1.4",
         "laravel/reverb": "^1.15",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",

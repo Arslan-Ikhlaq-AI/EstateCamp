@@ -78,7 +78,7 @@ return [
             'dashboard' => ['view' => []],
             'analyze' => ['view' => ['analyze', 'analyze.chart']],
             // Scout, the AI assistant that works through the company's MCP server.
-            'assistant' => ['view' => ['assistant']],
+            'assistant' => ['view' => ['assistant', 'assistant.ask', 'assistant.chats.show', 'assistant.chats.update', 'assistant.chats.destroy', 'assistant.chats.rate', 'assistant.keys.store', 'assistant.keys.destroy']],
             // Everything recorded in one month, as a folder of spreadsheets, receipts and photos.
             'month_download' => ['view' => ['month-download']],
         ],

@@ -42,6 +42,9 @@ const RECIPIENT_BLANKS = {
 /** Which of the recipient's details (`name`, `phone`, `email`) a blank follows, if any. */
 export const recipientDetailOf = (key) => Object.keys(RECIPIENT_BLANKS).find((detail) => RECIPIENT_BLANKS[detail].includes(key)) ?? null;
 
+/** The blanks that carry the recipient's `name`, `phone` or `email`. */
+export const recipientBlanks = (detail) => RECIPIENT_BLANKS[detail];
+
 /** The blanks that take the quotation's number and the name of who prepared it. */
 export const NUMBER_BLANKS = ['quotation_number', 'quotation_no', 'reference'];
 export const DATE_BLANKS = ['date', 'quotation_date', 'today'];

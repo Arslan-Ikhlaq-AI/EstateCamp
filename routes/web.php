@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AssistantSettingsController as AdminAssistantSettingsController;
 use App\Http\Controllers\Admin\CompanyController as AdminCompanyController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DemoRequestController as AdminDemoRequestController;
@@ -8,6 +9,8 @@ use App\Http\Controllers\Admin\SupportTicketController as AdminSupportTicketCont
 use App\Http\Controllers\AgreementMoneyController;
 use App\Http\Controllers\AnalyzeController;
 use App\Http\Controllers\ApartmentController;
+use App\Http\Controllers\AssistantController;
+use App\Http\Controllers\AssistantKeyController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ChequeController;
 use App\Http\Controllers\ChequeStatusController;
@@ -417,8 +420,19 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::post('quotations/{quotation}/send', [QuotationSendController::class, 'store'])->whereNumber('quotation')->middleware('throttle:30,1')->name('quotations.send');
     Route::get('quotations/sends/{quotationSend}/pdf', [QuotationSendController::class, 'pdf'])->whereNumber('quotationSend')->name('quotations.sends.pdf');
 
-    // Scout, the AI assistant: a preview on sample data until its backend is built.
-    Route::inertia('assistant', 'Assistant/Index')->name('assistant');
+    // Scout, the AI assistant: its page, asking it, the user's own chats, and the keys other AI apps use (see routes/ai.php).
+    Route::controller(AssistantController::class)->group(function () {
+        Route::get('assistant', 'index')->name('assistant');
+        Route::post('assistant/ask', 'ask')->name('assistant.ask');
+        Route::get('assistant/chats/{chat}', 'show')->whereUuid('chat')->name('assistant.chats.show');
+        Route::patch('assistant/chats/{chat}', 'update')->whereUuid('chat')->name('assistant.chats.update');
+        Route::delete('assistant/chats/{chat}', 'destroy')->whereUuid('chat')->name('assistant.chats.destroy');
+        Route::put('assistant/chats/{chat}/messages/{message}/rating', 'rate')->whereUuid(['chat', 'message'])->name('assistant.chats.rate');
+    });
+    Route::controller(AssistantKeyController::class)->group(function () {
+        Route::post('assistant/keys', 'store')->middleware('throttle:10,1')->name('assistant.keys.store');
+        Route::delete('assistant/keys/{key}', 'destroy')->whereNumber('key')->name('assistant.keys.destroy');
+    });
 
     // The team chat: the company's room ("room") and messages with a colleague (their id).
     Route::controller(ChatController::class)->middleware('can:use-chat')->group(function () {
@@ -464,6 +478,10 @@ Route::middleware(['auth', 'verified', 'can:view-admin-dashboard'])->group(funct
     // The parent super admin working inside any company, and back in their own.
     Route::post('/admin/companies/{company}/open', [AdminCompanyController::class, 'open'])->whereNumber('company')->name('admin.companies.open');
     Route::delete('/admin/companies/open', [AdminCompanyController::class, 'leave'])->name('admin.companies.leave');
+
+    // Which AI ECScout runs on, and how many questions each company may ask.
+    Route::get('/admin/assistant', [AdminAssistantSettingsController::class, 'edit'])->name('admin.assistant.edit');
+    Route::put('/admin/assistant', [AdminAssistantSettingsController::class, 'update'])->middleware('throttle:20,1')->name('admin.assistant.update');
 
     // Demo requests sent from the EstateCamp website, followed up by the team.
     Route::get('/admin/demo-requests', [AdminDemoRequestController::class, 'index'])->name('admin.demo-requests.index');

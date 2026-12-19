@@ -205,7 +205,7 @@ function QuickPicks({ units, chosen, onChoose }) {
 export default function UnitPicker({ properties, lines, onChange, currency }) {
     const { t, formatNumber } = useTranslation();
     const [propertyId, setPropertyId] = useState(() => lines.find((line) => line.property_id)?.property_id ?? properties[0]?.id);
-    const [kind, setKind] = useState('rooms');
+    const [kind, setKind] = useState(() => Object.keys(KINDS).find((key) => KINDS[key].type === lines[0]?.unit_type) ?? 'rooms');
     const property = properties.find((item) => item.id === propertyId);
 
     if (!property) {

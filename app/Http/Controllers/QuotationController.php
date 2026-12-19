@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\QuotationRequest;
+use App\Models\AssistantDraft;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Landlord;
@@ -103,7 +104,8 @@ class QuotationController extends Controller
     }
 
     /**
-     * Start a new quotation: choose its type, then write it from that type's template.
+     * Start a new quotation: choose its type, then write it from that type's
+     * template, with what ECScout prepared written in when it comes from there.
      */
     public function create(Request $request): Response
     {
@@ -114,7 +116,7 @@ class QuotationController extends Controller
             return Inertia::render('Quotations/Create', ['types' => QuotationTypeController::cards($company)]);
         }
 
-        return $this->editor($company, $request->user(), $type, null);
+        return $this->editor($company, $request->user(), $type, null, AssistantDraft::formFor($request, 'quotation'));
     }
 
     /**
@@ -322,14 +324,17 @@ class QuotationController extends Controller
      * template for a new one), the number it has or will get, and the
      * landlords and client companies on file to send it to. A new
      * quotation's number is only settled when it is saved.
+     *
+     * @param  array<string, mixed>|null  $prepared  What ECScout filled in for a new quotation.
      */
-    private function editor(Company $company, User $user, QuotationType $type, ?Quotation $quotation): Response
+    private function editor(Company $company, User $user, QuotationType $type, ?Quotation $quotation, ?array $prepared = null): Response
     {
         return Inertia::render('Quotations/Editor', [
             'quotation' => $quotation ? [
                 ...$quotation->only(['id', 'name', 'status', 'recipient_kind', 'landlord_id', 'client_id', 'recipient_name', 'recipient_phone', 'recipient_email']),
                 'sendCount' => $quotation->sends()->count(),
             ] : null,
+            'prepared' => $prepared,
             'type' => $type->only(['id', 'name']),
             'html' => $quotation ? $quotation->content_html : $type->template_html,
             'number' => $quotation ? $quotation->quotation_number : Quotation::nextNumber($company->id),

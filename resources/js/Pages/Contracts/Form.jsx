@@ -38,9 +38,23 @@ const emptyDocument = () => ({
  * The client is a company or a person, one on file or a new one, as on the
  * short-term rental form. Line dates equal to the contract's are left blank
  * so they keep following the contract when its dates change; they are
- * filled back in on save.
+ * filled back in on save. `prepared` is what ECScout filled in for a new
+ * contract (see AssistantDraft); what it left out is as on an empty form.
  */
-function initialData(contract, clientId, clients, idTypes) {
+function initialData(contract, clientId, clients, idTypes, prepared, properties) {
+    if (!contract && prepared) {
+        const { new_client: newClient, ...given } = Object.fromEntries(Object.entries(prepared).filter(([, value]) => value !== null && value !== ''));
+        const empty = initialData(null, null, clients, idTypes);
+
+        return {
+            ...empty,
+            monthly_rent: standardTotal(prepared.lines, properties) ?? '',
+            people_count: sleepsTotal(prepared.lines, properties) || '',
+            ...given,
+            new_client: { ...empty.new_client, ...newClient },
+        };
+    }
+
     if (!contract) {
         return {
             ...renterValues(clients, idTypes, clients.find((client) => client.id === clientId)?.type ?? 'company', clientId),
@@ -190,14 +204,14 @@ function Summary({ data, lines, currency }) {
     );
 }
 
-export default function Form({ contract, clientId, currency, clients, idTypes, documentTypes, properties, paymentsPerYear, banks }) {
+export default function Form({ contract, clientId, prepared = null, currency, clients, idTypes, documentTypes, properties, paymentsPerYear, banks }) {
     const { t, formatMoney } = useTranslation();
     const isEditing = contract !== null;
-    const form = useForm(initialData(contract, clientId, clients, idTypes));
+    const form = useForm(initialData(contract, clientId, clients, idTypes, prepared, properties));
     const { data, setData, errors, processing } = form;
     // The rent follows the chosen units' standard rent until it is typed, and the people what the rooms sleep.
-    const [rentTyped, setRentTyped] = useState(isEditing);
-    const [peopleTyped, setPeopleTyped] = useState(isEditing);
+    const [rentTyped, setRentTyped] = useState(isEditing || Boolean(prepared?.monthly_rent));
+    const [peopleTyped, setPeopleTyped] = useState(isEditing || Boolean(prepared?.people_count));
     const isKept = Boolean(contract?.hasLockedCheques);
     const pricedLines = (values) => shareRent(values.lines, values.monthly_rent);
     const chequeRows = (values) => scheduleRows(planContractCheques({ ...values, lines: pricedLines(values) }), values.cheques, contract?.cheques ?? [], isKept);

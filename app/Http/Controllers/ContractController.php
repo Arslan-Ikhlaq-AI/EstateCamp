@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\ContractRequest;
 use App\Http\Requests\ContractTerminationRequest;
 use App\Models\Apartment;
+use App\Models\AssistantDraft;
 use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Company;
@@ -85,6 +86,8 @@ class ContractController extends Controller
         return Inertia::render('Contracts/Form', [
             'contract' => null,
             'clientId' => $request->integer('client') ?: null,
+            // What ECScout filled in, when the form is opened from there.
+            'prepared' => AssistantDraft::formFor($request, 'contract'),
             ...$this->formOptions($company),
         ]);
     }

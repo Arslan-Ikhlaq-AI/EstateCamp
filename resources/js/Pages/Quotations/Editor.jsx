@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card';
 import { FieldGroup } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
-import { AUTHOR_BLANKS, DATE_BLANKS, NUMBER_BLANKS, recipientDetailOf } from '@/lib/quotation-html';
+import { AUTHOR_BLANKS, DATE_BLANKS, NUMBER_BLANKS, recipientBlanks, recipientDetailOf } from '@/lib/quotation-html';
 import { makeQuotationPdf } from '@/lib/quotation-pdf';
 import { cn } from '@/lib/utils';
 import { Head, Link, router, usePage } from '@inertiajs/react';
@@ -53,14 +53,16 @@ function Panel({ icon: Icon, title, hint, children }) {
  * `recipients` are the landlords and client companies on file.
  * `whatsappNumber` is the company's connected WhatsApp number, which sends
  * the PDF into the chat by itself; without one, WhatsApp opens with a link.
+ * `prepared` is what ECScout filled in for a new quotation (see
+ * AssistantDraft), still to be checked and saved like any other change.
  */
-export default function Editor({ quotation, type, html, number, recipients, company, whatsappNumber, author, today }) {
+export default function Editor({ quotation, prepared, type, html, number, recipients, company, whatsappNumber, author, today }) {
     const { t, tOr, formatDate } = useTranslation();
     const { errors } = usePage().props;
     const editor = useRef(null);
     const [data, setData] = useState({
-        name: quotation?.name ?? '',
-        recipient_kind: quotation?.recipient_kind ?? 'company',
+        name: quotation?.name ?? prepared?.name ?? '',
+        recipient_kind: quotation?.recipient_kind ?? prepared?.recipient_kind ?? 'company',
         landlord_id: quotation?.landlord_id ?? null,
         client_id: quotation?.client_id ?? null,
         recipient_name: quotation?.recipient_name ?? '',
@@ -122,8 +124,17 @@ export default function Editor({ quotation, type, html, number, recipients, comp
             fill(AUTHOR_BLANKS, author);
         }
 
-        // Filling these in on opening is not something the user has to save.
-        setIsDirty(false);
+        if (prepared) {
+            Object.entries(prepared.blanks).forEach(([key, value]) => editor.current?.fillBlank(key, value));
+            changeName(prepared.recipient_name, prepared.recipient_kind);
+            Object.entries({ name: prepared.recipient_name, phone: prepared.recipient_phone, email: prepared.recipient_email }).forEach(([detail, value]) => {
+                change({ [`recipient_${detail}`]: value ?? '' });
+                fill(recipientBlanks(detail), value);
+            });
+        }
+
+        // Filling these in on opening is not something the user has to save, unless ECScout wrote it for them.
+        setIsDirty(Boolean(prepared));
     };
 
     // A new quotation's number is settled when it is first saved.

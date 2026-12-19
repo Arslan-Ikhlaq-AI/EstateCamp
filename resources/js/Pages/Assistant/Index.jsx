@@ -2,34 +2,32 @@ import LanguageMenu from '@/Components/LanguageMenu';
 import ScoutMark from '@/Components/ScoutMark';
 import ThemeMenu from '@/Components/ThemeMenu';
 import UserMenu from '@/Components/UserMenu';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Spinner } from '@/components/ui/spinner';
 import { useAppearanceClass } from '@/hooks/use-appearance';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useLocaleAttributes, useTranslation } from '@/hooks/use-translation';
 import { takeAsked } from '@/lib/scout';
+import { askScout, deleteChat, openChat, pinChat, rateAnswer } from '@/lib/scout-chat';
 import { cn } from '@/lib/utils';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeftIcon, ArrowUpRightIcon, ChartSplineIcon, DoorOpenIcon, FileSignatureIcon, PanelLeftOpenIcon, PlugZapIcon, ShieldCheckIcon, SquarePenIcon, WalletCardsIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ChatHistory from './Partials/ChatHistory';
-import { AssistantMessage, ThinkingMessage, UserMessage } from './Partials/ChatMessage';
+import { AssistantMessage, FailedMessage, UserMessage, WorkingMessage } from './Partials/ChatMessage';
 import Composer from './Partials/Composer';
-import { SAMPLE_CHATS, STARTERS } from './Partials/sample-chats';
 import ServerDialog from './Partials/ServerDialog';
 
-const STARTER_STYLES = {
+const STARTERS = {
     ask: { icon: DoorOpenIcon, tone: 'bg-brand-cyan/12 text-brand-ink' },
     create: { icon: FileSignatureIcon, tone: 'bg-primary/10 text-primary dark:bg-primary/15 dark:text-brand-ink' },
     analyse: { icon: ChartSplineIcon, tone: 'bg-violet-500/12 text-violet-600 dark:text-violet-400' },
     remind: { icon: WalletCardsIcon, tone: 'bg-gold/20 text-gold-ink' },
 };
-
-// How long the preview takes to "answer", so the working state can be seen.
-const PREVIEW_DELAY = 1600;
 
 function greetingKey(hour) {
     if (hour < 12) {
@@ -43,96 +41,150 @@ function greetingKey(hour) {
  * `?chat=` opens a past chat and `?prompt=` starts a new one with the
  * question written in, sent at once when the user asked it on the dashboard.
  */
-const startingPoint = () => {
+const startingPoint = (chats) => {
     const params = new URLSearchParams(window.location.search);
     const chat = params.get('chat');
     const prompt = (params.get('prompt') ?? '').trim();
     const isAsked = takeAsked(prompt);
 
     return {
-        chatId: SAMPLE_CHATS.some((sample) => sample.id === chat) ? chat : null,
+        chatId: chats.some((one) => one.id === chat) ? chat : null,
         question: isAsked ? prompt : null,
         draft: isAsked ? '' : prompt,
     };
 };
 
 /**
- * Scout, the company's AI assistant, on a page of its own: past chats in the
- * navy side panel, the conversation in the middle and the box to write in
- * below it. Scout answers from the company's records through its MCP server
- * and asks before it changes anything. A preview on sample chats: questions
- * get a placeholder answer until the server is connected.
+ * Scout, the company's AI assistant, on a page of its own: the user's past
+ * chats in the navy side panel, the conversation in the middle and the box
+ * to write in below it. Scout answers from the company's records through its
+ * MCP server, and can fill in a quotation or a contract for the user to
+ * check and save; it saves nothing itself.
+ *
+ * `live` is the question being answered: its chat (null until the server
+ * has started one), the tools used and words written so far, and what went
+ * wrong if it did. One question is answered at a time.
  */
-export default function Index() {
+export default function Index({ chats: savedChats, tools, questionsLeft: savedQuestionsLeft, server }) {
     useAppearanceClass();
     useLocaleAttributes();
 
     const { t, dir, isRtl } = useTranslation();
     const isMobile = useIsMobile();
     const scrollRef = useRef(null);
-    const timerRef = useRef(null);
-    const [start] = useState(startingPoint);
-    const [chats, setChats] = useState(SAMPLE_CHATS);
+    const isAtEnd = useRef(true);
+    const [start] = useState(() => startingPoint(savedChats));
+    const [chats, setChats] = useState(savedChats);
+    const [messages, setMessages] = useState({});
     const [activeId, setActiveId] = useState(start.chatId);
+    const [live, setLive] = useState(null);
+    const [failedToOpen, setFailedToOpen] = useState(null);
+    const [questionsLeft, setQuestionsLeft] = useState(savedQuestionsLeft);
     const [draft, setDraft] = useState(start.draft);
-    const [pendingId, setPendingId] = useState(null);
+    const [deleting, setDeleting] = useState(null);
     const [isHistoryOpen, setHistoryOpen] = useStoredState('estatecamp.assistant.history', true, (value) => typeof value === 'boolean');
     const [isSheetOpen, setSheetOpen] = useState(false);
     const [isServerOpen, setServerOpen] = useState(false);
-    const { auth } = usePage().props;
 
     const active = chats.find((chat) => chat.id === activeId) ?? null;
-    const isPending = pendingId !== null && pendingId === activeId;
+    const shown = messages[activeId] ?? null;
+    const isLiveHere = live !== null && live.chatId === activeId;
+    const isBusy = live !== null && live.problem === null;
+    const isOpen = active !== null || isLiveHere;
 
-    useEffect(() => () => clearTimeout(timerRef.current), []);
+    // A chat is read from the server when it is first opened.
+    useEffect(() => {
+        if (activeId === null || messages[activeId]) {
+            return;
+        }
 
-    // A chat opens at its latest message, as chat apps do; new messages scroll into view.
-    useLayoutEffect(() => {
-        scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+        openChat(activeId)
+            .then((answer) => setMessages((all) => ({ [activeId]: answer.messages, ...all })))
+            .catch(() => setFailedToOpen(activeId));
+    }, [activeId, failedToOpen]);
+
+    // The chat being read stays open when the page is loaded again.
+    useEffect(() => {
+        window.history.replaceState(window.history.state, '', activeId ? route('assistant', { chat: activeId }) : route('assistant'));
     }, [activeId]);
 
+    // A chat opens at its latest message, as chat apps do, and follows the answer being written unless the reader scrolled up.
     useLayoutEffect(() => {
-        if (isPending || active?.messages.at(-1)?.isPreview) {
-            scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+        isAtEnd.current = true;
+    }, [activeId, live?.question]);
+
+    useLayoutEffect(() => {
+        if (isAtEnd.current) {
+            scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
         }
-    }, [isPending, active?.messages.length]);
+    }, [activeId, shown, live]);
+
+    const noteScroll = ({ currentTarget: area }) => {
+        isAtEnd.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80;
+    };
 
     const select = (id) => {
+        setFailedToOpen(null);
         setActiveId(id);
         setSheetOpen(false);
     };
 
     const startNew = () => {
         setActiveId(null);
+        setLive((current) => (current?.problem ? null : current));
         setDraft('');
         setSheetOpen(false);
     };
 
-    const send = (text) => {
-        const question = { role: 'user', text };
-        let chatId = activeId;
+    const add = (chatId, ...added) => setMessages((all) => ({ ...all, [chatId]: [...(all[chatId] ?? []), ...added] }));
 
-        if (chatId === null) {
-            chatId = `chat-${Date.now()}`;
-            setChats((list) => [{ id: chatId, title: text.length > 60 ? `${text.slice(0, 57)}…` : text, group: 'today', messages: [question] }, ...list]);
-            setActiveId(chatId);
-        } else {
-            setChats((list) => list.map((chat) => (chat.id === chatId ? { ...chat, messages: [...chat.messages, question] } : chat)));
+    const send = async (question) => {
+        if (isBusy) {
+            return;
         }
 
-        setPendingId(chatId);
-        clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-            const answer = {
-                role: 'assistant',
-                isPreview: true,
-                tools: [{ name: 'records.search', summary: t('assistant.previewTool'), ms: 640 }],
-                blocks: [{ type: 'text', text: t('assistant.previewReply', { company: auth.company?.name ?? '' }) }],
-            };
+        let chatId = activeId;
 
-            setChats((list) => list.map((chat) => (chat.id === chatId ? { ...chat, messages: [...chat.messages, answer] } : chat)));
-            setPendingId(null);
-        }, PREVIEW_DELAY);
+        const change = (changes) => setLive((current) => ({ ...current, ...(typeof changes === 'function' ? changes(current) : changes) }));
+
+        setLive({ chatId, question, text: '', tools: [], problem: null });
+
+        try {
+            await askScout({ question, chat: chatId }, (event) => {
+                switch (event.type) {
+                    case 'chat':
+                        setChats((list) => [event.chat, ...list.filter((chat) => chat.id !== event.chat.id)]);
+
+                        if (chatId === null) {
+                            chatId = event.chat.id;
+                            setMessages((all) => ({ ...all, [event.chat.id]: [] }));
+                            // Unless another chat was opened meanwhile, the new one is the one being read.
+                            setActiveId((current) => current ?? event.chat.id);
+                            change({ chatId });
+                        }
+
+                        break;
+                    case 'tool':
+                        change(({ tools: used }) => ({ tools: [...used, event.name] }));
+                        break;
+                    case 'text':
+                        change(({ text }) => ({ text: text + event.text }));
+                        break;
+                    case 'done':
+                        add(chatId, { id: `${event.message.id}-question`, role: 'user', text: question }, event.message);
+                        setLive(null);
+                        break;
+                    case 'error':
+                        change({ problem: { reason: event.reason } });
+                        break;
+                    case 'left':
+                        setQuestionsLeft(event.questions);
+                        break;
+                }
+            });
+        } catch (error) {
+            change({ problem: { reason: error.reason ?? 'failed', told: error.told } });
+        }
     };
 
     useEffect(() => {
@@ -141,29 +193,51 @@ export default function Index() {
         }
     }, []);
 
-    const togglePin = (id) => setChats((list) => list.map((chat) => (chat.id === id ? { ...chat, pinned: !chat.pinned } : chat)));
+    const togglePin = (chat) => {
+        const mark = (isPinned) => setChats((list) => list.map((one) => (one.id === chat.id ? { ...one, isPinned } : one)));
 
-    const remove = (id) => {
-        setChats((list) => list.filter((chat) => chat.id !== id));
+        mark(!chat.isPinned);
+        pinChat(chat.id, !chat.isPinned).catch(() => mark(chat.isPinned));
+    };
 
-        if (id === activeId) {
-            setActiveId(null);
+    const rate = (messageId, rating) => {
+        const mark = (value) => setMessages((all) => ({ ...all, [activeId]: all[activeId].map((message) => (message.id === messageId ? { ...message, rating: value } : message)) }));
+        const before = shown.find((message) => message.id === messageId).rating;
+
+        mark(rating);
+        rateAnswer(activeId, messageId, rating).catch(() => mark(before));
+    };
+
+    const remove = async () => {
+        const { chat } = deleting;
+
+        setDeleting({ chat, isBusy: true });
+
+        try {
+            await deleteChat(chat.id);
+            setChats((list) => list.filter((one) => one.id !== chat.id));
+            setActiveId((current) => (current === chat.id ? null : current));
+            setDeleting(null);
+        } catch {
+            setDeleting({ chat, hasFailed: true });
         }
     };
 
     const history = (
         <ChatHistory
             chats={chats}
+            toolCount={tools.length}
             activeId={activeId}
             onSelect={select}
             onNew={startNew}
             onTogglePin={togglePin}
-            onDelete={remove}
+            onDelete={(chat) => setDeleting({ chat })}
             onCollapse={isMobile ? null : () => setHistoryOpen(false)}
             onOpenServer={() => setServerOpen(true)}
         />
     );
 
+    const composer = { onSend: send, onOpenTools: () => setServerOpen(true), toolCount: tools.length, questionsLeft, isBusy: isBusy || (active !== null && shown === null) };
     const showHistoryButton = isMobile || !isHistoryOpen;
 
     return (
@@ -223,13 +297,10 @@ export default function Index() {
                         )}
 
                         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                            {!active && <ScoutMark className="hidden size-7 rounded-lg sm:inline-flex" />}
+                            {!isOpen && <ScoutMark className="hidden size-7 rounded-lg sm:inline-flex" />}
                             <h1 dir="auto" className="truncate font-heading text-[0.9375rem] font-semibold">
                                 {active?.title ?? t('assistant.title')}
                             </h1>
-                            <Badge variant="warning" className="hidden shrink-0 sm:inline-flex">
-                                {t('assistant.preview')}
-                            </Badge>
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -249,27 +320,45 @@ export default function Index() {
                         </div>
                     </header>
 
-                    <div ref={scrollRef} className="flex-1 overflow-y-auto">
-                        {active ? (
+                    <div ref={scrollRef} onScroll={noteScroll} className="flex-1 overflow-y-auto">
+                        {isOpen ? (
                             <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10 xl:max-w-4xl">
-                                {active.messages.map((message, index) =>
-                                    message.role === 'user' ? (
-                                        <UserMessage key={index} text={message.text} />
-                                    ) : (
-                                        <AssistantMessage key={index} message={message} isLatest={index === active.messages.length - 1 && !isPending} onFollowUp={send} />
-                                    ),
+                                {active && !shown && (
+                                    <p role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                                        {failedToOpen === activeId ? (
+                                            <>
+                                                {t('assistant.problems.notOpened')}
+                                                <Button variant="outline" size="sm" onClick={() => setFailedToOpen(null)}>
+                                                    {t('assistant.problems.retry')}
+                                                </Button>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Spinner />
+                                                {t('assistant.opening')}
+                                            </>
+                                        )}
+                                    </p>
                                 )}
-                                {isPending && <ThinkingMessage />}
+                                {shown?.map((message) =>
+                                    message.role === 'user' ? <UserMessage key={message.id} text={message.text} /> : <AssistantMessage key={message.id} message={message} onRate={rate} />,
+                                )}
+                                {isLiveHere && (
+                                    <>
+                                        <UserMessage text={live.question} />
+                                        {live.problem ? <FailedMessage {...live.problem} onRetry={() => send(live.question)} /> : <WorkingMessage text={live.text} tools={live.tools} />}
+                                    </>
+                                )}
                             </div>
                         ) : (
-                            <Welcome draft={draft} onDraftChange={setDraft} onSend={send} onOpenChat={select} />
+                            <Welcome draft={draft} onDraftChange={setDraft} composer={composer} />
                         )}
                     </div>
 
-                    {active && (
+                    {isOpen && (
                         <div className="shrink-0 px-4 pt-1 pb-4 sm:px-6">
                             <div className="mx-auto max-w-3xl xl:max-w-4xl">
-                                <Composer value={draft} onChange={setDraft} onSend={send} isBusy={isPending} />
+                                <Composer value={draft} onChange={setDraft} {...composer} />
                                 <p className="mt-2.5 text-center text-xs text-muted-foreground">{t('assistant.disclaimer')}</p>
                             </div>
                         </div>
@@ -277,16 +366,35 @@ export default function Index() {
                 </main>
             </div>
 
-            <ServerDialog open={isServerOpen} onOpenChange={setServerOpen} />
+            <ServerDialog open={isServerOpen} onOpenChange={setServerOpen} tools={tools} server={server} />
+
+            <Dialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t('assistant.history.deleteTitle')}</DialogTitle>
+                        <DialogDescription>{t('assistant.history.deleteHint', { title: deleting?.chat.title ?? '' })}</DialogDescription>
+                    </DialogHeader>
+                    {deleting?.hasFailed && <p className="text-sm text-destructive">{t('assistant.problems.notDeleted')}</p>}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setDeleting(null)}>
+                            {t('assistant.history.keep')}
+                        </Button>
+                        <Button variant="destructive" disabled={deleting?.isBusy} onClick={remove}>
+                            {deleting?.isBusy && <Spinner data-icon="inline-start" />}
+                            {t('assistant.history.delete')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }
 
 /**
- * A new chat: a greeting, the box to write in and four ways to start, each
- * opening a sample chat that shows what Scout would answer.
+ * A new chat: a greeting, the box to write in and four questions to start
+ * with, each asked as soon as it is chosen.
  */
-function Welcome({ draft, onDraftChange, onSend, onOpenChat }) {
+function Welcome({ draft, onDraftChange, composer }) {
     const { t } = useTranslation();
     const { auth } = usePage().props;
     const firstName = auth.user.name.split(/\s+/)[0];
@@ -304,25 +412,26 @@ function Welcome({ draft, onDraftChange, onSend, onOpenChat }) {
                 <p className="mt-3 max-w-xl text-base text-pretty text-muted-foreground sm:text-lg">{t('assistant.welcome', { company: auth.company?.name ?? '' })}</p>
             </div>
 
-            <Composer value={draft} onChange={onDraftChange} onSend={onSend} autoFocus className="mt-9" />
+            <Composer value={draft} onChange={onDraftChange} {...composer} autoFocus className="mt-9" />
 
             <ul className="mt-5 grid gap-3 sm:grid-cols-2">
-                {STARTERS.map((starter) => {
-                    const { icon: Icon, tone } = STARTER_STYLES[starter.key];
+                {Object.entries(STARTERS).map(([key, { icon: Icon, tone }]) => {
+                    const prompt = t(`assistant.starters.${key}.prompt`);
 
                     return (
-                        <li key={starter.key}>
+                        <li key={key}>
                             <button
                                 type="button"
-                                onClick={() => onOpenChat(starter.chat)}
+                                disabled={composer.isBusy || composer.questionsLeft === 0}
+                                onClick={() => composer.onSend(prompt)}
                                 className="group/starter flex h-full w-full items-start gap-3.5 rounded-2xl border bg-card p-4 text-start shadow-(--card-shadow) transition-[translate,box-shadow,border-color] duration-200 outline-none hover:-translate-y-0.5 hover:border-brand-cyan/40 hover:shadow-(--overlay-shadow) focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:hover:translate-y-0"
                             >
                                 <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', tone)}>
                                     <Icon className="size-5" />
                                 </span>
                                 <span className="flex min-w-0 flex-1 flex-col gap-1">
-                                    <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t(`assistant.starters.${starter.key}.label`)}</span>
-                                    <span className="text-[0.9375rem] font-medium text-pretty">{t(`assistant.starters.${starter.key}.prompt`)}</span>
+                                    <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">{t(`assistant.starters.${key}.label`)}</span>
+                                    <span className="text-[0.9375rem] font-medium text-pretty">{prompt}</span>
                                 </span>
                                 <ArrowUpRightIcon className="size-4 shrink-0 text-brand-ink opacity-0 transition-opacity group-hover/starter:opacity-100 group-focus-visible/starter:opacity-100 rtl:-scale-x-100" />
                             </button>

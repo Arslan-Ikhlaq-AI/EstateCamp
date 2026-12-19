@@ -122,6 +122,6 @@ return [
     | people, and the app's own notes. A test checks that every table of a
     | company is either here or above.
     */
-    'left_out' => ['users', 'whatsapp_accounts', 'chat_conversations', 'support_tickets', 'month_downloads', 'month_imports', 'month_import_links'],
+    'left_out' => ['users', 'whatsapp_accounts', 'chat_conversations', 'support_tickets', 'month_downloads', 'month_imports', 'month_import_links', 'agent_conversations', 'assistant_questions', 'assistant_tool_calls', 'assistant_drafts'],
 
 ];
