@@ -4,6 +4,7 @@ use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\ContractLine;
+use App\Models\HeadLease;
 use App\Models\MaintenanceJob;
 use App\Models\Property;
 use App\Models\Room;
@@ -75,4 +76,57 @@ test('a camp boss sees only their camps, and a payments out page needs its secti
     );
 
     $this->actingAs($boss)->get(route('property-payments.expenses'))->assertForbidden();
+});
+
+test('the overall payments page shows a box for every property with the totals added up', function () {
+    ($this->contractChequeAt)($this->harbour, 2000);
+
+    $this->actingAs($this->user)->get(route('property-payments.overall'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('PropertyPayments/Overall')
+        ->has('cards', 3)
+        ->where('cards.0.property.name', 'Desert Camp')
+        ->where('cards.1.figures.in.contractCheques.expected', ['count' => 1, 'amount' => 2000])
+        ->where('cards.1.figures.in.contractCheques.waiting', ['count' => 1, 'amount' => 2000])
+        ->where('totals.in.estimated', 2000)
+        ->where('totals.in.received', 0)
+        ->where('totals.in.toReceive', 2000)
+        ->has('totals.out.paid')
+        ->missing('totals.profit')
+    );
+});
+
+test('the cheques register narrows to the properties chosen', function () {
+    $harbourCheque = ($this->contractChequeAt)($this->harbour, 2000);
+    ($this->contractChequeAt)($this->desert, 3500);
+
+    $this->actingAs($this->user)->get(route('cheques.index', ['period' => 'all', 'property' => [(string) $this->harbour->id]]))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('cheques.data', 1)
+        ->where('cheques.data.0.id', $harbourCheque->id)
+        ->where('facets.property', [
+            ['value' => (string) $this->desert->id, 'label' => 'Desert Camp', 'count' => 1],
+            ['value' => (string) $this->harbour->id, 'label' => 'Harbour Camp', 'count' => 1],
+        ])
+    );
+});
+
+test('the cheques register follows the payments page: contract cheques locked without their permission, landlord cheques for super admins only', function () {
+    $contractCheque = ($this->contractChequeAt)($this->harbour, 2000);
+    Cheque::factory()->forAgreement(HeadLease::factory()->create(['property_id' => $this->harbour->id]))->create(['cheque_date' => '2026-10-01']);
+
+    $manager = User::factory()->create(['company_id' => $this->harbour->company_id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
+    $manager->properties()->sync([$this->harbour->id]);
+    $manager->forceFill(['permissions' => ['cheques.view', 'cheques.status']])->save();
+
+    $this->actingAs($manager)->get(route('cheques.index', ['period' => 'all']))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('cheques.data', 1)
+        ->where('cheques.data.0.id', $contractCheque->id)
+        ->where('cheques.data.0.locked', true)
+    );
+
+    $superAdmin = User::factory()->create(['company_id' => $this->harbour->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
+
+    $this->actingAs($superAdmin)->get(route('cheques.index', ['period' => 'all']))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->has('cheques.data', 2)
+        ->where('cheques.data.0.locked', false)
+    );
 });

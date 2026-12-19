@@ -6,8 +6,6 @@ use App\Models\Company;
 use App\Models\Room;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 
 /**
@@ -87,32 +85,5 @@ trait MeasuresRooms
                 ];
             })
             ->all();
-    }
-
-    /**
-     * People moving in and out over `$period` (from and to, either open):
-     * those of the contracts and short-term rentals that began in it, and
-     * of those that ended in it, by the number each is for. Nobody checks
-     * in, so the agreements' dates stand for the moves.
-     *
-     * @param  array{from: ?string, to: ?string}  $period
-     * @return array{in: int, out: int}
-     */
-    protected function peopleMoving(Company $company, array $period): array
-    {
-        $within = fn (Builder|Relation $query, string $column) => (int) $query
-            ->whereNotNull($column)
-            ->whereDate($column, '<=', today())
-            ->when($period['from'] !== null, fn ($query) => $query->whereDate($column, '>=', $period['from']))
-            ->when($period['to'] !== null, fn ($query) => $query->whereDate($column, '<=', $period['to']))
-            ->sum('people_count');
-        $signed = fn () => $company->contracts()->whereIn('status', ['active', 'ended', 'terminated']);
-
-        return [
-            'in' => $within($signed(), 'start_date') + $within($company->roomRentals(), 'start_date'),
-            'out' => $within($company->contracts()->where('status', 'terminated'), 'terminated_on')
-                + $within($company->contracts()->whereIn('status', ['active', 'ended'])->whereDate('end_date', '<', today()), 'end_date')
-                + $within($company->roomRentals(), 'moved_out_on'),
-        ];
     }
 }

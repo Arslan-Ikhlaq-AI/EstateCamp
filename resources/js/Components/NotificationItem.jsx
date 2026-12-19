@@ -10,17 +10,20 @@ import {
     FileClockIcon,
     FileWarningIcon,
     HandCoinsIcon,
+    HeadsetIcon,
     IdCardIcon,
     LandmarkIcon,
+    MessageSquareReplyIcon,
     PenLineIcon,
     PlaneIcon,
+    ShieldAlertIcon,
     SirenIcon,
     TicketXIcon,
     WalletCardsIcon,
     WrenchIcon,
 } from 'lucide-react';
 
-const ICONS = {
+export const NOTIFICATION_ICONS = {
     document_expiring: FileClockIcon,
     document_expired: FileWarningIcon,
     lease_ending: CalendarClockIcon,
@@ -33,6 +36,8 @@ const ICONS = {
     cheque_to_collect: HandCoinsIcon,
     cheque_to_write: PenLineIcon,
     cheque_clearing: WalletCardsIcon,
+    certificate_expiring: ShieldAlertIcon,
+    certificate_expired: ShieldAlertIcon,
     staff_document_expiring: IdCardIcon,
     staff_document_expired: IdCardIcon,
     visit_due: SirenIcon,
@@ -40,6 +45,8 @@ const ICONS = {
     leave_requested: PlaneIcon,
     leave_approved: CalendarCheckIcon,
     leave_rejected: CalendarXIcon,
+    support_answered: MessageSquareReplyIcon,
+    support_waiting: HeadsetIcon,
 };
 
 const CHEQUE_HEADINGS = {
@@ -57,11 +64,18 @@ const TONES = {
 };
 
 /**
- * Words a notification from the server for the active language.
+ * Words a notification from the server for the active language. `timing` is
+ * the one of its details that says when, for those that have one.
  *
- * @return {{heading: string, details: string[]}}
+ * @return {{heading: string, details: string[], timing?: string}}
  */
-function describe({ type, title, subject, service, days, length }, t) {
+export function describeNotification(notification, t) {
+    const { heading, details, timingAt } = describe(notification, t);
+
+    return { heading, details, timing: timingAt === undefined ? undefined : details[timingAt] };
+}
+
+function describe({ type, title, subject, service, documentType, days, length }, t) {
     const timing = (pastKey, futureKey) => {
         if (days === 0) {
             return t('alerts.expiresToday');
@@ -76,26 +90,37 @@ function describe({ type, title, subject, service, days, length }, t) {
         case 'document_expiring':
         case 'document_expired':
             return {
-                heading: title,
+                heading: title || t(`documentTypes.${documentType}`),
                 details: [timing('alerts.expiredAgo', 'alerts.expiresIn'), subject],
+                timingAt: 0,
             };
         case 'lease_ending':
         case 'lease_ended':
             return {
                 heading: t('alerts.leaseEnding', { title }),
                 details: [timing('alerts.endedAgo', 'alerts.endsIn'), subject],
+                timingAt: 0,
             };
         case 'license_expiring':
         case 'license_expired':
             return {
                 heading: t('alerts.license', { title }),
                 details: [timing('alerts.expiredAgo', 'alerts.expiresIn'), subject],
+                timingAt: 0,
+            };
+        case 'certificate_expiring':
+        case 'certificate_expired':
+            return {
+                heading: t('alerts.certificate', { service: t(amcNavTitle(service)), title }),
+                details: [timing('alerts.expiredAgo', 'alerts.expiresIn'), subject],
+                timingAt: 0,
             };
         case 'staff_document_expiring':
         case 'staff_document_expired':
             return {
                 heading: t('alerts.staffDocument', { document: t(`staff.documents.${subject}`), name: title }),
                 details: [timing('alerts.expiredAgo', 'alerts.expiresIn')],
+                timingAt: 0,
             };
         case 'cheque_bounced':
             return {
@@ -118,6 +143,7 @@ function describe({ type, title, subject, service, days, length }, t) {
                     days === 0 ? t('alerts.visitToday') : days < 0 ? t('alerts.visitOverdue', { count: Math.abs(days) }) : t('alerts.visitIn', { count: days }),
                     subject,
                 ],
+                timingAt: 0,
             };
         case 'leave_requested':
             return {
@@ -127,6 +153,7 @@ function describe({ type, title, subject, service, days, length }, t) {
                     days === 0 ? t('alerts.startsToday') : days < 0 ? t('alerts.startedAgo', { count: Math.abs(days) }) : t('alerts.startsIn', { count: days }),
                     t('staff.leave.days', { count: length }),
                 ],
+                timingAt: 1,
             };
         case 'leave_approved':
         case 'leave_rejected':
@@ -134,6 +161,10 @@ function describe({ type, title, subject, service, days, length }, t) {
                 heading: t(type === 'leave_approved' ? 'alerts.leaveApproved' : 'alerts.leaveRejected'),
                 details: [t(`staff.leave.types.${title}`), subject && t(`staff.leave.pay.${subject}Leave`), t('staff.leave.days', { count: length })],
             };
+        case 'support_answered':
+            return { heading: t('alerts.supportAnswered', { title }), details: [subject] };
+        case 'support_waiting':
+            return { heading: t('alerts.supportWaiting', { count: length }), details: [t('nav.supportTickets')] };
         default:
             return {
                 heading: t('alerts.roomMaintenance', { title }),
@@ -144,8 +175,8 @@ function describe({ type, title, subject, service, days, length }, t) {
 
 export default function NotificationItem({ notification, className }) {
     const { t } = useTranslation();
-    const Icon = ICONS[notification.type] ?? WrenchIcon;
-    const { heading, details } = describe(notification, t);
+    const Icon = NOTIFICATION_ICONS[notification.type] ?? WrenchIcon;
+    const { heading, details } = describeNotification(notification, t);
 
     return (
         <div className={cn('flex min-w-0 items-start gap-3', className)}>

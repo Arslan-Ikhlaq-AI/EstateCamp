@@ -56,6 +56,28 @@ const lookup = (dictionary, key) =>
 // local midnight to avoid shifting to the previous day.
 const parseDay = (day) => new Date(`${day}T00:00:00`);
 
+// Amounts from a million up are shown as millions or billions (AED 1.25M).
+const isLargeAmount = (value) => Math.abs(Number(value)) >= 1_000_000;
+
+const formatLargeAmount = (intl, value, currency) =>
+    new Intl.NumberFormat(intl, {
+        style: 'currency',
+        currency,
+        notation: 'compact',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+        numberingSystem: 'latn',
+    }).format(value);
+
+const formatExactMoney = (intl, value, currency) =>
+    new Intl.NumberFormat(intl, {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+        numberingSystem: 'latn',
+    }).format(value);
+
 function createTranslator(locale) {
     const { dir, intl } = LOCALES[locale];
     const pluralRules = new Intl.PluralRules(intl);
@@ -109,22 +131,20 @@ function createTranslator(locale) {
         tOr: (key, fallback) => lookup(translations[locale], key) ?? fallback,
         formatNumber: (value) => numberFormat.format(value),
         formatPercent: (value) => percentFormat.format(value / 100),
+        /** Whole currency; a million or more is shortened (AED 1.25M, AED 2.5B). */
         formatCurrency: (value, currency) =>
-            new Intl.NumberFormat(intl, {
-                style: 'currency',
-                currency,
-                maximumFractionDigits: 0,
-                numberingSystem: 'latn',
-            }).format(value),
-        /** Currency with fils, for invoices, payments and balances that must add up exactly. */
-        formatMoney: (value, currency) =>
-            new Intl.NumberFormat(intl, {
-                style: 'currency',
-                currency,
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-                numberingSystem: 'latn',
-            }).format(value),
+            isLargeAmount(value)
+                ? formatLargeAmount(intl, value, currency)
+                : new Intl.NumberFormat(intl, {
+                      style: 'currency',
+                      currency,
+                      maximumFractionDigits: 0,
+                      numberingSystem: 'latn',
+                  }).format(value),
+        /** Currency with fils for payments and balances; a million or more is shortened (AED 1.25M). */
+        formatMoney: (value, currency) => (isLargeAmount(value) ? formatLargeAmount(intl, value, currency) : formatExactMoney(intl, value, currency)),
+        /** Currency with fils, never shortened: for invoices, receipts and vouchers, where every digit must show. */
+        formatExactMoney: (value, currency) => formatExactMoney(intl, value, currency),
         formatDate: (day) => dateFormat.format(parseDay(day)),
         formatLongDate: (date) => longDateFormat.format(date),
     };

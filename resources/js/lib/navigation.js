@@ -28,6 +28,7 @@ import {
     FlameIcon,
     HandCoinsIcon,
     HourglassIcon,
+    HeadsetIcon,
     HouseIcon,
     IdCardIcon,
     KeyRoundIcon,
@@ -56,7 +57,7 @@ import {
     UserRoundIcon,
     UserRoundPlusIcon,
     UsersIcon,
-    UsersRoundIcon,
+    WalletCardsIcon,
     WalletIcon,
     WavesIcon,
     WrenchIcon,
@@ -64,11 +65,6 @@ import {
 } from 'lucide-react';
 import { useCan } from '@/hooks/use-can';
 import { usePage } from '@inertiajs/react';
-
-/**
- * Every report's permission: the list of reports opens with any of them.
- */
-const REPORT_PERMISSIONS = ['summary', 'income', 'receivables', 'occupancy', 'maintenance', 'staff'].map((report) => `report_${report}.view`);
 
 /**
  * The app's sections, shared by the sidebar, the command menu and page
@@ -154,26 +150,46 @@ export const navigation = [
                 icon: WalletIcon,
                 children: [
                     { title: 'nav.paymentsOverview', icon: ChartPieIcon, routeName: 'payments.overview', permission: 'payments_overview.view' },
-                    { title: 'nav.utilityBills', icon: ZapIcon, routeName: 'utility-bills.index', permission: 'utility_bills.view' },
-                    { title: 'nav.payContractCheques', icon: ScrollTextIcon, routeName: 'property-payments.contract-cheques', permission: 'property_payments.view' },
-                    { title: 'nav.payShortTermBank', icon: LandmarkIcon, routeName: 'property-payments.short-term-bank', permission: 'property_payments.view' },
-                    { title: 'nav.payRentAndCash', icon: BanknoteIcon, routeName: 'property-payments.rent-and-cash', permission: 'property_payments.view' },
-                    { title: 'nav.payPropertyIncome', icon: CoinsIcon, routeName: 'property-payments.property-income', permission: 'property_payments.view' },
-                    { title: 'nav.payLandlordCheques', icon: FileStackIcon, routeName: 'property-payments.landlord-cheques', permission: 'out_contract_cheques.view' },
-                    { title: 'nav.payBillsByBank', icon: CreditCardIcon, routeName: 'property-payments.bills-by-bank', permission: 'out_bank.view' },
-                    { title: 'nav.payBillsAndCash', icon: HandCoinsIcon, routeName: 'property-payments.bills-and-cash', permission: 'out_cash.view' },
-                    { title: 'nav.payExpenses', icon: ReceiptIcon, routeName: 'property-payments.expenses', permission: 'out_expenses.view' },
-                    { title: 'nav.salaries', icon: CoinsIcon, routeName: 'salaries.index', activeFor: ['salaries.*'], permission: 'salaries.view' },
-                ],
-            },
-            {
-                title: 'nav.extraPayments',
-                icon: PiggyBankIcon,
-                children: [
-                    { title: 'nav.extraPaymentsOverview', icon: ChartPieIcon, routeName: 'extra-payments.index', permission: 'extra_payments_overview.view' },
-                    { title: 'nav.commissions', icon: PercentIcon, routeName: 'commissions.index', activeFor: ['commissions.*'], permission: 'commissions.view' },
-                    { title: 'nav.deposits', icon: ShieldCheckIcon, routeName: 'deposits.index', activeFor: ['deposits.*'], permission: 'deposits.view' },
-                    { title: 'nav.extraIncome', icon: BadgePercentIcon, routeName: 'extra-incomes.index', activeFor: ['extra-incomes.*'], permission: 'extra_income.view' },
+                    { title: 'nav.allCheques', icon: WalletCardsIcon, routeName: 'cheques.index', permission: 'cheques.view' },
+                    { title: 'nav.overallPayments', icon: LayoutGridIcon, routeName: 'property-payments.overall', permission: 'property_payments.view' },
+                    {
+                        title: 'nav.payRent',
+                        icon: BanknoteIcon,
+                        children: [
+                            { title: 'nav.payContractCheques', icon: ScrollTextIcon, routeName: 'property-payments.contract-cheques', permission: 'property_payments.view' },
+                            { title: 'nav.payShortTermBank', icon: LandmarkIcon, routeName: 'property-payments.short-term-bank', permission: 'property_payments.view' },
+                            { title: 'nav.payRentAndCash', icon: BanknoteIcon, routeName: 'property-payments.rent-and-cash', permission: 'property_payments.view' },
+                            { title: 'nav.payPropertyIncome', icon: CoinsIcon, routeName: 'property-payments.property-income', permission: 'property_payments.view' },
+                            { title: 'nav.payLandlordCheques', icon: FileStackIcon, routeName: 'property-payments.landlord-cheques', permission: 'out_contract_cheques.view' },
+                        ],
+                    },
+                    {
+                        title: 'nav.payBills',
+                        icon: ZapIcon,
+                        children: [
+                            { title: 'nav.utilityBills', icon: ZapIcon, routeName: 'utility-bills.index', permission: 'utility_bills.view' },
+                            { title: 'nav.payBillsByBank', icon: CreditCardIcon, routeName: 'property-payments.bills-by-bank', permission: 'out_bank.view' },
+                            { title: 'nav.payBillsAndCash', icon: HandCoinsIcon, routeName: 'property-payments.bills-and-cash', permission: 'out_cash.view' },
+                        ],
+                    },
+                    {
+                        title: 'nav.payExpensesMenu',
+                        icon: ReceiptIcon,
+                        children: [
+                            { title: 'nav.payExpenses', icon: ReceiptIcon, routeName: 'property-payments.expenses', permission: 'out_expenses.view' },
+                            { title: 'nav.salaries', icon: CoinsIcon, routeName: 'salaries.index', activeFor: ['salaries.*'], permission: 'salaries.view' },
+                        ],
+                    },
+                    {
+                        title: 'nav.extraPayments',
+                        icon: PiggyBankIcon,
+                        children: [
+                            { title: 'nav.extraPaymentsOverview', icon: ChartPieIcon, routeName: 'extra-payments.index', permission: 'extra_payments_overview.view' },
+                            { title: 'nav.commissions', icon: PercentIcon, routeName: 'commissions.index', activeFor: ['commissions.*'], permission: 'commissions.view' },
+                            { title: 'nav.deposits', icon: ShieldCheckIcon, routeName: 'deposits.index', activeFor: ['deposits.*'], permission: 'deposits.view' },
+                            { title: 'nav.extraIncome', icon: BadgePercentIcon, routeName: 'extra-incomes.index', activeFor: ['extra-incomes.*'], permission: 'extra_income.view' },
+                        ],
+                    },
                 ],
             },
             {
@@ -192,7 +208,7 @@ export const navigation = [
                 title: 'nav.quotations',
                 icon: ScrollTextIcon,
                 routeName: 'quotations.index',
-                activeFor: ['quotations.*'],
+                activeFor: ['quotations.*', 'quotation-types.*', 'quotation-whatsapp.*'],
                 permission: 'quotations.view',
             },
             {
@@ -206,13 +222,37 @@ export const navigation = [
                 title: 'nav.reports',
                 icon: ChartColumnBigIcon,
                 children: [
-                    { title: 'nav.allReports', icon: LayoutGridIcon, routeName: 'reports.index', permission: REPORT_PERMISSIONS },
                     { title: 'nav.reportSummary', icon: PresentationIcon, routeName: 'reports.summary', permission: 'report_summary.view' },
-                    { title: 'nav.reportIncome', icon: ScaleIcon, routeName: 'reports.income', permission: 'report_income.view' },
-                    { title: 'nav.reportReceivables', icon: HourglassIcon, routeName: 'reports.receivables', permission: 'report_receivables.view' },
+                    { title: 'nav.reportPayments', icon: HandCoinsIcon, routeName: 'reports.payments', permission: 'report_payments.view' },
                     { title: 'nav.reportOccupancy', icon: BedDoubleIcon, routeName: 'reports.occupancy', permission: 'report_occupancy.view' },
+                    { title: 'nav.reportSalaries', icon: WalletIcon, routeName: 'reports.salaries', permission: 'report_salaries.view' },
                     { title: 'nav.reportMaintenance', icon: WrenchIcon, routeName: 'reports.maintenance', permission: 'report_maintenance.view' },
-                    { title: 'nav.reportStaff', icon: UsersRoundIcon, routeName: 'reports.staff', permission: 'report_staff.view' },
+                    {
+                        title: 'nav.payments',
+                        icon: WalletIcon,
+                        children: [
+                            { title: 'nav.reportRentCollection', icon: HandCoinsIcon, routeName: 'reports.rent_collection', permission: 'report_rent_collection.view' },
+                            { title: 'nav.reportCash', icon: BanknoteIcon, routeName: 'reports.cash', permission: 'report_cash.view' },
+                            { title: 'nav.reportReceivables', icon: HourglassIcon, routeName: 'reports.receivables', permission: 'report_receivables.view' },
+                            { title: 'nav.reportIncome', icon: ScaleIcon, routeName: 'reports.income', permission: 'report_income.view' },
+                        ],
+                    },
+                    {
+                        title: 'nav.contractsMenu',
+                        icon: FileSignatureIcon,
+                        children: [
+                            { title: 'nav.reportContracts', icon: FileSignatureIcon, routeName: 'reports.contracts', permission: 'report_contracts.view' },
+                            { title: 'nav.reportStandardRent', icon: CalendarCheckIcon, routeName: 'reports.standard_rent', permission: 'report_standard_rent.view' },
+                        ],
+                    },
+                    {
+                        title: 'nav.landlordsMenu',
+                        icon: LandmarkIcon,
+                        children: [
+                            { title: 'nav.reportLandlordRentPaid', icon: FileKeyIcon, routeName: 'reports.landlord_rent_paid', permission: 'report_landlord_rent_paid.view' },
+                            { title: 'nav.reportStandardLandlordRent', icon: CalendarClockIcon, routeName: 'reports.standard_landlord_rent', permission: 'report_standard_landlord_rent.view' },
+                        ],
+                    },
                 ],
             },
             {
@@ -229,6 +269,7 @@ export const navigation = [
                     { title: 'nav.users', icon: UserCogIcon, routeName: 'admin.dashboard', adminOnly: true, heading: 'nav.platform' },
                     { title: 'nav.companies', icon: Building2Icon, routeName: 'admin.companies.index', activeFor: ['admin.companies.*'], adminOnly: true, heading: 'nav.platform' },
                     { title: 'nav.demoRequests', icon: PresentationIcon, routeName: 'admin.demo-requests.index', activeFor: ['admin.demo-requests.*'], adminOnly: true, heading: 'nav.platform' },
+                    { title: 'nav.supportTickets', icon: HeadsetIcon, routeName: 'admin.support-tickets.index', activeFor: ['admin.support-tickets.*'], adminOnly: true, heading: 'nav.platform' },
                 ],
             },
         ],
@@ -237,7 +278,7 @@ export const navigation = [
 
 export const footerNavigation = [
     { title: 'nav.settings', icon: SettingsIcon, routeName: 'profile.edit', ability: 'any' },
-    { title: 'nav.help', icon: LifeBuoyIcon, routeName: 'help', ability: 'any' },
+    { title: 'nav.help', icon: LifeBuoyIcon, routeName: 'help', activeFor: ['help', 'help.*', 'support.*'], ability: 'any' },
 ];
 
 /**
@@ -281,6 +322,10 @@ export const createActions = [
  * @param {{ can: (...permissions: string[]) => boolean, access: { self: boolean } | null, isAdmin: boolean }} user
  */
 export function canOpen(link, { can, access, isAdmin }) {
+    if (link.children) {
+        return link.children.some((child) => canOpen(child, { can, access, isAdmin }));
+    }
+
     if (link.adminOnly) {
         return isAdmin;
     }
@@ -318,6 +363,22 @@ export function useCanOpen() {
 export const isCurrentRoute = (routeName, activeFor = [routeName]) => activeFor.some((name) => route().current(name));
 
 /**
+ * The page links of a section, with those of its sub-menus (such as
+ * Payments → Rent) taken out of them.
+ *
+ * @param {Array<object>} children
+ * @return {Array<object>}
+ */
+export const flatLinks = (children) => children.flatMap((child) => (child.children ? child.children.map((link) => ({ icon: child.icon, ...link })) : [child]));
+
+/**
+ * Whether the current page is one of `link`'s, or of its sub-menu's.
+ *
+ * @param {object} link
+ */
+export const isLinkActive = (link) => (link.children ? link.children.some(isLinkActive) : isCurrentRoute(link.routeName, link.activeFor));
+
+/**
  * Every page link the user can open, flattened with the section it sits in.
  *
  * @param {(link: object) => boolean} canOpenLink  from useCanOpen()
@@ -327,7 +388,7 @@ export function pageLinks(canOpenLink) {
     const links = navigation.flatMap((group) =>
         group.items.flatMap((item) =>
             item.children
-                ? item.children
+                ? flatLinks(item.children)
                       .filter(canOpenLink)
                       .map((child) => ({ title: child.title, icon: child.icon ?? item.icon, routeName: child.routeName, section: item.title }))
                 : canOpenLink(item)
@@ -347,7 +408,7 @@ export function pageLinks(canOpenLink) {
 export function currentPageIcon() {
     for (const item of navigation.flatMap((group) => group.items)) {
         const match = item.children
-            ? item.children.find((child) => isCurrentRoute(child.routeName, child.activeFor))
+            ? flatLinks(item.children).find((child) => isCurrentRoute(child.routeName, child.activeFor))
             : isCurrentRoute(item.routeName, item.activeFor) && item;
 
         if (match) {
@@ -355,5 +416,5 @@ export function currentPageIcon() {
         }
     }
 
-    return footerNavigation.find((item) => isCurrentRoute(item.routeName))?.icon ?? null;
+    return footerNavigation.find((item) => isCurrentRoute(item.routeName, item.activeFor))?.icon ?? null;
 }

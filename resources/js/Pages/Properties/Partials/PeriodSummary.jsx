@@ -155,6 +155,10 @@ function Statements({ summary, periodLabel, currency, className }) {
                     },
                     { key: 'cash', label: words('income.cash'), amount: income.cash },
                     { key: 'propertyIncome', label: words('income.propertyIncome'), detail: words('income.propertyIncomeDetail'), amount: income.propertyIncome },
+                    // Only for a company that counts its extra payments as revenue: each kind on its own line.
+                    ...['commissions', 'deposits', 'extraIncome']
+                        .filter((key) => income[key] !== undefined)
+                        .map((key) => ({ key, label: words(`income.${key}`), detail: words(`income.${key}Detail`), amount: income[key] })),
                 ]}
                 total={{ label: words('income.total'), amount: income.total, className: 'text-success' }}
             />
@@ -170,6 +174,12 @@ function Statements({ summary, periodLabel, currency, className }) {
                     { key: 'utilities', label: words('expenses.utilities'), amount: expenses.utilities },
                     { key: 'bills', label: words('expenses.bills'), amount: expenses.bills },
                     { key: 'others', label: words('expenses.others'), amount: expenses.others },
+                    expenses.extraPaidOut !== undefined && {
+                        key: 'extraPaidOut',
+                        label: words('expenses.extraPaidOut'),
+                        detail: words('expenses.extraPaidOutDetail'),
+                        amount: expenses.extraPaidOut,
+                    },
                 ].filter(Boolean)}
                 total={{ label: words('expenses.total'), amount: expenses.total, className: 'text-gold-ink' }}
             />

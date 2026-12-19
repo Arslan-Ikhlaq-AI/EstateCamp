@@ -529,6 +529,7 @@ class RoomRental extends Model
                 'cheque_id' => $cheque?->id,
                 'status' => 'cleared',
                 'received_by' => $by?->id,
+                ...$this->cashTakenBy($details['method'], $by),
             ])->save();
 
             if (($details['proof_image'] ?? null) instanceof UploadedFile) {
@@ -537,6 +538,26 @@ class RoomRental extends Model
 
             return $payment;
         });
+    }
+
+    /**
+     * Who holds cash `$by` takes: an admin's is handed over to the company
+     * at once, a camp boss's or an area manager's stays with them until an
+     * admin receives it. Money that is not cash has no holder.
+     *
+     * @return array<string, mixed>
+     */
+    private function cashTakenBy(string $method, ?User $by): array
+    {
+        if ($method !== 'cash') {
+            return [];
+        }
+
+        $holder = $by?->cashHolder() ?? 'camp_boss';
+
+        return $holder === 'admin'
+            ? ['cash_holder' => $holder, 'handed_over_at' => now(), 'handed_over_to' => $by->id]
+            : ['cash_holder' => $holder];
     }
 
     /**

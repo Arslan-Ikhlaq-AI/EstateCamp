@@ -8,13 +8,22 @@ import { CircleCheckIcon, HandCoinsIcon } from 'lucide-react';
 import { useState } from 'react';
 
 /**
- * Where a cash payment stands with the camp boss: cash collected is with
- * the camp boss until handed over; a bill paid in cash out of it is to
- * settle until an admin counts it off the handover.
+ * Where a cash payment stands: cash collected is with the camp boss, or
+ * with the area manager who took it, until an admin receives it; a bill
+ * paid in cash out of it is to settle until an admin counts it off the
+ * handover.
  */
 export function HandoverBadge({ item, spent = false }) {
     const { t } = useTranslation();
     const wording = spent ? 'spent' : 'receipts';
+
+    if (item.withAreaManager) {
+        return (
+            <ToneBadge tone="info" icon={HandCoinsIcon}>
+                {t('propertyPayments.receipts.withAreaManager')}
+            </ToneBadge>
+        );
+    }
 
     return item.awaitsHandover ? (
         <ToneBadge tone="warning" icon={HandCoinsIcon}>

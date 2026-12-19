@@ -156,18 +156,54 @@ function BankCheck({ receipt, currency }) {
 }
 
 /**
+ * For an admin: receive the cash an area manager took and still holds,
+ * on its own row, after a check of who hands over how much.
+ */
+function AreaManagerHandOver({ receipt, currency }) {
+    const { t, formatCurrency } = useTranslation();
+    const [isOpen, setIsOpen] = useState(false);
+    const form = useForm({});
+    const receive = () => form.post(route('rental-payments.hand-over', receipt.id), { preserveScroll: true, onSuccess: () => setIsOpen(false) });
+
+    return (
+        <>
+            <Button size="xs" variant="brand" onClick={() => setIsOpen(true)}>
+                <CircleCheckIcon data-icon="inline-start" />
+                {t('propertyPayments.receipts.receiveCash')}
+            </Button>
+            <ActionDialog
+                open={isOpen}
+                onOpenChange={setIsOpen}
+                title={t('propertyPayments.receipts.receiveCashTitle', { number: receipt.number })}
+                description={t('propertyPayments.receipts.receiveCashDescription', {
+                    amount: formatCurrency(receipt.amount, currency),
+                    name: receipt.receivedBy ?? t('propertyPayments.receipts.theAreaManager'),
+                })}
+                submitLabel={t('propertyPayments.receipts.receiveCash')}
+                onSubmit={receive}
+                processing={form.processing}
+            >
+                {form.errors.receipt && <p className="text-sm text-destructive">{form.errors.receipt}</p>}
+            </ActionDialog>
+        </>
+    );
+}
+
+/**
  * Money short-term tenants paid, latest first, laid out like a
  * spreadsheet: the day, the receipt, who paid under which rental, what
  * for, who took it and the amount, with a total underneath. The way of
  * paying shows only when the receipts differ in it. Cash receipts
- * (`showHandover`) also say whether the money has reached the company;
+ * (`showHandover`) also say whether the money has reached the company or
+ * is still with the camp boss or an area manager, and an admin
+ * (`canHandOver`) receives an area manager's cash on its row;
  * bank payments (`showBank`) whether an admin has found them in the
  * account, with Approve and Send back for an admin (`canCheck`). A
  * receipt with a photo of its proof has a photo icon by its number,
  * opening the photo to look at or download.
  * `empty` is what to say when there are none.
  */
-export default function RentalReceipts({ receipts, currency, showHandover = false, showBank = false, canCheck = false, empty }) {
+export default function RentalReceipts({ receipts, currency, showHandover = false, showBank = false, canCheck = false, canHandOver = false, empty }) {
     const { t, formatDate, formatMoney } = useTranslation();
     const [proofOf, setProofOf] = useState(null);
 
@@ -176,6 +212,7 @@ export default function RentalReceipts({ receipts, currency, showHandover = fals
     }
 
     const showsMethod = new Set(receipts.map((receipt) => receipt.method)).size > 1;
+    const showsHandOver = showHandover && canHandOver && receipts.some((receipt) => receipt.withAreaManager);
     const total = Math.round(receipts.reduce((sum, receipt) => sum + receipt.amount, 0) * 100) / 100;
 
     const columns = [
@@ -295,6 +332,17 @@ export default function RentalReceipts({ receipts, currency, showHandover = fals
             align: 'end',
             cell: (receipt) => <span className="font-semibold tabular-nums">{formatMoney(receipt.amount, currency)}</span>,
         },
+        ...(showsHandOver
+            ? [
+                  {
+                      id: 'handOver',
+                      header: t('propertyPayments.receipts.handOverColumn'),
+                      align: 'end',
+                      className: 'py-1',
+                      cell: (receipt) => receipt.withAreaManager && <AreaManagerHandOver receipt={receipt} currency={currency} />,
+                  },
+              ]
+            : []),
         ...(canCheck
             ? [
                   {

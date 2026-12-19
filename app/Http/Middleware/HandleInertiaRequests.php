@@ -8,6 +8,7 @@ use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\Contract;
 use App\Models\HeadLease;
+use App\Models\HelpGuide;
 use App\Models\MaintenanceContract;
 use App\Models\MaintenanceVisit;
 use App\Models\Property;
@@ -16,6 +17,8 @@ use App\Models\Room;
 use App\Models\RoomRental;
 use App\Models\StaffLeave;
 use App\Models\StaffMember;
+use App\Models\SupportTicket;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -90,11 +93,84 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             // Each of the company's alerts goes to those who may open what it is about.
-            'notifications' => fn () => $company ? $this->notifications($company, $permissions, $member) : [],
+            'notifications' => fn () => [
+                ...($user ? $this->supportNotifications($user) : []),
+                ...($company ? $this->notifications($company, $permissions, $member) : []),
+            ],
+            // The team chat, for the window at the foot of every page (see ChatController).
+            'chat' => $user?->canChat() ? ['userId' => $user->id, 'companyId' => $user->company_id, 'socket' => $this->chatSocket()] : null,
+            // The video and guide to the page being viewed, for the header's video button.
+            'pageGuide' => function () use ($user, $request): ?array {
+                $guide = $user ? HelpGuide::forRoute($request->route()?->getName(), $user) : null;
+
+                return $guide ? [...$guide->only(['key', 'title']), 'videos' => $guide->load('files')->filesByKind()['video'] ?? []] : null;
+            },
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
             ],
         ];
+    }
+
+    /**
+     * How the browser reaches Reverb for the chat's live messages, or null
+     * when it is not set up, and the window asks for news now and then. The
+     * key only names the app; the secret stays on the server.
+     *
+     * @return array{key: string, port: int, securePort: int}|null
+     */
+    private function chatSocket(): ?array
+    {
+        $reverb = config('broadcasting.connections.reverb');
+
+        if (config('broadcasting.default') !== 'reverb' || blank($reverb['key'])) {
+            return null;
+        }
+
+        return [
+            'key' => $reverb['key'],
+            'port' => (int) ($reverb['browser_port'] ?: config('reverb.servers.reverb.port')),
+            'securePort' => (int) ($reverb['browser_port'] ?: 443),
+        ];
+    }
+
+    /**
+     * The EstateCamp team's answers the user has not opened yet, and for
+     * the team itself, how many tickets wait for an answer.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function supportNotifications(User $user): array
+    {
+        $answers = SupportTicket::query()
+            ->whereBelongsTo($user)
+            ->where('status', 'answered')
+            ->whereNull('seen_by_user_at')
+            ->latest('last_message_at')
+            ->limit(10)
+            ->get()
+            ->map(fn (SupportTicket $ticket): array => [
+                'id' => "support-{$ticket->id}",
+                'type' => 'support_answered',
+                'severity' => 'info',
+                'title' => $ticket->subject,
+                'subject' => $ticket->number(),
+                'days' => null,
+                'url' => route('support.show', $ticket->id),
+            ])
+            ->all();
+
+        $waiting = $user->is_admin ? SupportTicket::query()->where('status', 'open')->count() : 0;
+
+        return $waiting === 0 ? $answers : [...$answers, [
+            'id' => 'support-waiting',
+            'type' => 'support_waiting',
+            'severity' => 'warning',
+            'title' => (string) $waiting,
+            'subject' => null,
+            'days' => null,
+            'length' => $waiting,
+            'url' => route('admin.support-tickets.index', ['status' => 'open']),
+        ]];
     }
 
     /**
@@ -187,6 +263,41 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
+     * Certificates of the maintenance contracts (such as the civil defence
+     * one for fire safety) that have run out or run out soon, for the
+     * services `$may` let the user open. A renewed contract has its own.
+     *
+     * @param  callable(string): bool  $may
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function certificateNotifications(Company $company, callable $may): Collection
+    {
+        $services = array_values(array_filter(MaintenanceContract::SERVICES, fn (string $service) => $may("amc_{$service}.view")));
+
+        return $services === [] ? collect() : $company->maintenanceContracts()
+            ->whereIn('service', $services)
+            ->whereNot('status', 'cancelled')
+            ->whereDoesntHave('renewal')
+            ->whereDate('certificate_expires_on', '<=', today()->addDays(self::DOCUMENT_WARNING_DAYS))
+            ->with('property:id,name')
+            ->get()
+            ->map(function (MaintenanceContract $contract): array {
+                $days = (int) today()->diffInDays($contract->certificate_expires_on, false);
+
+                return [
+                    'id' => "certificate-{$contract->id}",
+                    'type' => $days < 0 ? 'certificate_expired' : 'certificate_expiring',
+                    'severity' => $days < 0 ? 'critical' : ($days <= 30 ? 'warning' : 'info'),
+                    'title' => $contract->certificate_number ?? $contract->contract_number,
+                    'subject' => $contract->property?->name,
+                    'service' => $contract->service,
+                    'days' => $days,
+                    'url' => route(MaintenanceContractController::routeName($contract->service, 'show'), $contract->id),
+                ];
+            });
+    }
+
+    /**
      * Identity documents of staff still employed that have run out or run
      * out soon, one notification per document.
      *
@@ -275,7 +386,7 @@ class HandleInertiaRequests extends Middleware
      * than a sentence so the client can word it in the user's language.
      *
      * @param  list<string>  $permissions
-     * @return array<int, array{id: string, type: string, severity: string, title: string, subject: string|null, service?: string, days: int|null, length?: int, url: string}>
+     * @return array<int, array{id: string, type: string, severity: string, title: string, subject: string|null, service?: string, documentType?: string, days: int|null, length?: int, url: string}>
      */
     private function notifications(Company $company, array $permissions, ?StaffMember $member): array
     {
@@ -296,6 +407,7 @@ class HandleInertiaRequests extends Middleware
                     'type' => $days < 0 ? 'document_expired' : 'document_expiring',
                     'severity' => $days < 0 ? 'critical' : ($days <= 30 ? 'warning' : 'info'),
                     'title' => $document->title,
+                    'documentType' => $document->document_type,
                     'subject' => $document->property->name,
                     'days' => $days,
                     'url' => route('properties.show', $document->property_id),
@@ -358,6 +470,7 @@ class HandleInertiaRequests extends Middleware
             ->concat($may('amc_visits.view') ? $this->visitNotifications($company) : [])
             ->concat($may('cheques.view') ? $this->chequeNotifications($company) : [])
             ->concat($documents)
+            ->concat($this->certificateNotifications($company, $may))
             ->concat($may('staff.view') ? $this->staffDocumentNotifications($company) : [])
             ->concat($may('leave.manage') ? $this->leaveRequestNotifications($company, $member) : [])
             ->concat($member ? $this->ownLeaveNotifications($member) : [])

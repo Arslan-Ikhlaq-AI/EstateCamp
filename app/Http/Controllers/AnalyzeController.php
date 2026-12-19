@@ -86,11 +86,13 @@ class AnalyzeController extends Controller
         $money = $placed($this->propertyMoney($company, $from->toDateString(), $through->toDateString()));
         $before = $previous === null ? collect() : $placed($this->propertyMoney($company, $previous['from'], $previous['to']));
         $index = fn (string $start) => fn (string $date) => $this->bucketIndex(CarbonImmutable::parse($start), CarbonImmutable::parse($date), $by);
-        $figures = fn (Collection $money, Collection $before) => $this->figures($money, $before, $previous !== null, count($timeline), $index($from->toDateString()), $index($previous['from'] ?? $from->toDateString()));
+        $kinds = $this->moneyKinds($company);
+        $figures = fn (Collection $money, Collection $before) => $this->figures($kinds, $money, $before, $previous !== null, count($timeline), $index($from->toDateString()), $index($previous['from'] ?? $from->toDateString()));
         $figuresOf = fn (int|string $key) => $figures($money->get($key, collect()), $before->get($key, collect()));
 
         return Inertia::render('Analyze/Index', [
             'company' => ['currency' => $company->default_currency],
+            'moneyKinds' => $kinds,
             'period' => $period,
             'through' => $through->toDateString(),
             'isToDate' => $through->lt($to),
@@ -215,17 +217,18 @@ class AnalyzeController extends Controller
      * each of the `$steps` steps of the timeline, in all, by where it came
      * from, and in the same step of the period before (null without one).
      *
+     * @param  array{revenue: list<string>, expense: list<string>}  $kinds
      * @param  Collection<int, array{side: string, kind: string, date: string, amount: float}>  $money
      * @param  Collection<int, array{side: string, kind: string, date: string, amount: float}>  $before
      * @return array{revenue: float, sources: array<string, float>, expenses: float, spending: array<string, float>, net: float, previous: ?array{revenue: float, expenses: float, net: float}, timeline: list<float>, sourceTimeline: list<array<string, float>>, previousTimeline: ?list<float>}
      */
-    private function figures(Collection $money, Collection $before, bool $hasPrevious, int $steps, callable $index, callable $previousIndex): array
+    private function figures(array $kinds, Collection $money, Collection $before, bool $hasPrevious, int $steps, callable $index, callable $previousIndex): array
     {
-        $byKind = fn (Collection $rows, string $side) => collect(self::MONEY_KINDS[$side])
+        $byKind = fn (Collection $rows, string $side) => collect($kinds[$side])
             ->mapWithKeys(fn (string $kind) => [$kind => round((float) $rows->where('kind', $kind)->sum('amount'), 2)])
             ->all();
         $total = fn (Collection $rows, string $side) => round((float) $rows->where('side', $side)->sum('amount'), 2);
-        $sourceTimeline = array_fill(0, $steps, array_fill_keys(self::MONEY_KINDS['revenue'], 0.0));
+        $sourceTimeline = array_fill(0, $steps, array_fill_keys($kinds['revenue'], 0.0));
         $previousTimeline = array_fill(0, $steps, 0.0);
 
         foreach ($money->where('side', 'revenue') as $row) {

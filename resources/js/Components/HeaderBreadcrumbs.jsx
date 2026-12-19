@@ -49,7 +49,8 @@ export function PageBreadcrumbs({ crumbs }) {
 
 /**
  * The trail in the top bar: home, then the page's breadcrumbs. The dashboard
- * itself shows just its name.
+ * itself shows just its name. The pages in between show on wide screens only,
+ * where the buttons beside the trail leave room for them.
  */
 export default function HeaderBreadcrumbs({ className }) {
     const { t } = useTranslation();
@@ -89,19 +90,19 @@ export default function HeaderBreadcrumbs({ className }) {
 
                     return (
                         <Fragment key={crumb.label}>
-                            <BreadcrumbSeparator className={cn('text-slate-300 rtl:rotate-180 dark:text-white/25', !isLast && 'hidden lg:inline-flex')} />
-                            <BreadcrumbItem className={isLast ? 'min-w-0' : 'hidden lg:inline-flex'}>
+                            <BreadcrumbSeparator className={cn('text-slate-300 rtl:rotate-180 dark:text-white/25', !isLast && 'hidden min-[1800px]:inline-flex')} />
+                            <BreadcrumbItem className={isLast ? 'min-w-0' : 'hidden min-w-0 shrink-4 min-[1800px]:inline-flex'}>
                                 {crumb.href && !isLast ? (
                                     <BreadcrumbLink
                                         render={<Link href={crumb.href} />}
-                                        className="rounded-md px-1 font-medium text-muted-foreground transition-colors hover:text-brand-royal dark:hover:text-foreground"
+                                        className="truncate rounded-md px-1 font-medium text-muted-foreground transition-colors hover:text-brand-royal dark:hover:text-foreground"
                                     >
                                         {crumb.label}
                                     </BreadcrumbLink>
                                 ) : isLast ? (
                                     pageName(crumb.label)
                                 ) : (
-                                    <span className="px-1 font-medium text-muted-foreground">{crumb.label}</span>
+                                    <span className="truncate px-1 font-medium text-muted-foreground">{crumb.label}</span>
                                 )}
                             </BreadcrumbItem>
                         </Fragment>

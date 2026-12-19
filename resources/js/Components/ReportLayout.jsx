@@ -81,12 +81,14 @@ function Letterhead({ company, title, covers, preparedLine }) {
  * A report page: its title with export and print buttons, the period it
  * covers (or the day it stands on), when it was prepared and by whom, then
  * the report. On paper the app around it is hidden and the company's
- * letterhead heads the page.
+ * letterhead heads the page. A report with more to choose than a period
+ * brings its own `toolbar`, and one that downloads in its own way its own
+ * `actions`, in place of the usual ones.
  */
-export default function ReportLayout({ title, description, icon, routeName, company, prepared, period, asOf, comparedWith, exports = [], children }) {
+export default function ReportLayout({ title, description, icon, routeName, company, prepared, period, asOf, comparedWith, exports = [], toolbar, actions, children }) {
     const { t, formatDate } = useTranslation();
     const { full } = usePeriodLabel();
-    const breadcrumbs = [{ label: t('nav.reports'), href: route('reports.index') }, { label: title }];
+    const breadcrumbs = [{ label: t('nav.reports') }, { label: title }];
 
     if (company === null) {
         return (
@@ -117,28 +119,32 @@ export default function ReportLayout({ title, description, icon, routeName, comp
                     description={description}
                     actionsClassName="print:hidden"
                     actions={
-                        <>
-                            <ExportMenu exports={exports} suffix={suffix} />
-                            <Button variant="outline" onClick={() => window.print()}>
-                                <PrinterIcon data-icon="inline-start" />
-                                {t('reports.common.print')}
-                            </Button>
-                        </>
+                        actions ?? (
+                            <>
+                                <ExportMenu exports={exports} suffix={suffix} />
+                                <Button variant="outline" onClick={() => window.print()}>
+                                    <PrinterIcon data-icon="inline-start" />
+                                    {t('reports.common.print')}
+                                </Button>
+                            </>
+                        )
                     }
                 />
 
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 print:hidden">
-                    {period ? (
-                        <PeriodFilter period={period} onChange={changePeriod} />
-                    ) : (
-                        <span className="text-sm font-medium">{covers}</span>
-                    )}
-                    {comparedWith && <span className="text-sm text-muted-foreground">{t('reports.common.comparedWith', { period: comparedWith })}</span>}
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground sm:ms-auto">
-                        <ClockIcon className="size-3.5" />
-                        {preparedLine}
-                    </span>
-                </div>
+                {toolbar ?? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 print:hidden">
+                        {period ? (
+                            <PeriodFilter period={period} onChange={changePeriod} />
+                        ) : (
+                            <span className="text-sm font-medium">{covers}</span>
+                        )}
+                        {comparedWith && <span className="text-sm text-muted-foreground">{t('reports.common.comparedWith', { period: comparedWith })}</span>}
+                        <span className="flex items-center gap-1.5 text-xs text-muted-foreground sm:ms-auto">
+                            <ClockIcon className="size-3.5" />
+                            {preparedLine}
+                        </span>
+                    </div>
+                )}
 
                 {children}
             </div>

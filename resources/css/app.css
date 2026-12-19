@@ -313,6 +313,11 @@
     --cash-other: #8e95a8;
     /* Electricity and water bills of the meters. */
     --cash-utilities: #d9622b;
+    /* Extra payments, for a company that counts them as revenue. */
+    --cash-commission: #0f9d9a;
+    --cash-deposit: #3b4cb8;
+    --cash-extra-income: #6b8e23;
+    --cash-extra-out: #b0417a;
     /* Categorical series: cyan, yellow, aqua, validated all-pairs in both themes; a fourth+ series folds into chart-3 grey. */
     --cat-1: #1a9fd9;
     --cat-2: #eda100;
@@ -389,6 +394,10 @@
     --cash-salaries: #d55181;
     --cash-other: #6b7390;
     --cash-utilities: #e27a46;
+    --cash-commission: #22b5b1;
+    --cash-deposit: #6f7ee0;
+    --cash-extra-income: #8fb33f;
+    --cash-extra-out: #d06a9e;
     --cat-1: #2196d1;
     --cat-2: #c98500;
     --cat-3: #199e70;

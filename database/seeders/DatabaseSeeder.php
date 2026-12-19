@@ -11,8 +11,8 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database: the demo portfolio first, then the
-     * leasing data, maintenance jobs, maintenance contracts and staff that
-     * build on it.
+     * leasing data, maintenance jobs, maintenance contracts, staff and
+     * quotations that build on it.
      */
     public function run(): void
     {
@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             MaintenanceJobSeeder::class,
             MaintenanceContractSeeder::class,
             StaffSeeder::class,
+            QuotationSeeder::class,
         ]);
     }
 }

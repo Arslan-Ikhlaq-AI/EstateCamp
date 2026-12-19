@@ -87,7 +87,7 @@ export default function RecentActivity({ activity, currency, className }) {
                     aria-label={t('dashboard.activity.filterLabel')}
                     variant="outline"
                     size="sm"
-                    spacing={0}
+                    spacing={1}
                     value={[filter]}
                     onValueChange={([value]) => value && setFilter(value)}
                     className="w-full rounded-full bg-blue-50/70 p-1 ring-1 ring-brand-blue/10 dark:bg-white/5 dark:ring-white/10"

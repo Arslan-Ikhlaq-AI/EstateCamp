@@ -43,6 +43,10 @@ export const finance = {
             salary: 'Salaries',
             other_payment: 'Property expenses',
             property_income: 'Property income',
+            commission: 'Commissions',
+            deposit: 'Deposits',
+            extra_income: 'Extra income',
+            extra_paid_out: 'Extra payments paid out',
         },
         category: {
             client_payment: 'Client payment',
@@ -53,6 +57,10 @@ export const finance = {
             salary: 'Salary',
             other_payment: 'Property expense',
             property_income: 'Property income',
+            commission: 'Commission',
+            deposit: 'Deposit',
+            extra_income: 'Extra income',
+            extra_paid_out: 'Paid out of extra payment',
         },
         lists: {
             thisMonth: 'This month',
@@ -686,6 +694,10 @@ export const finance = {
             salary: 'الرواتب',
             other_payment: 'مصروفات العقار',
             property_income: 'دخل العقار',
+            commission: 'العمولات',
+            deposit: 'التأمينات',
+            extra_income: 'الدخل الإضافي',
+            extra_paid_out: 'المدفوع من الدفعات الإضافية',
         },
         category: {
             client_payment: 'دفعة عميل',
@@ -696,6 +708,10 @@ export const finance = {
             salary: 'راتب',
             other_payment: 'مصروف العقار',
             property_income: 'دخل العقار',
+            commission: 'عمولة',
+            deposit: 'تأمين',
+            extra_income: 'دخل إضافي',
+            extra_paid_out: 'مدفوع من دفعة إضافية',
         },
         lists: {
             thisMonth: 'هذا الشهر',
@@ -914,6 +930,7 @@ export const finance = {
                     grace: 'الإيجار غير المدفوع بعد خمسة أيام من استحقاقه يظهر متأخرًا.',
                     partial: 'الشهر الذي يقصر بسبب المغادرة المبكرة يُحسب بأيامه.',
                 },
+                vatHint: 'تُضاف إلى الإيجار في كل فاتورة شهرية. اتركها 0 إذا لم تكن هناك ضريبة.',
             },
             payment: {
                 button: 'تسجيل دفعة',
@@ -982,6 +999,7 @@ export const finance = {
                 refund: 'التأمين المسترد',
                 otherPaid: 'رسوم أخرى مدفوعة',
                 createdBy: 'أنشأه',
+                invoicesDescription: 'فاتورة لكل شهر إيجار، تُنشأ تلقائيًا مع بداية الشهر. تسددها إيصالات الإيجار، الشهر الأقدم أولًا.',
             },
         },
         receipts: {

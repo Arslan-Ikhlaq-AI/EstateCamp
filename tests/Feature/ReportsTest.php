@@ -29,15 +29,16 @@ function reportClerk(): User
     return $member->user;
 }
 
-test('the reports home opens, and so does every report', function () {
+test('every report opens', function () {
     $reports = [
-        'reports.index' => 'Reports/Index',
         'reports.summary' => 'Reports/Summary',
+        'reports.payments' => 'Reports/Payments',
         'reports.income' => 'Reports/Income',
         'reports.receivables' => 'Reports/Receivables',
+        'reports.contracts' => 'Reports/Contracts',
         'reports.occupancy' => 'Reports/Occupancy',
         'reports.maintenance' => 'Reports/Maintenance',
-        'reports.staff' => 'Reports/Staff',
+        'reports.salaries' => 'Reports/Salaries',
     ];
 
     foreach ($reports as $name => $component) {
@@ -58,8 +59,9 @@ describe('the company summary', function () {
                 ->where('prepared', ['date' => '2026-10-17', 'time' => '14:00', 'by' => $this->admin->name])
                 ->where('cash.client_payment', ['count' => 4, 'amount' => 28175])
                 ->where('previousCash.rental_payment', ['count' => 1, 'amount' => 1500])
-                ->where('occupancy.roomOccupancy.occupied', 9)
-                ->where('occupancy.roomOccupancy.occupancyRate', 100)
+                ->where('occupancy.kinds.0.kind', 'room')
+                ->where('occupancy.kinds.0.occupied', 9)
+                ->where('occupancy.kinds.0.occupancyRate', 100)
                 ->where('billing.receivables', [
                     'invoices' => ['count' => 5, 'amount' => 39800],
                     'overdue' => ['count' => 4, 'amount' => 38100],
@@ -72,7 +74,7 @@ describe('the company summary', function () {
                 ->where('maintenance.urgent', 2)
                 ->where('staff.headcount', 32)
                 ->where('properties.1.code', PropertySeeder::JEBEL_ALI)
-                ->where('properties.1.maintenanceSpend', 180)
+                ->where('properties.1.occupancy.occupancyRate', 80)
             );
     });
 
@@ -83,9 +85,15 @@ describe('the company summary', function () {
                 ->where('period.kind', 'all')
                 ->where('previousPeriod', null)
                 ->where('previousCash', null)
-                ->where('occupancy.movedIn', 36)
-                ->where('tenancy.signed', 9)
+                ->where('contracts.0.kind', 'contract')
+                ->where('contracts.0.count', 9)
             );
+    });
+
+    test('gives the share of working days the staff worked in the period', function () {
+        $this->actingAs($this->admin)
+            ->get(route('reports.summary', ['period' => '2026-09']))
+            ->assertInertia(fn (Assert $page) => $page->where('staff.attendanceRate', 95));
     });
 
     test('leaves staff and salaries out for those who may not see the payroll', function () {
@@ -171,34 +179,87 @@ describe('receivables', function () {
     });
 });
 
-describe('occupancy', function () {
-    test('measures each property and kind of room today, and how many people live under each client', function () {
-        $this->actingAs($this->admin)
-            ->get(route('reports.occupancy'))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Reports/Occupancy')
-                ->where('summary.staying', 35)
-                ->where('summary.roomOccupancy', ['total' => 10, 'occupied' => 9, 'available' => 0, 'outOfService' => 1, 'occupancyRate' => 100])
-                ->where('properties.0.roomOccupancy.occupancyRate', 100)
-                ->where('properties.0.potentialRent', 12000)
-                ->has('roomTypes', 1)
-                ->has('vacancies', 0)
-                ->where('clients.0.name', 'Gulf Builders Contracting L.L.C.')
-                ->where('clients.0.staying', 16)
-                ->where('clients.0.agreements', 1)
-                ->has('trend', 12)
-                ->where('trend.11', ['month' => '2026-10', 'staying' => 35])
-            );
+describe('every payment', function () {
+    $open = fn (array $filters = []) => test()->actingAs(test()->admin)
+        ->get(route('reports.payments', ['period' => 'all', ...$filters]))
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    test('totals every payment listed, for the company and for one property', function () use ($open) {
+        $property = $this->company->properties()->where('code', PropertySeeder::AL_QUOZ)->value('id');
+
+        foreach ([[], ['property' => $property]] as $filters) {
+            $report = $open($filters);
+            $payments = collect($this->getJson(route('reports.payments.download', ['period' => 'all', ...$filters]))->json('payments'));
+
+            foreach (['in', 'out'] as $direction) {
+                $total = $report['totals'][$direction]['amount'];
+
+                expect($total)->toBeGreaterThan(0)
+                    ->and($payments->where('direction', $direction)->sum('amount'))->toEqualWithDelta($total, 0.05)
+                    ->and(collect($report['months'])->sum($direction))->toEqualWithDelta($total, 0.05)
+                    ->and(collect($report['methods'])->sum($direction))->toEqualWithDelta($total, 0.05);
+            }
+        }
+
+        expect($payments->pluck('properties')->flatten()->unique()->count())->toBe(1);
     });
 
-    test('counts people moving in and out with their contracts and rentals over a period, with the year up to it', function () {
+    test('keeps only the payments every filter lets through', function () use ($open) {
+        $amounts = collect($open(['method' => ['cheque'], 'direction' => 'in', 'perPage' => 100])['transactions']['data'])->pluck('amount')->sort()->values();
+        $min = $amounts->first() + 0.01;
+        $max = $amounts->last();
+
+        $report = $open(['method' => ['cheque'], 'direction' => 'in', 'min' => (string) $min, 'max' => (string) $max, 'sort' => 'amount', 'order' => 'asc', 'perPage' => 100]);
+        $kept = $amounts->filter(fn ($amount) => $amount >= $min)->values();
+
+        expect($kept)->not->toBeEmpty()
+            ->and(collect($report['transactions']['data'])->pluck('amount')->all())->toEqual($kept->all())
+            ->and(collect($report['transactions']['data'])->pluck('method')->unique()->all())->toBe(['cheque'])
+            ->and($report['totals']['out']['count'])->toBe(0)
+            ->and($report['totals']['in']['amount'])->toEqualWithDelta($kept->sum(), 0.01);
+    });
+
+    test('downloads every payment the filters leave, not one page of them', function () use ($open) {
+        $count = $open(['direction' => 'out'])['totals']['count'];
+
         $this->actingAs($this->admin)
-            ->get(route('reports.occupancy', ['period' => '2026-02']))
+            ->getJson(route('reports.payments.download', ['period' => 'all', 'direction' => 'out']))
+            ->assertOk()
+            ->assertJsonCount($count, 'payments');
+
+        expect($count)->toBeGreaterThan(25);
+    });
+
+    test('leaves salaries out for someone who may not see them', function () {
+        $kinds = fn (User $user) => collect($this->actingAs($user)->get(route('reports.payments', ['period' => 'all']))->assertOk()->viewData('page')['props']['facets']['category'])->pluck('value');
+
+        expect($kinds($this->admin))->toContain('salary')->and($kinds(reportClerk()))->not->toContain('salary');
+    });
+});
+
+describe('occupancy', function () {
+    test('measures each property and kind of unit, and how many people live under each client', function () {
+        $this->actingAs($this->admin)
+            ->get(route('reports.occupancy', ['kind' => ['room']]))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('summary.movedIn', 5)
-                ->where('summary.movedOut', 0)
-                ->where('trend.0.month', '2025-03')
-                ->where('trend.11', ['month' => '2026-02', 'staying' => 22])
+                ->component('Reports/Occupancy')
+                ->where('measured', ['on' => '2026-10-17', 'from' => '2026-10-01', 'to' => '2026-10-17'])
+                // The rest live in the shops and apartments of the same contracts.
+                ->where('summary.people', 29)
+                ->where('summary.total', 10)
+                ->where('summary.occupied', 9)
+                ->where('summary.available', 0)
+                ->where('summary.outOfService', 1)
+                ->where('summary.occupancyRate', 100)
+                ->where('byProperty.0.occupancyRate', 100)
+                ->has('kinds', 1)
+                ->where('clients.0.name', 'Gulf Builders Contracting L.L.C.')
+                ->where('clients.0.people', 15)
+                ->where('clients.0.agreements', 1)
+                ->has('trend', 12)
+                ->where('trend.11', ['month' => '2026-10', 'occupied' => 9])
+                ->where('units.total', 10)
             );
     });
 });
@@ -228,31 +289,5 @@ describe('maintenance', function () {
                 ->where('oldestOpen.0.number', 'MNT-2026-0002')
                 ->where('oldestOpen.0.days', 6)
             );
-    });
-});
-
-describe('staff and payroll', function () {
-    test('reports a month’s payroll, attendance and documents to renew', function () {
-        $this->actingAs($this->admin)
-            ->get(route('reports.staff', ['period' => '2026-09']))
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Reports/Staff')
-                ->where('summary.headcount', 32)
-                ->where('summary.left', 1)
-                ->where('summary.attendance.rate', 95)
-                ->where('payroll', [['month' => '2026-09', 'staff' => 32, 'gross' => 353200, 'deductions' => 13613.32, 'additions' => 0, 'net' => 339336.68, 'paid' => 339336.68, 'pending' => 0]])
-                ->has('people', 32)
-                ->where('workplaces.0.type', 'head_office')
-                ->where('workplaces.0.headcount', 11)
-                ->where('documents.0.type', 'emirates_id')
-                ->where('documents.0.days', -5)
-            );
-    });
-
-    test('is only for those who may see the staff', function () {
-        $clerk = reportClerk();
-
-        $this->actingAs($clerk)->get(route('reports.staff'))->assertForbidden();
-        $this->actingAs($clerk)->get(route('reports.index'))->assertOk();
     });
 });

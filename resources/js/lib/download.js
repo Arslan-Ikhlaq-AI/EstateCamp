@@ -1,0 +1,18 @@
+/**
+ * Hand the browser a file to save.
+ *
+ * @param {string} filename
+ * @param {Blob} blob
+ */
+export function downloadBlob(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    // Some browsers read the file after the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

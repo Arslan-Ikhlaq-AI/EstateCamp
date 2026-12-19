@@ -322,5 +322,6 @@ export const maintenance = {
             appliances: 'الأجهزة',
             other: 'أخرى',
         },
+        noCost: '—',
     },
 };

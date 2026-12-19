@@ -50,7 +50,7 @@ trait ChecksPropertyCompliance
             ->groupBy('property');
 
         $describe = fn (Collection $deadlines) => $deadlines
-            ->map(fn (array $deadline) => [...Arr::except($deadline, 'property'), 'date' => $deadline['date']->toDateString()])
+            ->map(fn (array $deadline) => [...Arr::except($deadline, ['property', 'id', 'vendor']), 'date' => $deadline['date']->toDateString()])
             ->values()
             ->all();
 
@@ -68,7 +68,7 @@ trait ChecksPropertyCompliance
      * later (or it has no head lease).
      *
      * @param  Collection<int, Property>  $properties
-     * @return list<array{property: int, kind: string, name: ?string, date: CarbonImmutable}>
+     * @return list<array{property: int, kind: string, id: ?int, name: ?string, date: CarbonImmutable}>
      */
     private function leaseDeadlines(Collection $properties): array
     {
@@ -77,19 +77,22 @@ trait ChecksPropertyCompliance
         $leases = HeadLease::query()
             ->whereIn('property_id', $leased->modelKeys())
             ->whereNot('status', 'terminated')
-            ->get(['id', 'property_id', 'lease_number', 'possession_end_date'])
+            ->get(['id', 'property_id', 'lease_number', 'end_date', 'possession_end_date'])
             ->groupBy('property_id');
 
+        // Leases saved without their hand-back date, such as the demo data's, run to their end date.
+        $endOf = fn (HeadLease $lease) => $lease->possession_end_date ?? $lease->end_date;
+
         return $leased
-            ->map(function (Property $property) use ($leases) {
-                $latest = collect($leases->get($property->id, []))->sortByDesc(fn (HeadLease $lease) => $lease->possession_end_date->toDateString())->first();
-                [$name, $end] = [$latest?->lease_number, $latest?->possession_end_date];
+            ->map(function (Property $property) use ($leases, $endOf) {
+                $latest = collect($leases->get($property->id, []))->sortByDesc(fn (HeadLease $lease) => $endOf($lease)->toDateString())->first();
+                [$id, $name, $end] = [$latest?->id, $latest?->lease_number, $latest ? $endOf($latest) : null];
 
                 if ($property->lease_end_date && (! $end || $property->lease_end_date->gt($end))) {
-                    [$name, $end] = [null, $property->lease_end_date];
+                    [$id, $name, $end] = [null, null, $property->lease_end_date];
                 }
 
-                return $end ? ['property' => $property->id, 'kind' => 'lease', 'name' => $name, 'date' => $end->toImmutable()] : null;
+                return $end ? ['property' => $property->id, 'kind' => 'lease', 'id' => $id, 'name' => $name, 'date' => $end->toImmutable()] : null;
             })
             ->filter()
             ->values()
@@ -102,7 +105,7 @@ trait ChecksPropertyCompliance
      * contract is still a draft is renewing.
      *
      * @param  list<int>  $propertyIds
-     * @return list<array{property: int, kind: string, name: string, client: ?string, date: CarbonImmutable}>
+     * @return list<array{property: int, kind: string, id: int, name: string, client: ?string, date: CarbonImmutable}>
      */
     private function contractDeadlines(array $propertyIds): array
     {
@@ -121,6 +124,7 @@ trait ChecksPropertyCompliance
             ->map(fn (array $newest) => [
                 'property' => $newest['property'],
                 'kind' => 'contract',
+                'id' => $newest['contract']->id,
                 'name' => $newest['contract']->contract_number,
                 'client' => $newest['contract']->client?->name,
                 'date' => $newest['contract']->end_date->toImmutable(),
@@ -134,20 +138,22 @@ trait ChecksPropertyCompliance
      * end among its maintenance contracts for that service.
      *
      * @param  list<int>  $propertyIds
-     * @return list<array{property: int, kind: string, name: string, service: string, date: CarbonImmutable}>
+     * @return list<array{property: int, kind: string, id: int, name: string, vendor: ?string, service: string, date: CarbonImmutable}>
      */
     private function maintenanceDeadlines(array $propertyIds): array
     {
         return MaintenanceContract::query()
             ->whereIn('property_id', $propertyIds)
             ->whereNot('status', 'cancelled')
-            ->get(['id', 'property_id', 'service', 'contract_number', 'end_date'])
+            ->get(['id', 'property_id', 'service', 'contract_number', 'vendor_name', 'end_date'])
             ->groupBy(fn (MaintenanceContract $contract) => $contract->property_id.':'.$contract->service)
             ->map(fn (Collection $contracts) => $contracts->sortByDesc(fn (MaintenanceContract $contract) => $contract->end_date->toDateString())->first())
             ->map(fn (MaintenanceContract $contract) => [
                 'property' => $contract->property_id,
                 'kind' => 'amc',
+                'id' => $contract->id,
                 'name' => $contract->contract_number,
+                'vendor' => $contract->vendor_name,
                 'service' => $contract->service,
                 'date' => $contract->end_date->toImmutable(),
             ])

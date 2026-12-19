@@ -53,7 +53,7 @@ export default function DonutChart({ segments, label, size = 160, valueFormatter
  */
 export function DonutLegend({ segments, total, valueFormatter, formatShare }) {
     return (
-        <ul className="flex w-full flex-col gap-2.5">
+        <ul className="flex w-full min-w-0 flex-col gap-2.5">
             {segments.map((segment) => (
                 <li key={segment.key} className="flex items-center gap-3 text-sm">
                     {segment.icon ? (
@@ -62,7 +62,7 @@ export function DonutLegend({ segments, total, valueFormatter, formatShare }) {
                         <span aria-hidden="true" className="size-3 shrink-0 rounded-[4px]" style={{ backgroundColor: segment.color }} />
                     )}
                     <span className="min-w-0 flex-1 truncate">{segment.label}</span>
-                    <span className="font-semibold tabular-nums">{valueFormatter(segment.value)}</span>
+                    <span className="shrink-0 font-semibold tabular-nums">{valueFormatter(segment.value)}</span>
                     <span className="w-12 text-end text-xs text-muted-foreground tabular-nums">
                         {total > 0 ? formatShare((segment.value / total) * 100) : '—'}
                     </span>

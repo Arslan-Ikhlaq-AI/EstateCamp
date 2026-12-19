@@ -43,7 +43,7 @@ class PaymentOverviewController extends Controller
         }
 
         $withSalaries = Gate::allows('salaries.view');
-        $categories = $this->cashCategories($withSalaries);
+        $categories = $this->cashCategories($withSalaries, $company->countsExtraPaymentsAsRevenue());
         $period = $this->periodFilter($request, 'this_month');
         $previous = $this->previousPeriod($period);
         $properties = $company->properties()->orderBy('name')->get(['id', 'name', 'code']);

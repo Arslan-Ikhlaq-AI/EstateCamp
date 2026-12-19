@@ -12,9 +12,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Company permissions: which pages each company on the platform may use.
- * A page switched off here is gone for everyone in the company, whatever
- * their own permissions say. The parent super admin can also open any
+ * Company permissions: which pages each company on the platform may use,
+ * and whether its extra payments count as revenue. A page switched off here
+ * is gone for everyone in the company, whatever their own permissions say. The parent super admin can also open any
  * company and work inside it (see ActAsChosenCompany).
  */
 class CompanyController extends Controller
@@ -41,7 +41,8 @@ class CompanyController extends Controller
     }
 
     /**
-     * Show a company's pages, under each top menu, with which are on.
+     * Show a company's pages, under each top menu, with which are on, and
+     * whether its extra payments count as revenue.
      */
     public function edit(Company $company): Response
     {
@@ -57,17 +58,22 @@ class CompanyController extends Controller
                 'pages' => array_map(fn (string $page) => ['key' => $page, 'alwaysOn' => in_array($page, $alwaysOn, true)], $pages),
             ])->values(),
             'disabled' => $company->disabled_features ?? [],
+            'extraPaymentsInRevenue' => $company->countsExtraPaymentsAsRevenue(),
         ]);
     }
 
     /**
-     * Save which of a company's pages are off.
+     * Save which of a company's pages are off, and whether its extra
+     * payments count as revenue.
      */
     public function update(CompanyFeaturesRequest $request, Company $company): RedirectResponse
     {
         $disabled = $request->validated('disabled_features');
 
-        $company->forceFill(['disabled_features' => $disabled === [] ? null : array_values($disabled)])->save();
+        $company->forceFill([
+            'disabled_features' => $disabled === [] ? null : array_values($disabled),
+            'extra_payments_in_revenue' => $request->has('extra_payments_in_revenue') ? $request->boolean('extra_payments_in_revenue') : $company->extra_payments_in_revenue,
+        ])->save();
 
         return back()->with('success', "{$company->name}’s permissions were saved.");
     }

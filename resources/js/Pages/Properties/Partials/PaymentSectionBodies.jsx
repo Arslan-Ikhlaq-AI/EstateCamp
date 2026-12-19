@@ -44,6 +44,7 @@ export const sectionFigures = {
         { tone: 'danger', label: t('propertyPayments.figures.toCollect'), amount: cash.toCollect },
         { tone: 'brand', label: t('propertyPayments.figures.collected'), amount: cash.collected.amount },
         { tone: 'gold', label: t('propertyPayments.figures.withCampBoss'), amount: cash.withCampBoss.amount },
+        ...(cash.withAreaManager?.count > 0 ? [{ tone: 'brand', label: t('propertyPayments.figures.withAreaManager'), amount: cash.withAreaManager.amount }] : []),
         { tone: 'success', label: t('propertyPayments.figures.handedOver'), amount: cash.handedOver.amount },
     ],
     incomes: (t, incomes) => [
@@ -159,7 +160,8 @@ export function ShortTermBankBody({ rentalCheques, bankReceipts, statuses, banks
 /**
  * Money in 3: the short-term rent still owed, to record as cash, a
  * transfer or a cheque (`canCollect`), and the cash taken, with the camp
- * boss until an admin (`canConfirm`) confirms receiving it.
+ * boss (or the area manager who took it) until an admin (`canConfirm`)
+ * confirms receiving it.
  */
 export function UnpaidCashBody({ rentals, cashReceipts, summary, propertyId, period, periodLabel, currency, methods, banks, canCollect, canConfirm }) {
     const { t } = useTranslation();
@@ -185,7 +187,13 @@ export function UnpaidCashBody({ rentals, cashReceipts, summary, propertyId, per
                 count={cashReceipts.length}
                 hint={!canConfirm && summary.withCampBoss.count > 0 ? t('propertyPayments.sections.unpaid.awaitingAdmin') : null}
             >
-                <RentalReceipts receipts={cashReceipts} currency={currency} showHandover empty={t('propertyPayments.sections.unpaid.receiptsEmpty', { period: periodLabel })} />
+                <RentalReceipts
+                    receipts={cashReceipts}
+                    currency={currency}
+                    showHandover
+                    canHandOver={canConfirm}
+                    empty={t('propertyPayments.sections.unpaid.receiptsEmpty', { period: periodLabel })}
+                />
             </SectionPart>
         </>
     );

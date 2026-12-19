@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
 
@@ -76,6 +77,7 @@ class Company extends Model
             'expiry_date' => 'date',
             'terms_accepted_at' => 'datetime',
             'disabled_features' => 'array',
+            'extra_payments_in_revenue' => 'boolean',
         ];
     }
 
@@ -97,6 +99,16 @@ class Company extends Model
     public function hasFeature(string $page): bool
     {
         return in_array($page, config('permissions.always_on'), true) || ! in_array($page, $this->disabled_features ?? [], true);
+    }
+
+    /**
+     * Whether the company counts its extra payments (commissions, deposits
+     * and extra income) as revenue, as the platform sets it on the company's
+     * permissions. Off, they are kept apart from the money in and out.
+     */
+    public function countsExtraPaymentsAsRevenue(): bool
+    {
+        return (bool) $this->extra_payments_in_revenue;
     }
 
     /**
@@ -179,6 +191,44 @@ class Company extends Model
     public function landlords(): HasMany
     {
         return $this->hasMany(Landlord::class);
+    }
+
+    /**
+     * The company's own WhatsApp number, once connected, which its quotations are sent from.
+     *
+     * @return HasOne<WhatsappAccount, $this>
+     */
+    public function whatsappAccount(): HasOne
+    {
+        return $this->hasOne(WhatsappAccount::class);
+    }
+
+    /**
+     * The kinds of quotation the company sends, each with its template.
+     *
+     * @return HasMany<QuotationType, $this>
+     */
+    public function quotationTypes(): HasMany
+    {
+        return $this->hasMany(QuotationType::class);
+    }
+
+    /**
+     * @return HasMany<Quotation, $this>
+     */
+    public function quotations(): HasMany
+    {
+        return $this->hasMany(Quotation::class);
+    }
+
+    /**
+     * Every time one of the company's quotations was sent.
+     *
+     * @return HasMany<QuotationSend, $this>
+     */
+    public function quotationSends(): HasMany
+    {
+        return $this->hasMany(QuotationSend::class);
     }
 
     /**

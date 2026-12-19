@@ -12,11 +12,12 @@ const matchesProperty = (option, query) => `${option.label} ${option.code ?? ''}
  * Which property a page covers: all of them, or one. The field shows the
  * choice and is typed into to search, over a list that scrolls, so it holds
  * any number of properties. `chosen` and what `onChange` gets are a
- * property's id as a string, or '' for all of them.
+ * property's id as a string, or '' for all of them. `labels` (`all`, `label`,
+ * `search`, `empty`) renames it for another kind of place, such as where staff work.
  */
-export default function PropertyFilter({ properties, chosen, onChange }) {
+export default function PropertyFilter({ properties, chosen, onChange, labels }) {
     const { t } = useTranslation();
-    const allProperties = t('finance.overview.property.all');
+    const allProperties = labels?.all ?? t('finance.overview.property.all');
     const options = useMemo(
         () => [{ value: '', label: allProperties }, ...properties.map((property) => ({ value: String(property.id), label: property.name, code: property.code }))],
         [properties, allProperties],
@@ -36,8 +37,8 @@ export default function PropertyFilter({ properties, chosen, onChange }) {
         >
             <div ref={anchor} className="w-full sm:w-auto">
                 <ComboboxInput
-                    placeholder={t('finance.overview.property.search')}
-                    aria-label={t('finance.overview.property.label')}
+                    placeholder={labels?.search ?? t('finance.overview.property.search')}
+                    aria-label={labels?.label ?? t('finance.overview.property.label')}
                     className={cn('w-full sm:w-64', chosen && 'border-brand-cyan/40 bg-brand-cyan/[0.06]')}
                     inputClassName="font-medium"
                     onClick={(event) => event.currentTarget.select()}
@@ -48,7 +49,7 @@ export default function PropertyFilter({ properties, chosen, onChange }) {
                 </ComboboxInput>
             </div>
             <ComboboxContent anchor={anchor} className="w-80">
-                <ComboboxEmpty>{t('finance.overview.property.empty')}</ComboboxEmpty>
+                <ComboboxEmpty>{labels?.empty ?? t('finance.overview.property.empty')}</ComboboxEmpty>
                 <ComboboxList>
                     {(option) => (
                         <ComboboxItem key={option.value} value={option}>

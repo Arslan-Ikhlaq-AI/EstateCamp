@@ -62,9 +62,11 @@ $campWork = [
     'report_occupancy.view', 'report_maintenance.view',
 ];
 
-$reportPages = collect(['summary', 'income', 'receivables', 'occupancy', 'maintenance', 'staff'])->mapWithKeys(fn (string $report): array => [
-    // The list of reports opens to anyone who may read one of them.
-    "report_{$report}" => ['view' => ['reports.index', "reports.{$report}"]],
+// Rent as it was paid and as it is spread over the months, from tenants and to landlords.
+$rentReports = ['rent_collection', 'standard_rent', 'landlord_rent_paid', 'standard_landlord_rent'];
+
+$reportPages = collect(['summary', 'payments', 'income', 'cash', 'receivables', 'contracts', 'occupancy', 'maintenance', 'salaries', ...$rentReports])->mapWithKeys(fn (string $report): array => [
+    "report_{$report}" => ['view' => in_array($report, ['cash', 'payments', 'contracts', 'occupancy', 'salaries', ...$rentReports], true) ? ["reports.{$report}", "reports.{$report}.download"] : ["reports.{$report}"]],
 ])->all();
 
 return [
@@ -151,10 +153,21 @@ return [
         ],
 
         'sales' => [
-            // Offers sent to landlords, client companies and prospects, tracked until they decide.
+            // Quotations written from the company's templates and sent to landlords and companies.
             'quotations' => [
-                'view' => ['quotations.index', 'quotations.show'],
-                'create' => ['quotations.create'],
+                'view' => ['quotations.index', 'quotations.history', 'quotations.show', 'quotations.sends.pdf', 'quotations.images.show'],
+                // Writing, changing, copying and sending; a draft may be deleted, a sent quotation never.
+                'create' => [
+                    'quotations.create', 'quotations.store', 'quotations.edit', 'quotations.update', 'quotations.duplicate', 'quotations.destroy',
+                    'quotations.send', 'quotations.images.store', 'quotations.images.show',
+                ],
+                // The types of quotation and the template of each.
+                'types' => [
+                    'quotation-types.index', 'quotation-types.create', 'quotation-types.store', 'quotation-types.edit', 'quotation-types.update',
+                    'quotation-types.destroy', 'quotations.images.store', 'quotations.images.show',
+                ],
+                // Connecting the company's own WhatsApp number, which quotations are then sent from.
+                'whatsapp' => ['quotation-whatsapp.edit', 'quotation-whatsapp.update', 'quotation-whatsapp.destroy'],
             ],
         ],
 
@@ -208,7 +221,7 @@ return [
                 'void' => ['rental-payments.void'],
             ],
             'cheques' => [
-                'view' => ['cheques.index', 'cheques.image', 'cheques.settlement-proof', 'landlord-payments.index'],
+                'view' => ['cheques.index', 'cheques.image', 'cheques.images-pdf', 'cheques.settlement-proof', 'landlord-payments.index'],
                 'schedule' => ['contracts.cheques.store', 'head-leases.cheques.store', 'amcs.cheques.store'],
                 'edit' => ['cheques.update'],
                 // Including settling a client contract cheque by cash or transfer, and handing it back.
@@ -229,9 +242,9 @@ return [
             // Each property's money in and out, and the cash its camp boss hands over.
             'property_payments' => [
                 // With the side menu's payments in pages, each property's section on a page of its own.
-                'view' => ['properties.payments', 'property-payments.contract-cheques', 'property-payments.short-term-bank', 'property-payments.rent-and-cash', 'property-payments.property-income'],
-                // Confirming the cash a camp boss hands over.
-                'confirm_cash' => ['properties.cash-handover.store'],
+                'view' => ['properties.payments', 'property-payments.overall', 'property-payments.contract-cheques', 'property-payments.short-term-bank', 'property-payments.rent-and-cash', 'property-payments.property-income'],
+                // Confirming the cash a camp boss hands over, and receiving an area manager's on its row.
+                'confirm_cash' => ['properties.cash-handover.store', 'rental-payments.hand-over'],
                 // Section 1: collecting, submitting, approving or cancelling the contract cheques; without it they are only shown.
                 'contract_cheques' => [],
                 // Section 2: approving or sending back short-term bank transfers, and approving or bouncing short-term cheques.
@@ -319,10 +332,10 @@ return [
 
     /*
     | Signed-in routes that need no permission: the dashboard (which decides
-    | for itself), each staff member's own page, help and the profile.
+    | for itself), each staff member's own page, help and support, and the profile.
     | Platform admin routes are gated on their own.
     */
-    'open_routes' => ['dashboard', 'my.*', 'help', 'profile.*', 'admin.*', 'verification.*', 'password.*', 'logout'],
+    'open_routes' => ['dashboard', 'my.*', 'chat.*', 'help', 'help.*', 'support.*', 'profile.*', 'admin.*', 'verification.*', 'password.*', 'logout'],
 
     /*
     | Each role's permissions. "*" matches any part of a name, and a "!"
@@ -348,7 +361,8 @@ return [
     | would reach past the user's camps.
     */
     'company_wide' => [
-        'payments_overview', 'report_income', 'report_summary',
+        'payments_overview', 'report_payments', 'report_income', 'report_cash', 'report_summary', 'report_contracts',
+        'report_rent_collection', 'report_standard_rent', 'report_landlord_rent_paid', 'report_standard_landlord_rent',
         'company_profile', 'maintenance_statuses', 'maintenance_categories', 'cheque_statuses', 'staff_roles',
         'regional_offices', 'users',
     ],
@@ -374,13 +388,13 @@ return [
     */
     'staff_access' => [
         'self' => [],
-        'supervisor' => ['staff.view', 'attendance.*', 'leave.view', 'payroll.view', 'salaries.view', 'report_staff.view'],
-        'admin' => ['staff.*', 'attendance.*', 'leave.*', 'payroll.*', 'salaries.view', 'report_staff.view', 'regional_offices.*'],
+        'supervisor' => ['staff.view', 'attendance.*', 'leave.view', 'payroll.view', 'salaries.view', 'report_salaries.view'],
+        'admin' => ['staff.*', 'attendance.*', 'leave.*', 'payroll.*', 'salaries.view', 'report_salaries.view', 'regional_offices.*'],
     ],
 
     'app_access' => [
         '*',
-        '!staff.*', '!attendance.*', '!leave.*', '!payroll.*', '!salaries.*', '!report_staff.*', '!regional_offices.manage',
+        '!staff.*', '!attendance.*', '!leave.*', '!payroll.*', '!salaries.*', '!report_salaries.*', '!regional_offices.manage',
         '!property_payments.confirm_cash', '!property_payments.short_term_bank', '!users.*',
     ],
 

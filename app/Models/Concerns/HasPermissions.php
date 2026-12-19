@@ -96,6 +96,23 @@ trait HasPermissions
     }
 
     /**
+     * Who holds cash this user takes from a tenant until an admin receives
+     * it: an area manager keeps their own; an admin, who receives the
+     * camp's cash, has it in the company's hands at once; anyone else
+     * takes it as the camp boss does.
+     *
+     * @return 'area_manager'|'admin'|'camp_boss'
+     */
+    public function cashHolder(): string
+    {
+        return match (true) {
+            ! $this->is_admin && $this->role?->slug === UserRole::AREA_MANAGER => 'area_manager',
+            $this->hasPermission('property_payments.confirm_cash') => 'admin',
+            default => 'camp_boss',
+        };
+    }
+
+    /**
      * The ways the user may pay money out of the company, of those given.
      *
      * @param  list<string>  $methods

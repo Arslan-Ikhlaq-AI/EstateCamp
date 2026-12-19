@@ -21,7 +21,7 @@ import PropertyRanking from './Partials/PropertyRanking';
 import PropertyTrends from './Partials/PropertyTrends';
 import RevenueByProperty from './Partials/RevenueByProperty';
 import RevenueColumns from './Partials/RevenueColumns';
-import { SOURCE_COLORS, SOURCES } from './Partials/chartParts';
+import { SOURCE_COLORS, useSources } from './Partials/chartParts';
 
 /**
  * What the company spends on its properties, in the colours and icons the
@@ -35,12 +35,14 @@ const SPENDING = {
     contracts: CASH_CATEGORIES.maintenance_contract,
     utilities: { icon: ZapIcon, color: 'var(--cash-utilities)' },
     others: CASH_CATEGORIES.other_payment,
+    extra_paid_out: CASH_CATEGORIES.extra_paid_out,
 };
 
 const SOURCE_ICONS = {
     contract_rent: CASH_CATEGORIES.client_payment.icon,
     short_term: CASH_CATEGORIES.rental_payment.icon,
     property_income: CASH_CATEGORIES.property_income.icon,
+    extra_payments: CASH_CATEGORIES.extra_paid_out.icon,
 };
 
 const PRESSED = 'aria-pressed:bg-primary aria-pressed:text-primary-foreground';
@@ -98,6 +100,7 @@ function Filters({ period, type, propertyTypes, by, buckets, onChange }) {
 }
 
 export default function Index({ company, period, through, isToDate, previousPeriod, by, buckets, type, propertyTypes, timeline, totals, properties, unlinked }) {
+    const sourceKinds = useSources();
     const { t, formatCurrency, formatDate, formatPercent } = useTranslation();
     const can = useCan();
     const { full, range } = usePeriodLabel();
@@ -140,8 +143,9 @@ export default function Index({ company, period, through, isToDate, previousPeri
         document.getElementById(COLUMNS_ID)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
     };
 
-    const sources = SOURCES.map((source) => ({ key: source, label: t(`analyze.sources.${source}`), value: totals.sources[source], color: SOURCE_COLORS[source], icon: SOURCE_ICONS[source] }));
-    const spending = Object.entries(SPENDING).map(([kind, category]) => ({ key: kind, label: t(`analyze.spending.${kind}`), value: totals.spending[kind], color: category.color, icon: category.icon }));
+    const sources = sourceKinds.map((source) => ({ key: source, label: t(`analyze.sources.${source}`), value: totals.sources[source], color: SOURCE_COLORS[source], icon: SOURCE_ICONS[source] }));
+    // Paid out of extra payments only for a company that counts them as revenue.
+    const spending = Object.entries(SPENDING).filter(([kind]) => totals.spending[kind] !== undefined).map(([kind, category]) => ({ key: kind, label: t(`analyze.spending.${kind}`), value: totals.spending[kind], color: category.color, icon: category.icon }));
 
     return (
         <DashboardLayout>

@@ -77,7 +77,7 @@ class PropertyPaymentController extends Controller
         $from = CarbonImmutable::parse($period['from']);
         $to = CarbonImmutable::parse($period['to']);
 
-        $property->load(['company:id,default_currency,timezone', 'propertyType:id,name,slug']);
+        $property->load(['company:id,default_currency,timezone,extra_payments_in_revenue', 'propertyType:id,name,slug']);
         $user = $request->user();
         $cheques = $this->contractChequesSection($property, $from, $to);
         $bank = $this->shortTermBankSection($property, $from, $to);

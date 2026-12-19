@@ -11,7 +11,7 @@ import { ArrowLeftIcon, ExternalLinkIcon, PrinterIcon } from 'lucide-react';
  * job, how, and lines for whoever prepared, approved and received it.
  */
 export default function Voucher({ bill, company, currency }) {
-    const { t, formatMoney, formatDate, tOr } = useTranslation();
+    const { t, formatExactMoney, formatDate, tOr } = useTranslation();
     const where = [bill.property?.name, bill.unit && t(`finance.bills.units.${bill.unit.type}`, { number: bill.unit.number ?? '—' }), bill.location].filter(Boolean).join(' · ');
 
     return (
@@ -68,7 +68,7 @@ export default function Voucher({ bill, company, currency }) {
                     ]}
                 />
 
-                <DocumentAmount label={t('finance.bills.voucher.amountPaid')} amount={formatMoney(bill.amount, currency)} detail={bill.title} />
+                <DocumentAmount label={t('finance.bills.voucher.amountPaid')} amount={formatExactMoney(bill.amount, currency)} detail={bill.title} />
 
                 {bill.description && (
                     <p dir="auto" className="text-sm whitespace-pre-line text-muted-foreground">

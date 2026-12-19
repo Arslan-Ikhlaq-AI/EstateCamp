@@ -9,12 +9,14 @@ import { Kicker, StatementLine } from './Statement';
 
 /**
  * Where the money comes from and goes, in the colours the payment pages
- * give each kind.
+ * give each kind. The extra payments' kinds are only there for a company
+ * that counts them as revenue.
  */
 const INCOME = [
     { key: 'contract_rent', swatch: 'bg-(--cash-clients)' },
     { key: 'short_term', swatch: 'bg-(--cash-rentals)' },
     { key: 'property_income', swatch: 'bg-(--cash-other)' },
+    { key: 'extra_payments', swatch: 'bg-(--cash-deposit)' },
 ];
 const EXPENSES = [
     { key: 'landlord', swatch: 'bg-(--cash-landlords)' },
@@ -22,6 +24,7 @@ const EXPENSES = [
     { key: 'bills', swatch: 'bg-(--cash-maintenance)' },
     { key: 'utilities', swatch: 'bg-(--cash-utilities)' },
     { key: 'others', swatch: 'bg-(--cash-other)' },
+    { key: 'extra_paid_out', swatch: 'bg-(--cash-extra-out)' },
 ];
 
 /**
@@ -32,12 +35,13 @@ const EXPENSES = [
 export default function MoneyOverYear({ property, money, currency }) {
     const { t, locale, formatCurrency, formatMoney } = useTranslation();
     const can = useCan();
-    const income = INCOME.reduce((sum, kind) => sum + money.income[kind.key], 0);
-    const expenses = EXPENSES.reduce((sum, kind) => sum + money.expenses[kind.key], 0);
+    const incomeKinds = INCOME.filter((kind) => money.income[kind.key] !== undefined);
+    const income = incomeKinds.reduce((sum, kind) => sum + money.income[kind.key], 0);
+    const expenses = EXPENSES.reduce((sum, kind) => sum + (money.expenses[kind.key] ?? 0), 0);
     const profit = income - expenses;
     const monthYear = new Intl.DateTimeFormat(LOCALES[locale].intl, { month: 'short', year: 'numeric' });
     const range = `${monthYear.format(new Date(`${money.from}T00:00:00`))} – ${monthYear.format(new Date(`${money.to}T00:00:00`))}`;
-    const paidOut = EXPENSES.filter((kind) => money.expenses[kind.key] > 0);
+    const paidOut = EXPENSES.filter((kind) => (money.expenses[kind.key] ?? 0) > 0);
 
     return (
         <SectionCard
@@ -65,7 +69,7 @@ export default function MoneyOverYear({ property, money, currency }) {
                             <span id="money-income">{t('propertyShow.money.income')}</span>
                         </Kicker>
                         <dl className="flex flex-col divide-y divide-border/70">
-                            {INCOME.map((kind) => (
+                            {incomeKinds.map((kind) => (
                                 <StatementLine key={kind.key} label={t(`analyze.sources.${kind.key}`)} value={formatCurrency(money.income[kind.key], currency)} swatch={kind.swatch} />
                             ))}
                         </dl>

@@ -44,7 +44,7 @@ function ProofOfPayment({ payment }) {
  * proving it was paid, when one was taken.
  */
 export default function Show({ payment, rental, company, currency }) {
-    const { t, formatMoney, formatDate } = useTranslation();
+    const { t, formatExactMoney, formatDate } = useTranslation();
     const { period } = useLeasingFormat();
     const place = useRentalPlace();
     const [isVoiding, setIsVoiding] = useState(false);
@@ -112,14 +112,14 @@ export default function Show({ payment, rental, company, currency }) {
                     ]}
                 />
 
-                <DocumentAmount label={t('finance.receipts.show.amountReceived')} amount={formatMoney(payment.amount, currency)} detail={forWhat} />
+                <DocumentAmount label={t('finance.receipts.show.amountReceived')} amount={formatExactMoney(payment.amount, currency)} detail={forWhat} />
 
                 {!isVoid && payment.purpose === 'rent' && (
                     <p className="text-sm text-muted-foreground">
                         {rental.standing.paidThrough
                             ? t('finance.receipts.show.paidThrough', { date: formatDate(rental.standing.paidThrough) })
                             : t('finance.receipts.show.partial')}
-                        {rental.standing.arrears > 0 && ` ${t('finance.receipts.show.stillOwed', { amount: formatMoney(rental.standing.arrears, currency) })}`}
+                        {rental.standing.arrears > 0 && ` ${t('finance.receipts.show.stillOwed', { amount: formatExactMoney(rental.standing.arrears, currency) })}`}
                     </p>
                 )}
 

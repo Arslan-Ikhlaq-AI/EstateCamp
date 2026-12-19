@@ -80,5 +80,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Whether a staff member's sign-in reaches beyond the staff pages; only such a sign-in may open them to another.
         Gate::define('use-app', fn (User $user): bool => $user->canUseApp());
+
+        // The company's team chat, for its own people only.
+        Gate::define('use-chat', fn (User $user): bool => $user->canChat());
     }
 }

@@ -105,6 +105,19 @@ test('lets only a platform admin switch a company’s pages, and keeps the ones 
     expect($this->company->fresh()->disabled_features)->toBeNull();
 });
 
+test('lets a platform admin set a company to count its extra payments as revenue', function () {
+    $platformAdmin = User::factory()->admin()->create();
+
+    $this->actingAs($this->superAdmin)->put(route('admin.companies.update', $this->company), ['disabled_features' => [], 'extra_payments_in_revenue' => true])->assertForbidden();
+    expect($this->company->fresh()->countsExtraPaymentsAsRevenue())->toBeFalse();
+
+    $this->actingAs($platformAdmin)->put(route('admin.companies.update', $this->company), ['disabled_features' => [], 'extra_payments_in_revenue' => true])->assertSessionHasNoErrors();
+    expect($this->company->fresh()->countsExtraPaymentsAsRevenue())->toBeTrue();
+
+    $this->actingAs($platformAdmin)->put(route('admin.companies.update', $this->company), ['disabled_features' => []])->assertSessionHasNoErrors();
+    expect($this->company->fresh()->countsExtraPaymentsAsRevenue())->toBeTrue();
+});
+
 test('adds a user with the password chosen for them, which they sign in with', function () {
     Mail::fake();
     $layla = ['first_name' => 'Layla', 'last_name' => 'Haddad', 'email' => 'layla@example.test', 'role' => UserRole::OFFICE_ADMIN];

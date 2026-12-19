@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import { ChartColumnStackedIcon, Grid3x3Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, XAxis, YAxis } from 'recharts';
-import { ColumnSegment, SOURCE_COLORS, SOURCES, SourcesTooltip, useCompactNumber, useTimelineLabels } from './chartParts';
+import { ColumnSegment, SOURCE_COLORS, SourcesTooltip, useCompactNumber, useSources, useTimelineLabels } from './chartParts';
 
 /**
  * The heatmap's sequential scale: one hue, from a wash of the brand blue to
@@ -36,6 +36,7 @@ const levelOf = (value, peak) => (value <= 0 || peak <= 0 ? 0 : Math.min(LEVELS.
  * property in the chart at the top of the page.
  */
 function PropertyColumns({ property, rank, timeline, by, peak, previousLabel, currency, isFocused, onFocus }) {
+    const sources = useSources();
     const { t, isRtl, formatCurrency } = useTranslation();
     const { short, long } = useTimelineLabels(by, timeline);
     const compact = useCompactNumber();
@@ -46,7 +47,7 @@ function PropertyColumns({ property, rank, timeline, by, peak, previousLabel, cu
         total: property.timeline[index],
         previous: property.previousTimeline?.[index] ?? null,
     }));
-    const config = Object.fromEntries(SOURCES.map((source) => [source, { label: t(`analyze.sources.${source}`), color: SOURCE_COLORS[source] }]));
+    const config = Object.fromEntries(sources.map((source) => [source, { label: t(`analyze.sources.${source}`), color: SOURCE_COLORS[source] }]));
 
     return (
         <li className={cn('flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 transition-shadow', isFocused && 'border-brand-cyan/50 ring-3 ring-brand-cyan/15')}>
@@ -97,7 +98,7 @@ function PropertyColumns({ property, rank, timeline, by, peak, previousLabel, cu
                         <XAxis dataKey="label" reversed={isRtl} hide />
                         <YAxis domain={[0, peak]} hide />
                         <ChartTooltip cursor={{ fill: 'var(--muted)', radius: 4 }} content={<SourcesTooltip long={long} currency={currency} />} />
-                        {SOURCES.map((source, index) => (
+                        {sources.map((source, index) => (
                             <Bar
                                 key={source}
                                 dataKey={source}
@@ -117,7 +118,7 @@ function PropertyColumns({ property, rank, timeline, by, peak, previousLabel, cu
                 )}
             </div>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 border-t pt-3 text-xs">
-                {SOURCES.map((source) => (
+                {sources.map((source) => (
                     <li key={source} title={config[source].label} className="flex items-center gap-1.5">
                         <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: SOURCE_COLORS[source] }} />
                         <span className="sr-only">{config[source].label}</span>
@@ -205,6 +206,7 @@ function Heatmap({ properties, timeline, by, peak, currency }) {
  * chart at the top shows, which a chart's button changes (`onFocus`).
  */
 export default function PropertyTrends({ properties, totals, timeline, by, previousLabel, currency, focus, onFocus }) {
+    const sources = useSources();
     const { t, formatCurrency } = useTranslation();
     const [view, setView] = useState('charts');
     const peak = useMemo(() => Math.max(0, ...properties.flatMap((property) => property.timeline)), [properties]);
@@ -231,7 +233,7 @@ export default function PropertyTrends({ properties, totals, timeline, by, previ
                 {view === 'charts' ? (
                     <div className="flex flex-col gap-5">
                         <ChartLegend
-                            series={SOURCES.map((source) => ({
+                            series={sources.map((source) => ({
                                 key: source,
                                 label: t(`analyze.sources.${source}`),
                                 color: SOURCE_COLORS[source],

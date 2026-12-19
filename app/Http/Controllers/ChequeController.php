@@ -20,6 +20,7 @@ use App\Models\Contract;
 use App\Models\HeadLease;
 use App\Models\MaintenanceContract;
 use App\Models\RoomRental;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -72,9 +73,11 @@ class ChequeController extends Controller
                 'due' => self::DUE_FILTERS,
                 'purpose' => Cheque::PURPOSES,
                 'party' => null,
+                'property' => null,
             ]),
             'period' => $period['value'],
         ];
+        $filters['property'] = array_values(array_filter($filters['property'], fn (string $property) => ctype_digit($property)));
         $filters['party'] = array_values(array_filter($filters['party'], fn (string $party) => preg_match('/^(client|landlord):\d+$/', $party) === 1));
         $stages = $this->listFilters($request, ['stage' => Cheque::STATUSES])['stage'];
 
@@ -93,9 +96,11 @@ class ChequeController extends Controller
                 'due' => array_map(fn (string $due) => ['value' => $due, 'count' => $this->whereDue($dueQuery(), $due)->count()], self::DUE_FILTERS),
                 'purpose' => $this->facetOptions(Cheque::PURPOSES, $this->countBy($this->filteredQuery($company, $filters, $period, except: 'purpose'), 'purpose')),
                 'party' => $this->partyFacet($company, $filters, $period),
+                'property' => $this->propertyFacet($company, $filters, $period),
             ],
             'summary' => self::summary($company),
             'statuses' => self::statusOptions(),
+            'banks' => self::knownBanks($company),
             'periodTotals' => $period['kind'] === 'all' ? null : $this->periodTotals($this->filteredQuery($company, $filters, $period)),
             'cheques' => $this->filteredQuery($company, $filters, $period)
                 ->with([...self::detailRelations(), ...self::historyRelations()])
@@ -104,8 +109,26 @@ class ChequeController extends Controller
                 ->orderBy('id')
                 ->paginate($filters['perPage'])
                 ->withQueryString()
-                ->through(fn (Cheque $cheque) => self::details($cheque)),
+                ->through(fn (Cheque $cheque) => [...self::details($cheque), 'locked' => ! self::mayWorkOn($cheque, $request->user())]),
         ]);
+    }
+
+    /**
+     * Whether `$user` may move a cheque on, as on a property's payments
+     * page: contract cheques with "Work on contract cheques", short-term
+     * ones with the short-term bank permission, and landlord or
+     * maintenance contract cheques with the edit permission of the
+     * payments out cheques (a landlord's for super admins only).
+     */
+    public static function mayWorkOn(Cheque $cheque, User $user): bool
+    {
+        return match (true) {
+            $cheque->chequeable instanceof Contract => $user->can('property_payments.contract_cheques'),
+            $cheque->chequeable instanceof RoomRental => $user->can('property_payments.short_term_bank'),
+            $cheque->chequeable instanceof HeadLease => $user->hasFullAccess() && $user->can('out_contract_cheques.edit'),
+            $cheque->chequeable instanceof MaintenanceContract => $user->can('out_contract_cheques.edit'),
+            default => true,
+        };
     }
 
     /**
@@ -627,6 +650,35 @@ class ChequeController extends Controller
     }
 
     /**
+     * The properties the cheques listed are for, with how many each, so
+     * the register can be narrowed to one or more of them. A contract
+     * renting in several properties counts at each of them.
+     *
+     * @param  array<string, mixed>  $filters
+     * @param  array<string, mixed>  $period
+     * @return list<array{value: string, label: string, count: int}>
+     */
+    private function propertyFacet(Company $company, array $filters, array $period): array
+    {
+        $counts = $this->filteredQuery($company, $filters, $period, except: 'property')
+            ->with(['chequeable' => fn (MorphTo $morph) => $morph->morphWith([Contract::class => ['lines:id,contract_id,property_id']])])
+            ->get(['id', 'chequeable_type', 'chequeable_id'])
+            ->flatMap(fn (Cheque $cheque) => $cheque->chequeable instanceof Contract
+                ? $cheque->chequeable->lines->pluck('property_id')->unique()->all()
+                : [$cheque->chequeable?->property_id])
+            ->filter()
+            ->countBy();
+
+        return $company->properties()
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->filter(fn ($property) => $counts->has($property->id) || in_array((string) $property->id, $filters['property'], true))
+            ->map(fn ($property) => ['value' => (string) $property->id, 'label' => $property->name, 'count' => (int) $counts->get($property->id, 0)])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Money in and out on the cheques listed for a period, by direction.
      *
      * @param  HasMany<Cheque, Company>  $query
@@ -661,6 +713,8 @@ class ChequeController extends Controller
         $parties = collect($filters['party'])->map(fn (string $party) => explode(':', $party))->groupBy(0)->map(fn ($group) => $group->pluck(1)->map(fn ($id) => (int) $id)->all());
 
         return $this->wherePeriod($company->cheques(), 'cheque_date', $period)
+            // Landlords' head lease cheques are for super admins only, as on a property's payments page.
+            ->when(! request()->user()?->hasFullAccess(), fn (Builder $query) => $query->whereNot('chequeable_type', (new HeadLease)->getMorphClass()))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereLike('cheque_number', "%{$search}%")
                 ->orWhereLike('bank_name', "%{$search}%")
@@ -688,6 +742,9 @@ class ChequeController extends Controller
                     $query->orWhereHasMorph('chequeable', [HeadLease::class], fn (Builder $leases) => $leases->whereIn('landlord_id', $parties['landlord']));
                 }
             }))
+            ->when($except !== 'property' && $filters['property'] !== [], fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->whereHasMorph('chequeable', [HeadLease::class, MaintenanceContract::class, RoomRental::class], fn (Builder $agreements) => $agreements->whereIn('property_id', $filters['property']))
+                ->orWhereHasMorph('chequeable', [Contract::class], fn (Builder $contracts) => $contracts->whereHas('lines', fn (Builder $lines) => $lines->whereIn('property_id', $filters['property'])))))
             ->when($filters['direction'] !== [], fn (Builder $query) => $query->whereIn('direction', $filters['direction']))
             ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query->whereIn('status', Cheque::stagesShownAs($filters['status'])))
             ->when($except !== 'purpose' && $filters['purpose'] !== [], fn (Builder $query) => $query->whereIn('purpose', $filters['purpose']))

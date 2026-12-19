@@ -7,7 +7,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts';
-import { NameTick, RoundedBar, SOURCE_COLORS, SOURCES, useCompactNumber } from './chartParts';
+import { NameTick, RoundedBar, SOURCE_COLORS, useCompactNumber, useSources } from './chartParts';
 
 /**
  * Properties shown before "Show all".
@@ -19,6 +19,7 @@ const SHOWN = 8;
  * money came from, with its total at the tip.
  */
 export default function RevenueByProperty({ properties, totals, currency }) {
+    const sources = useSources();
     const { t, dir, isRtl, formatCurrency, formatMoney } = useTranslation();
     const compact = useCompactNumber();
     const isMobile = useIsMobile();
@@ -29,9 +30,9 @@ export default function RevenueByProperty({ properties, totals, currency }) {
         name: property.name,
         revenue: property.revenue,
         ...property.sources,
-        endKey: [...SOURCES].reverse().find((source) => property.sources[source] > 0),
+        endKey: [...sources].reverse().find((source) => property.sources[source] > 0),
     }));
-    const config = Object.fromEntries(SOURCES.map((source) => [source, { label: t(`analyze.sources.${source}`), color: SOURCE_COLORS[source] }]));
+    const config = Object.fromEntries(sources.map((source) => [source, { label: t(`analyze.sources.${source}`), color: SOURCE_COLORS[source] }]));
     const endSide = isRtl ? 'left' : 'right';
 
     const renderTotal = ({ x, y, width, height, index }) => {
@@ -51,7 +52,7 @@ export default function RevenueByProperty({ properties, totals, currency }) {
                 <CardDescription>{t('analyze.byProperty.description')}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
-                <ChartLegend series={SOURCES.map((source) => ({ key: source, label: config[source].label, color: SOURCE_COLORS[source], total: formatCurrency(totals.sources[source], currency) }))} />
+                <ChartLegend series={sources.map((source) => ({ key: source, label: config[source].label, color: SOURCE_COLORS[source], total: formatCurrency(totals.sources[source], currency) }))} />
 
                 <ChartContainer config={config} dir="ltr" className="aspect-auto w-full" style={{ height: data.length * 44 + 16 }} initialDimension={{ width: 640, height: data.length * 44 + 16 }}>
                     <BarChart accessibilityLayer data={data} layout="vertical" margin={{ top: 0, bottom: 0, left: isRtl ? 56 : 4, right: isRtl ? 4 : 56 }} barSize={20}>
@@ -77,7 +78,7 @@ export default function RevenueByProperty({ properties, totals, currency }) {
                                 />
                             }
                         />
-                        {SOURCES.map((source, index) => (
+                        {sources.map((source, index) => (
                             <Bar
                                 key={source}
                                 dataKey={source}
@@ -86,7 +87,7 @@ export default function RevenueByProperty({ properties, totals, currency }) {
                                 isAnimationActive={isAnimated}
                                 shape={(props) => <RoundedBar {...props} side={props.payload.endKey === source ? endSide : null} />}
                             >
-                                {index === SOURCES.length - 1 && <LabelList dataKey="revenue" content={renderTotal} />}
+                                {index === sources.length - 1 && <LabelList dataKey="revenue" content={renderTotal} />}
                             </Bar>
                         ))}
                     </BarChart>

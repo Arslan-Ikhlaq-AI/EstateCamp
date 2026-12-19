@@ -51,7 +51,8 @@ class CashHandoverRequest extends CompanyScopedRequest
 
     /**
      * The cash receipts asked for that are from short-term rentals at
-     * `$property` and still with the camp boss. Others are left out.
+     * `$property` and still with the camp boss. Others, and cash an area
+     * manager holds, are left out.
      *
      * @return Collection<int, RentalPayment>
      */
@@ -61,7 +62,7 @@ class CashHandoverRequest extends CompanyScopedRequest
             ->whereKey($this->validated('receipts', []))
             ->where('company_id', $property->company_id)
             ->whereHas('rental', fn (Builder $rental) => $rental->where('property_id', $property->id))
-            ->where('method', 'cash')
+            ->where(fn (Builder $cash) => RentalPayment::whereCampBossCash($cash))
             ->where('status', 'cleared')
             ->whereNull('handed_over_at')
             ->lockForUpdate()

@@ -2,6 +2,7 @@ import { ToneBadge } from '@/Components/LeasingBadges';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import {
+    BadgePercentIcon,
     BanIcon,
     BanknoteIcon,
     CarIcon,
@@ -21,6 +22,8 @@ import {
     LandmarkIcon,
     MegaphoneIcon,
     PackageIcon,
+    PercentIcon,
+    PiggyBankIcon,
     ReceiptIcon,
     RecycleIcon,
     ScrollTextIcon,
@@ -55,7 +58,25 @@ export const CASH_CATEGORIES = {
     maintenance_contract: { icon: FileStackIcon, color: 'var(--cash-contracts)', routeName: 'cheques.index' },
     salary: { icon: UsersRoundIcon, color: 'var(--cash-salaries)', routeName: 'salaries.index' },
     other_payment: { icon: ReceiptIcon, color: 'var(--cash-other)', routeName: null },
+    commission: { icon: PercentIcon, color: 'var(--cash-commission)', routeName: 'commissions.index' },
+    deposit: { icon: ShieldCheckIcon, color: 'var(--cash-deposit)', routeName: 'deposits.index' },
+    extra_income: { icon: BadgePercentIcon, color: 'var(--cash-extra-income)', routeName: 'extra-incomes.index' },
+    extra_paid_out: { icon: PiggyBankIcon, color: 'var(--cash-extra-out)', routeName: 'extra-payments.index' },
 };
+
+/**
+ * The ledger's categories by direction. The extra payments' (commissions,
+ * deposits, extra income and what was paid out of them) are only there for
+ * a company that counts them as revenue, so pages keep those `present` in
+ * their totals.
+ */
+export const CASH_IN = ['client_payment', 'rental_payment', 'property_income', 'commission', 'deposit', 'extra_income'];
+export const CASH_OUT = ['landlord_rent', 'salary', 'maintenance', 'maintenance_contract', 'other_payment', 'extra_paid_out'];
+
+/**
+ * The categories of `list` that `totals` has, in order.
+ */
+export const presentCategories = (list, totals) => list.filter((category) => totals?.[category] !== undefined);
 
 /**
  * What a property expense is for, as an icon beside its name.
@@ -118,6 +139,11 @@ export function transactionHref(row) {
             return route('properties.payments', { property: row.parentId, tab: 'out' });
         case 'property_income':
             return route('properties.payments', row.parentId);
+        case 'commission':
+        case 'deposit':
+        case 'extra_income':
+        case 'extra_paid_out':
+            return route(CASH_CATEGORIES[row.category].routeName);
         default:
             return route('rentals.show', row.recordId);
     }

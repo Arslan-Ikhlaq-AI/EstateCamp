@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    ->withBroadcasting(__DIR__.'/../routes/channels.php', ['middleware' => ['web', 'auth', 'verified']])
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             ActAsChosenCompany::class,

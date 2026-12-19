@@ -3,9 +3,12 @@
 use App\Http\Controllers\Admin\CompanyController as AdminCompanyController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DemoRequestController as AdminDemoRequestController;
+use App\Http\Controllers\Admin\SupportTicketController as AdminSupportTicketController;
 use App\Http\Controllers\AgreementMoneyController;
 use App\Http\Controllers\AnalyzeController;
 use App\Http\Controllers\ApartmentController;
+use App\Http\Controllers\CashReportController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\ChequeController;
 use App\Http\Controllers\ChequeStatusController;
 use App\Http\Controllers\ClientController;
@@ -13,10 +16,12 @@ use App\Http\Controllers\CompanyOnboardingController;
 use App\Http\Controllers\CompanyProfileController;
 use App\Http\Controllers\CompanyUserController;
 use App\Http\Controllers\ContractController;
+use App\Http\Controllers\ContractReportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExtraIncomeController;
 use App\Http\Controllers\ExtraPaymentController;
 use App\Http\Controllers\HeadLeaseController;
+use App\Http\Controllers\HelpController;
 use App\Http\Controllers\IncomeReportController;
 use App\Http\Controllers\IndividualController;
 use App\Http\Controllers\InvoiceController;
@@ -35,6 +40,7 @@ use App\Http\Controllers\OnboardingEmailCodeController;
 use App\Http\Controllers\OtherPaymentController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PaymentOverviewController;
+use App\Http\Controllers\PaymentReportController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PropertyBillingController;
@@ -43,23 +49,29 @@ use App\Http\Controllers\PropertyController;
 use App\Http\Controllers\PropertyIncomeController;
 use App\Http\Controllers\PropertyPaymentController;
 use App\Http\Controllers\PropertyPaymentSectionController;
+use App\Http\Controllers\QuotationController;
+use App\Http\Controllers\QuotationSendController;
+use App\Http\Controllers\QuotationTypeController;
+use App\Http\Controllers\QuotationWhatsappController;
 use App\Http\Controllers\ReceivablesReportController;
 use App\Http\Controllers\RegionalOfficeController;
 use App\Http\Controllers\RentalPaymentController;
-use App\Http\Controllers\ReportController;
+use App\Http\Controllers\RentCollectionReportController;
 use App\Http\Controllers\RoomAllocationController;
 use App\Http\Controllers\RoomController;
 use App\Http\Controllers\RoomRentalController;
 use App\Http\Controllers\SalaryPaymentController;
+use App\Http\Controllers\SalaryReportController;
 use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\ShopController;
 use App\Http\Controllers\StaffAttendanceController;
 use App\Http\Controllers\StaffLeaveController;
 use App\Http\Controllers\StaffMemberController;
 use App\Http\Controllers\StaffPortalController;
-use App\Http\Controllers\StaffReportController;
 use App\Http\Controllers\StaffRoleController;
+use App\Http\Controllers\StandardRentReportController;
 use App\Http\Controllers\SummaryReportController;
+use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\TenantContractController;
 use App\Http\Controllers\UnitMoveController;
 use App\Http\Controllers\UtilityBillController;
@@ -94,6 +106,9 @@ Route::inertia('terms', 'Legal/Terms', ['version' => Company::TERMS_VERSION])->n
 // A company's own sign-in address: the sign-in page, under the company's name.
 Route::get('w/{company:slug}', fn (Company $company) => to_route('login', ['workspace' => $company->slug]))->name('workspace');
 
+// A quotation's PDF, opened by the customer from the link they were sent, without signing in.
+Route::get('q/{token}', [QuotationSendController::class, 'open'])->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:60,1')->name('quotations.public');
+
 // Everything a signed-in user opens. Each route is refused to anyone without
 // a permission that opens it, as config/permissions.php lists them.
 Route::middleware(['auth', 'verified', 'permission'])->group(function () {
@@ -118,7 +133,8 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('payroll/{salaryPayment}/payouts/{salaryPayout}/proof', [PayrollController::class, 'proof'])->whereNumber(['salaryPayment', 'salaryPayout'])->name('payroll.proof');
     // Salaries across months, as payments, for the payments section.
     Route::get('salaries', [SalaryPaymentController::class, 'index'])->name('salaries.index');
-    Route::get('reports/staff', StaffReportController::class)->name('reports.staff');
+    Route::get('reports/salaries', [SalaryReportController::class, 'index'])->name('reports.salaries');
+    Route::get('reports/salaries/download', [SalaryReportController::class, 'download'])->name('reports.salaries.download');
     Route::resource('staff', StaffMemberController::class)->only(['create', 'store', 'edit', 'update'])->parameters(['staff' => 'staffMember'])->whereNumber('staffMember');
     Route::post('payroll', [PayrollController::class, 'store'])->name('payroll.store');
     Route::post('payroll/pay', [PayrollController::class, 'payAll'])->name('payroll.pay-all');
@@ -150,6 +166,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('properties/{property}/tenant-contracts', [TenantContractController::class, 'show'])->whereNumber('property')->name('properties.tenant-contracts');
     Route::get('properties/{property}/payments', [PropertyPaymentController::class, 'show'])->whereNumber('property')->name('properties.payments');
     // Each kind of property payment on a page of its own, property by property, from the side menu.
+    Route::get('property-payments', [PropertyPaymentSectionController::class, 'overall'])->name('property-payments.overall');
     foreach (array_keys(PropertyPaymentSectionController::SECTIONS) as $section) {
         Route::get("property-payments/{$section}", [PropertyPaymentSectionController::class, 'show'])->defaults('section', $section)->name("property-payments.{$section}");
     }
@@ -236,6 +253,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::post('rental-payments/{rentalPayment}/void', [RentalPaymentController::class, 'void'])->whereNumber('rentalPayment')->name('rental-payments.void');
     Route::post('rental-payments/{rentalPayment}/verify', [RentalPaymentController::class, 'verify'])->whereNumber('rentalPayment')->name('rental-payments.verify');
     Route::post('rental-payments/{rentalPayment}/send-back', [RentalPaymentController::class, 'sendBack'])->whereNumber('rentalPayment')->name('rental-payments.send-back');
+    Route::post('rental-payments/{rentalPayment}/hand-over', [RentalPaymentController::class, 'handOver'])->whereNumber('rentalPayment')->name('rental-payments.hand-over');
 
     // Maintenance bills: paying vendors for finished work, with a voucher for each payment.
     Route::get('maintenance-bills', [MaintenanceBillController::class, 'index'])->name('maintenance-bills.index');
@@ -258,11 +276,28 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('cheques/{cheque}/images/{side}', [ChequeController::class, 'image'])->whereIn('side', ['front', 'back'])->name('cheques.image');
 
     // Reports: the company's figures for a period, to read, print or export.
-    Route::get('reports', ReportController::class)->name('reports.index');
     Route::get('reports/summary', SummaryReportController::class)->name('reports.summary');
+    Route::get('reports/payments', [PaymentReportController::class, 'index'])->name('reports.payments');
+    Route::get('reports/payments/download', [PaymentReportController::class, 'download'])->name('reports.payments.download');
     Route::get('reports/income', IncomeReportController::class)->name('reports.income');
+    Route::get('reports/cash', [CashReportController::class, 'index'])->name('reports.cash');
+    Route::get('reports/cash/download', [CashReportController::class, 'download'])->name('reports.cash.download');
+
+    // Rent on the day it was paid, and rent spread over the months it is for: from tenants (in) and to landlords (out).
+    Route::get('reports/rent-collection', [RentCollectionReportController::class, 'index'])->defaults('flow', 'in')->name('reports.rent_collection');
+    Route::get('reports/rent-collection/download', [RentCollectionReportController::class, 'download'])->defaults('flow', 'in')->name('reports.rent_collection.download');
+    Route::get('reports/standard-rent', [StandardRentReportController::class, 'index'])->defaults('flow', 'in')->name('reports.standard_rent');
+    Route::get('reports/standard-rent/download', [StandardRentReportController::class, 'download'])->defaults('flow', 'in')->name('reports.standard_rent.download');
+    Route::get('reports/landlord-rent-paid', [RentCollectionReportController::class, 'index'])->defaults('flow', 'out')->name('reports.landlord_rent_paid');
+    Route::get('reports/landlord-rent-paid/download', [RentCollectionReportController::class, 'download'])->defaults('flow', 'out')->name('reports.landlord_rent_paid.download');
+    Route::get('reports/standard-landlord-rent', [StandardRentReportController::class, 'index'])->defaults('flow', 'out')->name('reports.standard_landlord_rent');
+    Route::get('reports/standard-landlord-rent/download', [StandardRentReportController::class, 'download'])->defaults('flow', 'out')->name('reports.standard_landlord_rent.download');
+
     Route::get('reports/receivables', ReceivablesReportController::class)->name('reports.receivables');
-    Route::get('reports/occupancy', OccupancyReportController::class)->name('reports.occupancy');
+    Route::get('reports/contracts', [ContractReportController::class, 'index'])->name('reports.contracts');
+    Route::get('reports/contracts/download', [ContractReportController::class, 'download'])->name('reports.contracts.download');
+    Route::get('reports/occupancy', [OccupancyReportController::class, 'index'])->name('reports.occupancy');
+    Route::get('reports/occupancy/download', [OccupancyReportController::class, 'download'])->name('reports.occupancy.download');
     Route::get('reports/maintenance', MaintenanceReportController::class)->name('reports.maintenance');
 
     // Maintenance: problems at the properties, tracked to completion with what each one cost.
@@ -341,14 +376,63 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     });
     Route::post('amcs/contracts/{maintenanceContract}/cheques', [ChequeController::class, 'scheduleMaintenanceContract'])->name('amcs.cheques.store');
 
-    // Quotations sent to landlords, client companies and prospects, and Scout, the
-    // AI assistant: previews on sample data until their backend is built.
-    Route::inertia('quotations', 'Quotations/Index')->name('quotations.index');
-    Route::inertia('quotations/create', 'Quotations/Create')->name('quotations.create');
-    Route::inertia('quotations/{quotation}', 'Quotations/Show')->name('quotations.show');
+    // Quotations: the types a company makes, each with its HTML template, the quotations
+    // written from them in the editor, and everything sent, kept as it went out.
+    Route::controller(QuotationTypeController::class)->group(function () {
+        Route::get('quotations/types', 'index')->name('quotation-types.index');
+        Route::get('quotations/types/create', 'create')->name('quotation-types.create');
+        Route::post('quotations/types', 'store')->name('quotation-types.store');
+        Route::get('quotations/types/{quotationType}/edit', 'edit')->whereNumber('quotationType')->name('quotation-types.edit');
+        Route::put('quotations/types/{quotationType}', 'update')->whereNumber('quotationType')->name('quotation-types.update');
+        Route::delete('quotations/types/{quotationType}', 'destroy')->whereNumber('quotationType')->name('quotation-types.destroy');
+    });
+    Route::controller(QuotationWhatsappController::class)->group(function () {
+        Route::get('quotations/whatsapp', 'edit')->name('quotation-whatsapp.edit');
+        Route::put('quotations/whatsapp', 'update')->middleware('throttle:20,1')->name('quotation-whatsapp.update');
+        Route::delete('quotations/whatsapp', 'destroy')->name('quotation-whatsapp.destroy');
+    });
+    Route::controller(QuotationController::class)->group(function () {
+        Route::get('quotations', 'index')->name('quotations.index');
+        Route::get('quotations/history', 'history')->name('quotations.history');
+        Route::get('quotations/create', 'create')->name('quotations.create');
+        Route::post('quotations', 'store')->name('quotations.store');
+        Route::post('quotations/images', 'storeImage')->middleware('throttle:60,1')->name('quotations.images.store');
+        Route::get('quotations/images/{name}', 'image')->where('name', '[A-Za-z0-9]+\.[a-z]{3,4}')->name('quotations.images.show');
+        Route::get('quotations/{quotation}', 'show')->whereNumber('quotation')->name('quotations.show');
+        Route::get('quotations/{quotation}/edit', 'edit')->whereNumber('quotation')->name('quotations.edit');
+        Route::put('quotations/{quotation}', 'update')->whereNumber('quotation')->name('quotations.update');
+        Route::post('quotations/{quotation}/duplicate', 'duplicate')->whereNumber('quotation')->name('quotations.duplicate');
+        Route::delete('quotations/{quotation}', 'destroy')->whereNumber('quotation')->name('quotations.destroy');
+    });
+    Route::post('quotations/{quotation}/send', [QuotationSendController::class, 'store'])->whereNumber('quotation')->middleware('throttle:30,1')->name('quotations.send');
+    Route::get('quotations/sends/{quotationSend}/pdf', [QuotationSendController::class, 'pdf'])->whereNumber('quotationSend')->name('quotations.sends.pdf');
+
+    // Scout, the AI assistant: a preview on sample data until its backend is built.
     Route::inertia('assistant', 'Assistant/Index')->name('assistant');
 
-    Route::inertia('help', 'ComingSoon', ['section' => 'help'])->name('help');
+    // The team chat: the company's room ("room") and messages with a colleague (their id).
+    Route::controller(ChatController::class)->middleware('can:use-chat')->group(function () {
+        Route::get('chat', 'index')->name('chat.index');
+        Route::get('chat/{thread}/messages', 'messages')->where('thread', 'room|[0-9]{1,18}')->name('chat.messages');
+        Route::post('chat/{thread}/messages', 'store')->where('thread', 'room|[0-9]{1,18}')->middleware('throttle:60,1,chat-send')->name('chat.store');
+        Route::post('chat/{thread}/read', 'read')->where('thread', 'room|[0-9]{1,18}')->name('chat.read');
+        Route::post('chat/{thread}/typing', 'typing')->where('thread', 'room|[0-9]{1,18}')->middleware('throttle:60,1,chat-typing')->name('chat.typing');
+    });
+
+    // Help and support: a guide and a video for each page, and tickets to the EstateCamp team.
+    Route::controller(HelpController::class)->group(function () {
+        Route::get('help', 'index')->name('help');
+        Route::get('help/guides/{helpGuide}', 'show')->name('help.show');
+        Route::get('help/files/{name}', 'file')->where('name', '[a-z0-9.-]+')->name('help.file');
+    });
+    Route::controller(SupportTicketController::class)->group(function () {
+        Route::get('help/tickets/create', 'create')->name('support.create');
+        Route::post('help/tickets', 'store')->middleware('throttle:10,1')->name('support.store');
+        Route::get('help/tickets/{supportTicket}', 'show')->whereNumber('supportTicket')->name('support.show');
+        Route::post('help/tickets/{supportTicket}/messages', 'reply')->middleware('throttle:20,1')->whereNumber('supportTicket')->name('support.reply');
+        Route::post('help/tickets/{supportTicket}/resolve', 'resolve')->whereNumber('supportTicket')->name('support.resolve');
+        Route::get('help/attachments/{supportAttachment}', 'attachment')->whereNumber('supportAttachment')->name('support.attachment');
+    });
 });
 
 Route::middleware(['auth', 'verified', 'can:view-admin-dashboard'])->group(function () {
@@ -366,6 +450,12 @@ Route::middleware(['auth', 'verified', 'can:view-admin-dashboard'])->group(funct
     // Demo requests sent from the EstateCamp website, followed up by the team.
     Route::get('/admin/demo-requests', [AdminDemoRequestController::class, 'index'])->name('admin.demo-requests.index');
     Route::patch('/admin/demo-requests/{demoRequest}', [AdminDemoRequestController::class, 'update'])->whereNumber('demoRequest')->name('admin.demo-requests.update');
+
+    // Support tickets from every company, answered by the team.
+    Route::get('/admin/support-tickets', [AdminSupportTicketController::class, 'index'])->name('admin.support-tickets.index');
+    Route::get('/admin/support-tickets/{supportTicket}', [AdminSupportTicketController::class, 'show'])->whereNumber('supportTicket')->name('admin.support-tickets.show');
+    Route::post('/admin/support-tickets/{supportTicket}/messages', [AdminSupportTicketController::class, 'reply'])->whereNumber('supportTicket')->name('admin.support-tickets.reply');
+    Route::patch('/admin/support-tickets/{supportTicket}', [AdminSupportTicketController::class, 'update'])->whereNumber('supportTicket')->name('admin.support-tickets.update');
 });
 
 Route::middleware('auth')->group(function () {

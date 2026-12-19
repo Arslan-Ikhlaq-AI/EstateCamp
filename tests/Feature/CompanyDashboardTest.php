@@ -1,10 +1,18 @@
 <?php
 
+use App\Models\Cheque;
+use App\Models\Client;
 use App\Models\Company;
+use App\Models\Contract;
+use App\Models\ContractLine;
+use App\Models\HeadLease;
+use App\Models\MaintenanceContract;
 use App\Models\Property;
 use App\Models\PropertyDocument;
 use App\Models\Room;
+use App\Models\RoomRental;
 use App\Models\User;
+use App\Models\UserRole;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\PortfolioSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -133,6 +141,85 @@ describe('for the seeded demo company', function () {
     });
 });
 
+test('adds up this month\'s rent of every property, without one paid ahead covering another', function () {
+    $this->travelTo(now()->setDate(2026, 11, 15)->setTime(10, 0));
+    $company = Company::factory()->create();
+    $rentalAt = fn (float $rent) => RoomRental::factory()->create([
+        'property_id' => Property::factory()->create(['company_id' => $company->id])->id,
+        'monthly_rent' => $rent,
+    ]);
+
+    $rentalAt(1000)->recordPayment(['paid_on' => '2026-11-02', 'amount' => 2500, 'purpose' => 'rent', 'method' => 'cash']);
+    $rentalAt(700)->recordPayment(['paid_on' => '2026-11-03', 'amount' => 200, 'purpose' => 'rent', 'method' => 'cash']);
+    $rentalAt(300);
+
+    $this->actingAs(User::factory()->create(['company_id' => $company->id]))
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('rent', ['expected' => 2000, 'received' => 2700, 'pending' => 800, 'propertiesPending' => 2])
+        );
+});
+
+test('lists the cheques and contracts that need attention, the most urgent first, with what to do about each', function () {
+    $this->travelTo(now()->setDate(2026, 11, 15)->setTime(10, 0));
+    $company = Company::factory()->create();
+    $property = Property::factory()->create(['company_id' => $company->id, 'ownership_type' => 'owned']);
+    $contract = function (string $number, string $endDate, array $attributes = []) use ($company, $property) {
+        $contract = Contract::factory()->active()->create([
+            'client_id' => Client::factory()->create(['company_id' => $company->id])->id,
+            'contract_number' => $number,
+            'start_date' => '2025-06-01',
+            'end_date' => $endDate,
+            ...$attributes,
+        ]);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $property->id]);
+
+        return $contract;
+    };
+
+    $running = $contract('CTR-RUNNING', '2027-06-30');
+    $contract('CTR-PLAN', '2027-02-20');
+    $contract('CTR-NOW', '2026-12-01');
+    $contract('CTR-LEFT', '2026-09-30', ['status' => 'ended']);
+    MaintenanceContract::factory()->create(['property_id' => $property->id, 'contract_number' => 'AMC-LAPSED', 'start_date' => '2025-08-01', 'end_date' => '2026-07-31']);
+
+    $cheque = fn (Contract|HeadLease $agreement, int $sequence, string $date, string $status) => Cheque::factory()->forAgreement($agreement)
+        ->create(['sequence' => $sequence, 'cheque_date' => $date, 'status' => $status, ...($status === 'bounced' ? ['bounced_on' => '2026-11-10'] : [])]);
+    $cheque($running, 1, '2026-11-01', 'received');
+    $cheque($running, 2, '2026-11-12', 'deposited');
+    $cheque($running, 3, '2026-11-20', 'pending');
+    $cheque($running, 4, '2026-11-28', 'received');
+    $cheque($running, 5, '2026-12-20', 'pending');
+    $cheque($running, 6, '2026-11-05', 'bounced');
+    $cheque($running, 7, '2026-10-01', 'cleared');
+    $cheque(HeadLease::factory()->create(['property_id' => $property->id, 'start_date' => '2026-01-01', 'end_date' => '2028-12-31']), 1, '2026-11-02', 'pending');
+
+    $attention = fn (string $role) => $this->actingAs(User::factory()->create(['company_id' => $company->id, 'user_role_id' => UserRole::builtIn($role)->id]))
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->inertiaProps('attention');
+    $forSuperAdmin = $attention(UserRole::SUPER_ADMIN);
+
+    expect(collect($forSuperAdmin['cheques']['items'])->map(fn (array $item) => [$item['action'], $item['severity'], $item['days']])->all())->toBe([
+        ['get_new_cheque', 'critical', -5],
+        ['submit_to_bank', 'critical', -14],
+        ['write_cheque', 'critical', -13],
+        ['approve_when_cashed', 'critical', -3],
+        ['collect_cheque', 'warning', 5],
+        ['submit_to_bank', 'info', 13],
+    ])
+        ->and($forSuperAdmin['cheques']['counts'])->toBe(['critical' => 4, 'warning' => 1, 'info' => 1])
+        ->and(collect($forSuperAdmin['contracts']['items'])->map(fn (array $item) => [$item['number'], $item['action'], $item['severity']])->all())->toBe([
+            ['AMC-LAPSED', 'renew_now', 'critical'],
+            ['CTR-NOW', 'renew_now', 'critical'],
+            ['CTR-PLAN', 'plan_renewal', 'info'],
+        ]);
+
+    // A landlord's cheques are for super admins only.
+    expect(collect($attention(UserRole::OFFICE_ADMIN)['cheques']['items'])->pluck('action'))->not->toContain('write_cheque');
+});
+
 test('summarises money collected and owed over the last six months', function () {
     $this->travelTo(now()->setDate(2026, 10, 17)->setTime(10, 0));
     $this->seed(DatabaseSeeder::class);
@@ -183,18 +270,6 @@ test('breaks down invoices, payments, balances, stays and recent activity', func
         );
 });
 
-test('sidebar sections without a module yet show a coming soon page', function (string $routeName) {
-    $this->actingAs(User::factory()->create())
-        ->get(route($routeName))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('ComingSoon')
-            ->where('section', $routeName)
-        );
-})->with([
-    'help',
-]);
-
-test('coming soon pages require signing in', function () {
+test('the help page requires signing in', function () {
     $this->get(route('help'))->assertRedirect(route('login'));
 });

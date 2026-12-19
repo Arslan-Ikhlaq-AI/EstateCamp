@@ -40,7 +40,7 @@ class IncomeReportController extends Controller
         }
 
         $withSalaries = Gate::allows('salaries.view');
-        $categories = $this->cashCategories($withSalaries);
+        $categories = $this->cashCategories($withSalaries, $company->countsExtraPaymentsAsRevenue());
         $period = $this->periodFilter($request, 'this_month');
         $previous = $this->previousPeriod($period);
         $inPeriod = fn () => $this->wherePeriod($this->cashLedger($company, $withSalaries), 'date', $period);

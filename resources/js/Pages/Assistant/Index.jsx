@@ -10,6 +10,7 @@ import { useAppearanceClass } from '@/hooks/use-appearance';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useStoredState } from '@/hooks/use-stored-state';
 import { useLocaleAttributes, useTranslation } from '@/hooks/use-translation';
+import { takeAsked } from '@/lib/scout';
 import { cn } from '@/lib/utils';
 import { Head, Link, usePage } from '@inertiajs/react';
 import { ArrowLeftIcon, ArrowUpRightIcon, ChartSplineIcon, DoorOpenIcon, FileSignatureIcon, PanelLeftOpenIcon, PlugZapIcon, ShieldCheckIcon, SquarePenIcon, WalletCardsIcon } from 'lucide-react';
@@ -38,14 +39,20 @@ function greetingKey(hour) {
     return hour < 17 ? 'dashboard.greeting.afternoon' : 'dashboard.greeting.evening';
 }
 
-/** `?chat=` opens a past chat and `?prompt=` starts a new one with the question written in. */
+/**
+ * `?chat=` opens a past chat and `?prompt=` starts a new one with the
+ * question written in, sent at once when the user asked it on the dashboard.
+ */
 const startingPoint = () => {
     const params = new URLSearchParams(window.location.search);
     const chat = params.get('chat');
+    const prompt = (params.get('prompt') ?? '').trim();
+    const isAsked = takeAsked(prompt);
 
     return {
         chatId: SAMPLE_CHATS.some((sample) => sample.id === chat) ? chat : null,
-        prompt: params.get('prompt') ?? '',
+        question: isAsked ? prompt : null,
+        draft: isAsked ? '' : prompt,
     };
 };
 
@@ -67,7 +74,7 @@ export default function Index() {
     const [start] = useState(startingPoint);
     const [chats, setChats] = useState(SAMPLE_CHATS);
     const [activeId, setActiveId] = useState(start.chatId);
-    const [draft, setDraft] = useState(start.prompt);
+    const [draft, setDraft] = useState(start.draft);
     const [pendingId, setPendingId] = useState(null);
     const [isHistoryOpen, setHistoryOpen] = useStoredState('estatecamp.assistant.history', true, (value) => typeof value === 'boolean');
     const [isSheetOpen, setSheetOpen] = useState(false);
@@ -127,6 +134,12 @@ export default function Index() {
             setPendingId(null);
         }, PREVIEW_DELAY);
     };
+
+    useEffect(() => {
+        if (start.question) {
+            send(start.question);
+        }
+    }, []);
 
     const togglePin = (id) => setChats((list) => list.map((chat) => (chat.id === id ? { ...chat, pinned: !chat.pinned } : chat)));
 

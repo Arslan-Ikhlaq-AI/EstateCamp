@@ -631,6 +631,70 @@ describe('keeping it out of the main books', function () {
     });
 });
 
+describe('counting it as revenue, when the company is set to', function () {
+    beforeEach(function () {
+        $this->property->company->forceFill(['extra_payments_in_revenue' => true])->save();
+        receivedCommission(1000);
+        $this->deposit = Deposit::factory()->create(['client_id' => $this->client->id, 'property_id' => $this->property->id, 'amount' => 4000, 'received_on' => '2026-10-10']);
+        ExtraIncome::factory()->create(['property_id' => $this->property->id, 'amount' => 2500, 'received_on' => '2026-10-10']);
+        Settlement::factory()->create(['settleable_type' => 'deposit', 'settleable_id' => $this->deposit->id, 'amount' => 500, 'settled_on' => '2026-10-11']);
+    });
+
+    test('is money in, and what was paid out of it money out, on the payments overview and the income report', function () {
+        $this->actingAs($this->user)
+            ->get(route('payments.overview', ['period' => 'this_month']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('totals.commission.amount', 1000)
+                ->where('totals.deposit.amount', 4000)
+                ->where('totals.extra_income.amount', 2500)
+                ->where('totals.extra_paid_out.amount', 500)
+                ->has('transactions.data', 4)
+            );
+
+        $this->actingAs($this->user)
+            ->get(route('reports.income', ['period' => 'this_month']))
+            ->assertInertia(fn (Assert $page) => $page->where('statement.deposit.amount', 4000)->where('statement.extra_paid_out.amount', 500));
+    });
+
+    test('is revenue on the analyze page and in the property\'s period totals', function () {
+        $this->actingAs($this->user)
+            ->get(route('analyze', ['period' => 'this_month']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('totals.revenue', 7500)
+                ->where('totals.sources.extra_payments', 7500)
+                ->where('totals.spending.extra_paid_out', 500)
+            );
+
+        $this->actingAs($this->user)
+            ->get(route('properties.payments', $this->property))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.income.commissions', 1000)
+                ->where('summary.income.deposits', 4000)
+                ->where('summary.income.extraIncome', 2500)
+                ->where('summary.income.total', 7500)
+                ->where('summary.expenses.extraPaidOut', 500)
+            );
+
+        $this->actingAs($this->user)
+            ->get(route('property-payments.overall'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('totals.in.commissions', 1000)
+                ->where('totals.in.deposits', 4000)
+                ->where('totals.in.extraIncome', 2500)
+                ->where('totals.out.extraPaidOut', 500)
+            );
+    });
+
+    test('does not count rent paid from a deposit a second time', function () {
+        $rental = RoomRental::factory()->forRooms($this->room)->create(['client_id' => $this->client->id]);
+        $rental->recordPayment(['paid_on' => '2026-10-12', 'amount' => 1500, 'purpose' => 'rent', 'method' => Payment::FROM_DEPOSIT]);
+
+        $this->actingAs($this->user)
+            ->get(route('payments.overview', ['period' => 'this_month']))
+            ->assertInertia(fn (Assert $page) => $page->where('totals.rental_payment.amount', 0)->where('totals.deposit.amount', 4000));
+    });
+});
+
 describe('moving existing deposits', function () {
     beforeEach(function () {
         $this->migration = require database_path('migrations/2026_11_04_184804_move_deposits_to_extra_payments.php');

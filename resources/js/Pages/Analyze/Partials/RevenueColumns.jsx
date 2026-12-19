@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { Building2Icon, ChartColumnStackedIcon, ChevronDownIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from 'recharts';
-import { ColumnSegment, SOURCE_COLORS, SOURCE_INKS, SOURCES, SourcesTooltip, useCompactNumber, useTimelineLabels } from './chartParts';
+import { ColumnSegment, SOURCE_COLORS, SOURCE_INKS, SourcesTooltip, useCompactNumber, useSources, useTimelineLabels } from './chartParts';
 
 function Figure({ label, value, color, children }) {
     return (
@@ -82,6 +82,7 @@ function PropertyPicker({ focus, onChange, properties, totals }) {
  * amount when the column has more than one.
  */
 export default function RevenueColumns({ id, timeline, by, totals, properties, focus, onFocusChange, previousLabel, currency }) {
+    const sources = useSources();
     const { t, dir, isRtl, formatCurrency } = useTranslation();
     const { short, long } = useTimelineLabels(by, timeline);
     const compact = useCompactNumber();
@@ -97,7 +98,7 @@ export default function RevenueColumns({ id, timeline, by, totals, properties, f
     const best = data.reduce((top, step, index) => (step.total > 0 && (top === null || step.total > data[top].total) ? index : top), null);
     const average = data.length > 0 ? figures.revenue / data.length : 0;
     const bucket = t(`analyze.buckets.${by}`);
-    const config = Object.fromEntries(SOURCES.map((source) => [source, { label: t(`analyze.sources.${source}`), color: SOURCE_COLORS[source] }]));
+    const config = Object.fromEntries(sources.map((source) => [source, { label: t(`analyze.sources.${source}`), color: SOURCE_COLORS[source] }]));
 
     const renderPart = (source) =>
         function PartLabel({ x, y, width, height, value, index }) {
@@ -170,10 +171,10 @@ export default function RevenueColumns({ id, timeline, by, totals, properties, f
                                 tickFormatter={(value) => compact.format(value)}
                             />
                             <ChartTooltip cursor={{ fill: 'var(--muted)', radius: 10 }} content={<SourcesTooltip long={long} currency={currency} />} />
-                            {SOURCES.map((source, index) => (
+                            {sources.map((source, index) => (
                                 <Bar key={source} dataKey={source} stackId="revenue" fill={`var(--color-${source})`} shape={<ColumnSegment />} isAnimationActive={isAnimated}>
                                     <LabelList dataKey={source} content={renderPart(source)} />
-                                    {index === SOURCES.length - 1 && <LabelList dataKey="total" content={renderTotal} />}
+                                    {index === sources.length - 1 && <LabelList dataKey="total" content={renderTotal} />}
                                 </Bar>
                             ))}
                         </BarChart>
@@ -186,7 +187,7 @@ export default function RevenueColumns({ id, timeline, by, totals, properties, f
                 </div>
 
                 <ul className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2.5">
-                    {SOURCES.map((source) => (
+                    {sources.map((source) => (
                         <li key={source} className="flex items-center gap-2 text-sm">
                             <span aria-hidden="true" className="size-3 rounded-full" style={{ backgroundColor: SOURCE_COLORS[source] }} />
                             <span className="text-muted-foreground">{config[source].label}</span>

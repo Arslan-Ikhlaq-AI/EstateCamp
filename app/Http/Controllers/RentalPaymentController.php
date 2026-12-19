@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\FiltersByPeriod;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\BankReceiptCheckRequest;
+use App\Http\Requests\CashReceiptHandOverRequest;
 use App\Http\Requests\RentalPaymentRequest;
 use App\Http\Requests\RentalPaymentVoidRequest;
 use App\Models\Cheque;
@@ -172,6 +173,17 @@ class RentalPaymentController extends Controller
     }
 
     /**
+     * An admin received the cash an area manager held: it is with the
+     * company from now on.
+     */
+    public function handOver(CashReceiptHandOverRequest $request, RentalPayment $rentalPayment): RedirectResponse
+    {
+        $rentalPayment->handOver($request->user());
+
+        return back()->with('success', "Cash of receipt {$rentalPayment->receipt_number} was received from {$rentalPayment->receivedBy?->name}.");
+    }
+
+    /**
      * One receipt as the lists and the receipt page show it.
      *
      * @return array<string, mixed>
@@ -198,6 +210,8 @@ class RentalPaymentController extends Controller
             'fromCheque' => $payment->cheque_id !== null,
             'receivedBy' => $payment->relationLoaded('receivedBy') ? $payment->receivedBy?->name : null,
             'awaitsHandover' => $payment->awaitsHandover(),
+            'cashHolder' => $payment->method === 'cash' ? ($payment->cash_holder ?? 'camp_boss') : null,
+            'withAreaManager' => $payment->isWithAreaManager(),
             'handedOverOn' => $payment->handed_over_at?->toDateString(),
             'handedOverTo' => $payment->relationLoaded('handedOverTo') ? $payment->handedOverTo?->name : null,
             'awaitsVerification' => $payment->awaitsVerification(),

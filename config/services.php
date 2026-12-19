@@ -33,6 +33,18 @@ return [
         'token' => env('WEBSITE_API_TOKEN'),
     ],
 
+    // How customers reach the EstateCamp team from the help page. The WhatsApp button stays hidden until a number is set.
+    'support' => [
+        'email' => env('SUPPORT_EMAIL', 'support@estatecamp.com'),
+        'whatsapp' => env('SUPPORT_WHATSAPP'),
+    ],
+
+    // Meta's WhatsApp Cloud API, which each company connects its own number to (WhatsappAccount) to send its quotations.
+    'whatsapp' => [
+        'graph_url' => env('WHATSAPP_GRAPH_URL', 'https://graph.facebook.com'),
+        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v25.0'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

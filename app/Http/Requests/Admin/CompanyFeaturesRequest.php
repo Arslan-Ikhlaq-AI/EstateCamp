@@ -8,8 +8,9 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * The pages a platform admin switches off for a company. A few pages can
- * never be (see `always_on` in config/permissions.php).
+ * The pages a platform admin switches off for a company (a few pages can
+ * never be, see `always_on` in config/permissions.php), and whether the
+ * company counts its extra payments as revenue.
  */
 class CompanyFeaturesRequest extends FormRequest
 {
@@ -25,6 +26,7 @@ class CompanyFeaturesRequest extends FormRequest
         return [
             'disabled_features' => ['present', 'array'],
             'disabled_features.*' => ['string', 'distinct', Rule::in($switchable)],
+            'extra_payments_in_revenue' => ['sometimes', 'boolean'],
         ];
     }
 }

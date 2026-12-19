@@ -1,107 +1,183 @@
 import DataTable, { TotalsRow } from '@/Components/DataTable';
-import { PartyTypeBadge } from '@/Components/LeasingBadges';
+import { ToneBadge } from '@/Components/LeasingBadges';
+import { SortMenu } from '@/Components/ListToolbar';
+import { usePeriodLabel } from '@/Components/PeriodFilter';
 import { MonthlyAreaChart } from '@/Components/ReportCharts';
-import ReportLayout, { Figures, ReportEmpty, ReportSection, ShareBar } from '@/Components/ReportLayout';
+import ReportLayout, { Amount, Figures, ReportEmpty, ReportSection, ShareBar, useAmountFormat } from '@/Components/ReportLayout';
 import StatCard from '@/Components/StatCard';
-import { useCalendarFormat } from '@/Components/StaffBadges';
+import { useListQuery } from '@/hooks/use-list-query';
 import { useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { BedDoubleIcon, CoinsIcon, DoorClosedIcon, PercentIcon, UsersRoundIcon } from 'lucide-react';
+import axios from 'axios';
+import { BedDoubleIcon, Building2Icon, CalendarCheckIcon, CoinsIcon, DoorClosedIcon, StoreIcon, UsersRoundIcon } from 'lucide-react';
+import { AmountRange, ButtonsField, DateRange, FilterCard, FiguresHeading, MenuField, NothingFound, PAGE_SIZES, PeriodField, PropertyField, ReportDownload, ReportPages, SearchField, headingLine, inWords } from './Partials/ReportKit';
+
+const NO_FILTERS = { period: '', property: '', min: '', max: '' };
+const DEFAULTS = { search: '', kind: [], state: [], agreement: [], sort: 'unit', order: 'asc', perPage: PAGE_SIZES[0], ...NO_FILTERS };
+const FACETS = ['kind', 'state', 'agreement'];
+const RELOADED = ['prepared', 'period', 'measured', 'facets', 'summary', 'kinds', 'byProperty', 'clients', 'trend', 'units'];
+
+const KINDS = { room: { icon: BedDoubleIcon, routeName: 'rooms.show' }, shop: { icon: StoreIcon, routeName: 'shops.show' }, apartment: { icon: Building2Icon, routeName: 'apartments.show' } };
+const STATE_TONES = { occupied: 'success', vacant: 'warning', out_of_service: 'muted' };
 
 /**
- * The occupancy columns shared by the property and room type tables:
- * rooms, how many are occupied, vacant and out of service, the rate, and
- * the rent occupied rooms bring in against a full house.
+ * The occupancy report: how full the rooms, shops and apartments are, every
+ * one of them with who has it, then by property and client, ending with the
+ * calculation by kind of unit. The filters under the list's own heading
+ * narrow only the list.
  */
-function useRoomColumns(currency) {
-    const { t, formatNumber, formatPercent, formatMoney } = useTranslation();
-    const count = (value) => <span className="tabular-nums">{formatNumber(value)}</span>;
+export default function Occupancy({ company, ...props }) {
+    const { t } = useTranslation();
 
-    return [
-        { id: 'rooms', header: t('reports.common.columns.rooms'), align: 'end', cell: (row) => count(row.rooms), total: (rows) => formatNumber(rows.reduce((total, row) => total + row.rooms, 0)) },
+    if (company === null) {
+        return <ReportLayout title={t('reports.occupancy.title')} description={t('reports.occupancy.description')} icon={BedDoubleIcon} company={null} />;
+    }
+
+    return <Report company={company} {...props} />;
+}
+
+function Report({ company, prepared, period, measured, filters, properties, facets, summary, kinds, byProperty, clients, trend, units, downloadLimit }) {
+    const { t, formatCurrency, formatDate, formatNumber, formatPercent } = useTranslation();
+    const { full } = usePeriodLabel();
+    const amount = useAmountFormat();
+    const list = useListQuery({ routeName: 'reports.occupancy', filters, defaults: DEFAULTS, facetKeys: FACETS, only: RELOADED, resetTo: NO_FILTERS });
+    const { query, search, visit, reset, isLoading } = list;
+
+    const title = t('reports.occupancy.title');
+    const currency = company.currency;
+    const amountsIn = t('reports.common.amountsIn', { currency });
+    const total = t('reports.common.total');
+    const preparedLine = t('reports.common.prepared', { date: formatDate(prepared.date), time: prepared.time, name: prepared.by });
+    const isFiltered = search !== '' || FACETS.some((key) => query[key].length > 0) || Object.keys(NO_FILTERS).some((key) => query[key] !== '');
+    const isPartOfTime = period.from !== null;
+    const onDay = t('reports.occupancy.on', { date: formatDate(measured.on) });
+    const covers = [full(period), onDay].join(' · ');
+    const header = (id) => t(`reports.occupancy.columns.${id}`);
+    const kindName = (kind) => t(`reports.occupancy.kinds.${kind}`);
+    const stateName = (state) => t(`reports.occupancy.states.${state}`);
+    const agreementName = (kind) => t(`reports.contracts.kinds.${kind}`);
+    const rate = (value) => (value === null ? '—' : formatPercent(value));
+    const people = Math.round(summary.people);
+
+    const applied = inWords([
+        [t('finance.overview.property.label'), properties.find((property) => String(property.id) === filters.property)?.name ?? t('finance.overview.property.all')],
+        [t('reports.occupancy.filters.kind'), filters.kind.map(kindName).join(', ')],
+        [t('reports.occupancy.filters.state'), filters.state.map(stateName).join(', ')],
+        [t('reports.occupancy.filters.agreement'), filters.agreement.map(agreementName).join(', ')],
+        [t('reports.occupancy.filters.min'), filters.min && amount(Number(filters.min))],
+        [t('reports.occupancy.filters.max'), filters.max && amount(Number(filters.max))],
+        [t('reports.payments.filters.search'), filters.search],
+    ]);
+
+    const place = (row) => [row.block && `${header('block')} ${row.block}`, row.floor !== null && row.floor !== undefined && row.floor !== '' && `${header('floor')} ${row.floor}`].filter(Boolean).join(' · ');
+    const unitColumns = [
         {
-            id: 'occupied',
-            header: t('reports.common.columns.occupied'),
-            align: 'end',
-            cell: (row) => count(row.roomOccupancy.occupied),
-            total: (rows) => formatNumber(rows.reduce((total, row) => total + row.roomOccupancy.occupied, 0)),
-        },
-        {
-            id: 'vacant',
-            header: t('reports.occupancy.columns.vacant'),
-            align: 'end',
-            cell: (row) => count(row.roomOccupancy.available),
-            total: (rows) => formatNumber(rows.reduce((total, row) => total + row.roomOccupancy.available, 0)),
-        },
-        {
-            id: 'outOfService',
-            header: t('reports.occupancy.columns.outOfService'),
-            align: 'end',
-            cell: (row) => count(row.roomOccupancy.outOfService),
-            total: (rows) => formatNumber(rows.reduce((total, row) => total + row.roomOccupancy.outOfService, 0)),
-        },
-        {
-            id: 'rate',
-            header: t('reports.common.columns.occupancy'),
-            className: 'w-40',
-            cell: (row) =>
-                row.roomOccupancy.occupancyRate === null ? (
-                    <span className="text-muted-foreground">—</span>
-                ) : (
-                    <div className="flex items-center gap-2">
-                        <ShareBar value={row.roomOccupancy.occupancyRate} max={100} />
-                        <span className="w-12 text-end text-xs font-medium tabular-nums">{formatPercent(row.roomOccupancy.occupancyRate)}</span>
+            id: 'unit',
+            header: header('unit'),
+            cell: (row) => {
+                const { icon: Icon, routeName } = KINDS[row.kind];
+
+                return (
+                    <div className="flex min-w-0 items-center gap-3">
+                        <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-brand-royal 2xl:flex dark:bg-brand-cyan/10 dark:text-brand-cyan print:hidden">
+                            <Icon className="size-4" />
+                        </span>
+                        <div className="flex min-w-0 flex-col">
+                            <Link href={route(routeName, row.id)} dir="auto" className="font-medium whitespace-nowrap underline-offset-4 hover:text-brand-ink hover:underline">
+                                {t(`reports.occupancy.kind.${row.kind}`)} {row.number}
+                            </Link>
+                            {place(row) && <span className="text-xs whitespace-nowrap text-muted-foreground">{place(row)}</span>}
+                        </div>
                     </div>
+                );
+            },
+        },
+        {
+            id: 'property',
+            header: t('reports.common.columns.property'),
+            cell: (row) => (
+                <span dir="auto" className="block max-w-40 truncate 2xl:max-w-56">
+                    {row.property}
+                </span>
+            ),
+        },
+        { id: 'state', header: header('state'), cell: (row) => <ToneBadge tone={STATE_TONES[row.state]}>{stateName(row.state)}</ToneBadge> },
+        {
+            id: 'client',
+            header: header('client'),
+            cell: ({ agreement, state }) =>
+                agreement ? (
+                    <div className="flex min-w-0 flex-col">
+                        <span dir="auto" className="max-w-40 truncate 2xl:max-w-56">
+                            {agreement.client ?? '—'}
+                        </span>
+                        <span className="text-xs whitespace-nowrap text-muted-foreground">
+                            {agreement.number} · {agreementName(agreement.kind)}
+                        </span>
+                    </div>
+                ) : (
+                    <span className="text-muted-foreground">{state === 'occupied' ? t('reports.occupancy.noClient') : '—'}</span>
                 ),
         },
         {
-            id: 'rentRoll',
-            header: t('reports.common.columns.rentRoll'),
-            align: 'end',
-            cell: (row) => <span className="tabular-nums">{formatMoney(row.rentRoll, currency)}</span>,
-            total: (rows) => formatMoney(rows.reduce((total, row) => total + row.rentRoll, 0), currency),
+            id: 'until',
+            header: header('until'),
+            cell: ({ agreement }) => <span className="whitespace-nowrap tabular-nums">{agreement ? (agreement.endsOn ? formatDate(agreement.endsOn) : t('reports.contracts.noEnd')) : <span className="text-muted-foreground">—</span>}</span>,
         },
-        {
-            id: 'vacancyLoss',
-            header: t('reports.occupancy.columns.vacancyLoss'),
-            align: 'end',
-            cell: (row) => <span className="text-muted-foreground tabular-nums">{formatMoney(row.potentialRent - row.rentRoll, currency)}</span>,
-            total: (rows) => formatMoney(rows.reduce((total, row) => total + row.potentialRent - row.rentRoll, 0), currency),
-        },
+        ...(isPartOfTime
+            ? [
+                  {
+                      id: 'days',
+                      header: header('days'),
+                      align: 'end',
+                      cell: (row) => <span className="whitespace-nowrap tabular-nums">{t('reports.occupancy.daysOf', { days: formatNumber(row.daysLet), total: formatNumber(row.days) })}</span>,
+                  },
+              ]
+            : []),
+        { id: 'rent', header: header('rent'), align: 'end', cell: (row) => <Amount value={row.rent ?? 0} className={cn('font-medium', row.state !== 'occupied' && 'font-normal text-muted-foreground')} /> },
     ];
-}
 
-/**
- * The occupancy report: how full each property and kind of room is, how
- * many people live under each client's contracts and rentals, who moved in
- * and out over the period, a year of people living there, and the rooms
- * standing vacant. People come from the number on each contract and rental.
- */
-export default function Occupancy({ company, prepared, period, summary, properties, roomTypes, clients, trend, vacancies }) {
-    const { t, formatCurrency, formatMoney, formatNumber, formatPercent } = useTranslation();
-    const { formatMonth } = useCalendarFormat();
-    const roomColumns = useRoomColumns(company?.currency);
-    const title = t('reports.occupancy.title');
-
-    if (company === null) {
-        return <ReportLayout title={title} description={t('reports.occupancy.description')} icon={BedDoubleIcon} company={null} />;
-    }
-
-    const currency = company.currency;
-    const occupancy = summary.roomOccupancy;
-    const rateText = (rate) => (rate === null ? '—' : formatPercent(rate));
-    const totalsFor = (columns, rows, label) => ({
-        ...Object.fromEntries(columns.filter((column) => column.total).map((column) => [column.id, column.total(rows)])),
-        rate: rateText(occupancy.occupancyRate),
-        [columns[0].id]: label,
-    });
-
+    const count = (id, value, className) => ({ id, header: header(id), align: 'end', cell: (row) => <span className={cn('tabular-nums', className)}>{formatNumber(value(row))}</span> });
+    const occupancyColumns = [
+        count('total', (row) => row.total),
+        count('occupied', (row) => row.occupied, 'font-medium'),
+        count('vacant', (row) => row.available),
+        count('outOfService', (row) => row.outOfService),
+        {
+            id: 'rate',
+            header: header('rate'),
+            className: 'w-44',
+            cell: (row) =>
+                row.occupancyRate === null ? (
+                    <span className="text-muted-foreground">—</span>
+                ) : (
+                    <div className="flex items-center gap-2">
+                        <ShareBar value={row.occupancyRate} max={100} />
+                        <span className="w-12 text-end text-xs font-medium tabular-nums">{formatPercent(row.occupancyRate)}</span>
+                    </div>
+                ),
+        },
+        ...(isPartOfTime ? [{ id: 'periodRate', header: header('periodRate'), align: 'end', cell: (row) => <span className="tabular-nums">{rate(row.periodRate)}</span> }] : []),
+        { id: 'rentNow', header: header('rentNow'), align: 'end', cell: (row) => <Amount value={row.rent} className="font-medium" /> },
+        { id: 'lostRent', header: header('lostRent'), align: 'end', cell: (row) => <Amount value={row.lostRent} /> },
+    ];
+    const occupancyTotals = {
+        total: formatNumber(summary.total),
+        occupied: formatNumber(summary.occupied),
+        vacant: formatNumber(summary.available),
+        outOfService: formatNumber(summary.outOfService),
+        rate: rate(summary.occupancyRate),
+        periodRate: rate(summary.periodRate),
+        rentNow: amount(summary.rent),
+        lostRent: amount(summary.lostRent),
+    };
     const propertyColumns = [
         {
             id: 'property',
             header: t('reports.common.columns.property'),
             cell: (row) => (
-                <Link href={route('properties.show', row.id)} className="flex flex-col underline-offset-4 hover:text-brand-ink hover:underline">
+                <Link href={route('properties.show', row.id)} className="flex flex-col items-start underline-offset-4 hover:text-brand-ink hover:underline">
                     <span dir="auto" className="font-medium">
                         {row.name}
                     </span>
@@ -109,110 +185,97 @@ export default function Occupancy({ company, prepared, period, summary, properti
                 </Link>
             ),
         },
-        ...roomColumns,
+        ...occupancyColumns,
     ];
-    const typeColumns = [{ id: 'type', header: t('reports.occupancy.columns.roomType'), cell: (row) => <span className="font-medium">{row.name}</span> }, ...roomColumns.filter((column) => column.id !== 'vacancyLoss')];
+    const kindColumns = [
+        {
+            id: 'kind',
+            header: header('kind'),
+            cell: (row) => {
+                const { icon: Icon } = KINDS[row.kind];
 
-    const staying = summary.staying;
+                return (
+                    <span className="flex items-center gap-2 font-medium">
+                        <Icon className="size-4 text-muted-foreground" />
+                        {kindName(row.kind)}
+                    </span>
+                );
+            },
+        },
+        ...occupancyColumns,
+    ];
     const clientColumns = [
         {
             id: 'client',
-            header: t('reports.occupancy.clients.columns.client'),
+            header: header('client'),
             cell: (row) => (
-                <div className="flex min-w-0 flex-col gap-1.5">
-                    <Link href={route('clients.show', row.id)} dir="auto" className="max-w-60 truncate font-medium underline-offset-4 hover:text-brand-ink hover:underline">
-                        {row.name}
-                    </Link>
-                    <ShareBar value={row.staying} max={clients[0]?.staying ?? 0} className="max-w-48" />
-                </div>
+                <span dir="auto" className="font-medium">
+                    {row.name ?? '—'}
+                </span>
             ),
         },
-        { id: 'type', header: t('reports.occupancy.clients.columns.type'), cell: (row) => <PartyTypeBadge type={row.type} /> },
-        { id: 'agreements', header: t('reports.occupancy.clients.columns.agreements'), align: 'end', cell: (row) => <span className="tabular-nums">{formatNumber(row.agreements)}</span> },
-        { id: 'staying', header: t('reports.occupancy.clients.columns.staying'), align: 'end', cell: (row) => <span className="font-semibold tabular-nums">{formatNumber(row.staying)}</span> },
-        { id: 'share', header: '%', align: 'end', cell: (row) => <span className="text-muted-foreground tabular-nums">{staying > 0 ? formatPercent((row.staying / staying) * 100) : '—'}</span> },
+        count('agreements', (row) => row.agreements),
+        count('units', (row) => row.units),
+        count('people', (row) => row.people),
+        { id: 'rentNow', header: header('rentNow'), align: 'end', cell: (row) => <Amount value={row.rent} className="font-medium" /> },
     ];
+    const clientSum = (key) => clients.reduce((sum, row) => sum + row[key], 0);
 
-    const vacancyColumns = [
-        {
-            id: 'room',
-            header: t('reports.occupancy.vacancies.columns.room'),
-            cell: (row) => (
-                <div className="flex flex-col">
-                    <span className="font-medium">{t('reports.occupancy.vacancies.room', { number: row.number })}</span>
-                    <span dir="auto" className="text-xs text-muted-foreground">
-                        {row.property}
-                    </span>
-                </div>
-            ),
-        },
-        { id: 'type', header: t('reports.occupancy.columns.roomType'), cell: (row) => row.type },
-        { id: 'sleeps', header: t('reports.occupancy.vacancies.columns.sleeps'), align: 'end', cell: (row) => <span className="tabular-nums">{formatNumber(row.capacity)}</span> },
-        {
-            id: 'rent',
-            header: t('reports.occupancy.vacancies.columns.rent'),
-            align: 'end',
-            cell: (row) => <span className="font-semibold tabular-nums">{row.monthlyRent === null ? '—' : formatMoney(row.monthlyRent, currency)}</span>,
-        },
-    ];
+    const load = async () => {
+        const { data } = await axios.get(route('reports.occupancy.download'), { params: route().params });
+        const sums = (row) => [row.total, row.occupied, row.available, row.outOfService, rate(row.occupancyRate), ...(isPartOfTime ? [rate(row.periodRate)] : []), row.rent, row.lostRent];
+        const sumColumns = [...['total', 'occupied', 'vacant', 'outOfService'].map((id) => ({ header: header(id), type: 'count' })), { header: header('rate') }, ...(isPartOfTime ? [{ header: header('periodRate') }] : []), ...['rentNow', 'lostRent'].map((id) => ({ header: header(id), type: 'amount' }))];
+        const line = (label, row) => [label, '', '', '', '', t('reports.summary.occupancyDetail', { occupied: formatNumber(row.occupied), total: formatNumber(row.total), rate: rate(row.occupancyRate) }), '', '', null, null, null, row.rent];
 
-    const exports = [
-        {
-            key: 'properties',
-            label: t('reports.occupancy.exports.properties'),
-            name: 'occupancy-by-property',
-            header: [
-                t('reports.common.columns.property'),
-                t('reports.common.columns.code'),
-                t('reports.common.columns.rooms'),
-                t('reports.common.columns.occupied'),
-                t('reports.occupancy.columns.vacant'),
-                t('reports.occupancy.columns.outOfService'),
-                t('reports.common.columns.occupancyPercent'),
-                t('reports.common.columns.rentRoll'),
-                t('reports.occupancy.columns.potentialRent'),
-            ],
-            rows: () =>
-                properties.map((row) => [
-                    row.name,
-                    row.code,
-                    row.rooms,
-                    row.roomOccupancy.occupied,
-                    row.roomOccupancy.available,
-                    row.roomOccupancy.outOfService,
-                    row.roomOccupancy.occupancyRate,
-                    row.rentRoll,
-                    row.potentialRent,
+        return [
+            {
+                name: t('reports.occupancy.sections.units'),
+                columns: [
+                    { header: header('unit'), width: 9 },
+                    { header: t('reports.common.columns.property'), width: 17 },
+                    { header: header('kind'), width: 8 },
+                    { header: header('block'), width: 0 },
+                    { header: header('floor'), width: 0 },
+                    { header: header('client'), width: 20 },
+                    { header: header('agreement'), width: 13 },
+                    { header: header('state'), width: 10 },
+                    { header: header('until'), width: 9, type: 'date' },
+                    { header: header('days'), width: isPartOfTime ? 7 : 0, type: 'count' },
+                    { header: header('daysTotal'), width: 0, type: 'count' },
+                    { header: header('rent'), width: 11, type: 'amount' },
+                ],
+                rows: data.rows.map((row) => [
+                    row.number,
+                    row.property,
+                    t(`reports.occupancy.kind.${row.kind}`),
+                    row.block ?? '',
+                    row.floor === null || row.floor === undefined ? '' : String(row.floor),
+                    row.agreement?.client ?? (row.state === 'occupied' ? t('reports.occupancy.noClient') : ''),
+                    row.agreement?.number ?? '',
+                    stateName(row.state),
+                    row.agreement?.endsOn ?? null,
+                    row.daysLet,
+                    row.days,
+                    row.rent,
                 ]),
-        },
-        {
-            key: 'clients',
-            label: t('reports.occupancy.exports.clients'),
-            name: 'who-is-staying',
-            header: [t('reports.occupancy.clients.columns.client'), t('reports.occupancy.clients.columns.type'), t('reports.occupancy.clients.columns.agreements'), t('reports.occupancy.clients.columns.staying')],
-            rows: () => clients.map((row) => [row.name, t(`leasing.partyTypes.${row.type}`), row.agreements, row.staying]),
-        },
-        {
-            key: 'vacancies',
-            label: t('reports.occupancy.exports.vacancies'),
-            name: 'vacant-rooms',
-            header: [
-                t('reports.common.columns.property'),
-                t('reports.occupancy.vacancies.columns.room'),
-                t('reports.occupancy.columns.roomType'),
-                t('reports.occupancy.vacancies.columns.sleeps'),
-                t('reports.occupancy.vacancies.columns.rent'),
-            ],
-            rows: () => vacancies.map((row) => [row.property, row.number, row.type, row.capacity, row.monthlyRent]),
-        },
-        {
-            key: 'trend',
-            label: t('reports.occupancy.exports.trend'),
-            name: 'people-staying-by-month',
-            header: [t('reports.common.columns.month'), t('reports.occupancy.trend.staying')],
-            rows: () => trend.map((row) => [row.month, row.staying]),
-        },
-    ];
+                totals: null,
+            },
+            { name: t('reports.occupancy.sections.properties'), columns: [{ header: t('reports.common.columns.property') }, ...sumColumns], rows: byProperty.map((row) => [row.name, ...sums(row)]), totals: [total, ...sums(summary)] },
+            {
+                name: t('reports.occupancy.sections.clients'),
+                columns: [{ header: header('client') }, ...['agreements', 'units', 'people'].map((id) => ({ header: header(id), type: 'count' })), { header: header('rentNow'), type: 'amount' }],
+                rows: clients.map((row) => [row.name, row.agreements, row.units, row.people, row.rent]),
+                totals: [total, clientSum('agreements'), clientSum('units'), clientSum('people'), clientSum('rent')],
+            },
+            {
+                name: t('reports.kit.finalCalculation'),
+                columns: [{ header: header('kind') }, ...sumColumns],
+                rows: kinds.map((row) => [kindName(row.kind), ...sums(row)]),
+                totals: [total, ...sums(summary)],
+                inPdf: [headingLine('', t('reports.kit.finalCalculation')), ...kinds.map((row) => line(kindName(row.kind), row)), line(total, summary)],
+            },
+        ];
+    };
 
     return (
         <ReportLayout
@@ -223,108 +286,176 @@ export default function Occupancy({ company, prepared, period, summary, properti
             company={company}
             prepared={prepared}
             period={period}
-            exports={exports}
-        >
-            <section aria-label={t('reports.summary.headline')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4 print:grid-cols-4">
-                <StatCard
-                    icon={PercentIcon}
-                    label={t('reports.occupancy.stats.rate')}
-                    value={rateText(occupancy.occupancyRate)}
-                    meter={occupancy.occupancyRate ?? 0}
-                    detail={t('reports.occupancy.stats.rateDetail', { occupied: occupancy.occupied, total: occupancy.occupied + occupancy.available })}
+            actions={
+                <ReportDownload
+                    fileName={`occupancy-${period.from ? `${period.from}_${period.to}` : 'all-time'}`}
+                    title={title}
+                    company={company}
+                    covers={covers}
+                    preparedLine={preparedLine}
+                    notes={[applied, amountsIn]}
+                    figures={[
+                        { label: t('reports.occupancy.stats.occupied'), value: `${formatNumber(summary.occupied)} / ${formatNumber(summary.total)}` },
+                        { label: header('rate'), value: rate(summary.occupancyRate) },
+                        { label: t('reports.occupancy.stats.vacant'), value: formatNumber(summary.available) },
+                        { label: t('reports.occupancy.stats.rent'), value: formatCurrency(summary.rent, currency) },
+                    ]}
+                    rowCount={units.total}
+                    limit={downloadLimit}
+                    load={load}
                 />
-                <StatCard
-                    icon={UsersRoundIcon}
-                    label={t('reports.occupancy.stats.staying')}
-                    value={formatNumber(summary.staying)}
-                    detail={t('reports.occupancy.stats.stayingDetail')}
-                />
-                <StatCard
-                    icon={DoorClosedIcon}
-                    tone={occupancy.available > 0 ? 'gold' : 'success'}
-                    label={t('reports.occupancy.stats.vacant')}
-                    value={formatNumber(occupancy.available)}
-                    detail={t('reports.occupancy.stats.vacantDetail', { count: occupancy.outOfService })}
-                />
-                <StatCard
-                    icon={CoinsIcon}
-                    label={t('reports.occupancy.stats.rentRoll')}
-                    value={formatCurrency(summary.rentRoll, currency)}
-                    detail={t('reports.occupancy.stats.rentRollDetail', { amount: formatCurrency(summary.potentialRent - summary.rentRoll, currency) })}
-                />
-            </section>
-
-            <ReportSection title={t('reports.occupancy.properties.title')} description={t('reports.occupancy.properties.description')} flush>
-                <DataTable
-                    columns={propertyColumns}
-                    rows={properties}
-                    footer={properties.length > 1 && <TotalsRow columns={propertyColumns} values={totalsFor(propertyColumns, properties, t('reports.common.total'))} />}
-                />
-            </ReportSection>
-
-            <div className="grid gap-4 xl:grid-cols-5">
-                <ReportSection
-                    title={t('reports.occupancy.trend.title')}
-                    description={t('reports.occupancy.trend.description', { from: formatMonth(trend[0].month), to: formatMonth(trend[trend.length - 1].month) })}
-                    className="xl:col-span-3"
+            }
+            toolbar={
+                <FilterCard
+                    isFiltered={isFiltered}
+                    onReset={reset}
+                    choices={
+                        <ButtonsField
+                            label={t('reports.occupancy.filters.kind')}
+                            options={Object.entries(KINDS).map(([value, { icon }]) => ({ value, label: kindName(value), icon }))}
+                            selected={query.kind}
+                            onChange={(kind) => visit({ kind })}
+                        />
+                    }
                 >
-                    <MonthlyAreaChart
-                        data={trend}
-                        compactAxis={false}
-                        className="h-56"
-                        series={[{ key: 'staying', label: t('reports.occupancy.trend.staying'), color: 'var(--chart-1)' }]}
-                    />
+                    <PeriodField period={period} onChange={(value) => visit({ period: value })} />
+                    <DateRange period={period} onChange={(value) => visit({ period: value })} />
+                    <PropertyField properties={properties} chosen={query.property} onChange={(property) => visit({ property })} />
+                </FilterCard>
+            }
+        >
+            <p className="hidden text-sm print:block">{applied}</p>
+
+            <div aria-busy={isLoading} className={cn('flex flex-col gap-6 transition-opacity lg:gap-8', isLoading && 'opacity-60')}>
+                <section aria-labelledby="occupancy-summary" className="flex flex-col gap-4">
+                    <FiguresHeading id="occupancy-summary" title={t('reports.kit.overallSummary')} covers={covers} preparedLine={preparedLine} />
+                    <div className="grid gap-3 min-[430px]:grid-cols-2 sm:gap-4 xl:grid-cols-4 print:grid-cols-4">
+                        <StatCard
+                            icon={BedDoubleIcon}
+                            tone="success"
+                            label={t('reports.occupancy.stats.occupied')}
+                            value={formatNumber(summary.occupied)}
+                            meter={summary.occupancyRate ?? 0}
+                            detail={t('reports.occupancy.stats.occupiedDetail', { total: formatNumber(summary.total), rate: rate(summary.occupancyRate) })}
+                        />
+                        <StatCard
+                            icon={DoorClosedIcon}
+                            tone="warning"
+                            label={t('reports.occupancy.stats.vacant')}
+                            value={formatNumber(summary.available)}
+                            detail={t('reports.occupancy.stats.vacantDetail', { count: summary.outOfService })}
+                        />
+                        {isPartOfTime ? (
+                            <StatCard
+                                icon={CalendarCheckIcon}
+                                tone="violet"
+                                label={t('reports.occupancy.stats.period')}
+                                value={rate(summary.periodRate)}
+                                detail={t('reports.occupancy.stats.periodDetail', { count: summary.letInPeriod })}
+                            />
+                        ) : (
+                            <StatCard icon={UsersRoundIcon} tone="violet" label={t('reports.occupancy.movements.people')} value={formatNumber(people)} detail={onDay} />
+                        )}
+                        <StatCard
+                            icon={CoinsIcon}
+                            label={t('reports.occupancy.stats.rent')}
+                            value={formatCurrency(summary.rent, currency)}
+                            detail={t('reports.occupancy.stats.rentDetail', { amount: formatCurrency(summary.lostRent, currency) })}
+                        />
+                    </div>
+                </section>
+
+                <ReportSection
+                    title={t('reports.occupancy.sections.units')}
+                    description={`${t('reports.occupancy.sections.unitsDescription', { date: formatDate(measured.on) })} ${amountsIn}`}
+                    flush
+                    action={
+                        <SortMenu
+                            options={['unit', 'rent', ...(isPartOfTime ? ['days'] : [])].map((value) => ({ value, label: t(`reports.occupancy.sorts.${value}`) }))}
+                            sort={query.sort}
+                            direction={query.order}
+                            onSortChange={(sort, order) => visit({ sort, order })}
+                        />
+                    }
+                >
+                    <div className="grid items-start gap-x-6 gap-y-5 border-b px-4 pb-5 sm:px-5 md:grid-cols-2 lg:px-6 2xl:grid-cols-4 print:hidden">
+                        <MenuField
+                            label={t('reports.occupancy.filters.state')}
+                            anyLabel={t('reports.kit.all')}
+                            options={facets.state.map((option) => ({ ...option, label: stateName(option.value) }))}
+                            selected={query.state}
+                            onChange={(state) => visit({ state })}
+                        />
+                        <MenuField
+                            label={t('reports.occupancy.filters.agreement')}
+                            anyLabel={t('reports.kit.all')}
+                            options={facets.agreement.map((option) => ({ ...option, label: agreementName(option.value) }))}
+                            selected={query.agreement}
+                            onChange={(agreement) => visit({ agreement })}
+                        />
+                        <AmountRange min={query.min} max={query.max} onChange={visit} minLabel={t('reports.occupancy.filters.min')} maxLabel={t('reports.occupancy.filters.max')} />
+                        <SearchField id="occupancy-report-search" list={list} placeholder={t('reports.occupancy.filters.searchPlaceholder')} />
+                    </div>
+                    {units.total > 0 ? (
+                        <>
+                            <DataTable columns={unitColumns} rows={units.data} rowKey="key" />
+                            <ReportPages paginator={units} list={list} />
+                        </>
+                    ) : (
+                        <div className="px-4 pt-5 sm:px-5 lg:px-6">
+                            <NothingFound onReset={reset}>{t('reports.occupancy.empty')}</NothingFound>
+                        </div>
+                    )}
                 </ReportSection>
-                <ReportSection title={t('reports.occupancy.movements.title')} description={t('reports.occupancy.movements.description')} className="xl:col-span-2">
-                    <Figures
-                        columns={2}
-                        items={[
-                            { label: t('reports.occupancy.movements.movedIn'), value: formatNumber(summary.movedIn) },
-                            { label: t('reports.occupancy.movements.movedOut'), value: formatNumber(summary.movedOut) },
-                            {
-                                label: t('reports.occupancy.movements.net'),
-                                value: `${summary.movedIn - summary.movedOut > 0 ? '+' : ''}${formatNumber(summary.movedIn - summary.movedOut)}`,
-                                tone: summary.movedIn - summary.movedOut < 0 ? 'warning' : undefined,
-                            },
-                            { label: t('reports.occupancy.movements.stayingNow'), value: formatNumber(summary.staying) },
-                        ]}
-                    />
-                </ReportSection>
-            </div>
 
-            <ReportSection title={t('reports.occupancy.roomTypes.title')} description={t('reports.occupancy.roomTypes.description')} flush>
-                <DataTable columns={typeColumns} rows={roomTypes} rowKey="slug" />
-            </ReportSection>
-
-            <ReportSection title={t('reports.occupancy.clients.title')} description={t('reports.occupancy.clients.description')} flush={clients.length > 0}>
-                {clients.length > 0 ? <DataTable columns={clientColumns} rows={clients} /> : <ReportEmpty>{t('reports.occupancy.clients.empty')}</ReportEmpty>}
-            </ReportSection>
-
-            <ReportSection title={t('reports.occupancy.vacancies.title')} description={t('reports.occupancy.vacancies.description')} flush={vacancies.length > 0}>
-                {vacancies.length > 0 ? (
-                    <DataTable
-                        columns={vacancyColumns}
-                        rows={vacancies}
-                        footer={
-                            vacancies.length > 1 && (
-                                <TotalsRow
-                                    columns={vacancyColumns}
-                                    values={{
-                                        room: t('reports.common.total'),
-                                        sleeps: formatNumber(vacancies.reduce((total, row) => total + row.capacity, 0)),
-                                        rent: formatMoney(
-                                            vacancies.reduce((total, row) => total + (row.monthlyRent ?? 0), 0),
-                                            currency,
-                                        ),
-                                    }}
-                                />
-                            )
-                        }
-                    />
-                ) : (
-                    <ReportEmpty>{t('reports.occupancy.vacancies.empty')}</ReportEmpty>
+                {byProperty.length > 1 && (
+                    <ReportSection title={t('reports.occupancy.sections.properties')} description={`${onDay}. ${amountsIn}`} flush>
+                        <DataTable columns={propertyColumns} rows={byProperty} footer={<TotalsRow columns={propertyColumns} values={{ property: total, ...occupancyTotals }} />} />
+                    </ReportSection>
                 )}
-            </ReportSection>
+
+                <div className={cn('grid gap-6', isPartOfTime && 'xl:grid-cols-3 print:grid-cols-3')}>
+                    <ReportSection title={t('reports.occupancy.sections.trend')} className={cn(isPartOfTime && 'xl:col-span-2 print:col-span-2')}>
+                        <MonthlyAreaChart data={trend} series={[{ key: 'occupied', label: header('occupied'), color: 'var(--cash-in)' }]} compactAxis={false} />
+                    </ReportSection>
+                    {isPartOfTime && (
+                        <ReportSection title={t('reports.occupancy.sections.movements')} description={t('reports.occupancy.sections.movementsDescription')}>
+                            <Figures
+                                columns={2}
+                                items={[
+                                    { label: t('reports.occupancy.movements.newlyLet'), value: formatNumber(summary.newlyLet) },
+                                    { label: t('reports.occupancy.movements.freed'), value: formatNumber(summary.freed) },
+                                    { label: t('reports.occupancy.movements.people'), value: formatNumber(people), detail: onDay },
+                                    { label: t('reports.occupancy.movements.clients'), value: formatNumber(clients.length), detail: onDay },
+                                ]}
+                            />
+                        </ReportSection>
+                    )}
+                </div>
+
+                <ReportSection title={t('reports.occupancy.sections.clients')} description={`${t('reports.occupancy.sections.clientsDescription')} ${amountsIn}`} flush={clients.length > 0}>
+                    {clients.length > 0 ? (
+                        <DataTable
+                            columns={clientColumns}
+                            rows={clients}
+                            footer={
+                                <TotalsRow
+                                    columns={clientColumns}
+                                    values={{ client: total, agreements: formatNumber(clientSum('agreements')), units: formatNumber(clientSum('units')), people: formatNumber(clientSum('people')), rentNow: amount(clientSum('rent')) }}
+                                />
+                            }
+                        />
+                    ) : (
+                        <ReportEmpty>{t('reports.occupancy.emptyClients')}</ReportEmpty>
+                    )}
+                </ReportSection>
+
+                {kinds.length > 0 && (
+                    <ReportSection title={t('reports.kit.finalCalculation')} description={`${onDay}. ${amountsIn}`} flush>
+                        <DataTable columns={kindColumns} rows={kinds} rowKey="kind" footer={<TotalsRow columns={kindColumns} values={{ kind: total, ...occupancyTotals }} />} />
+                    </ReportSection>
+                )}
+            </div>
         </ReportLayout>
     );
 }

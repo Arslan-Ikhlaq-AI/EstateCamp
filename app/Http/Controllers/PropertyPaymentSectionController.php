@@ -93,6 +93,137 @@ class PropertyPaymentSectionController extends Controller
     }
 
     /**
+     * Every property's payments in detail for the chosen period (`?period=`,
+     * this month by default), added up on top: for the money in, what was
+     * expected, received and is still to receive from the contract cheques,
+     * the short-term contracts and the property income; for the money out,
+     * what was paid and is still to pay to landlords, maintenance
+     * contractors, for electricity and water, maintenance bills, expenses
+     * and (company-wide, with the permission) salaries. Then a box per
+     * property opening its payments page. The figures are those of a
+     * property's payments page; a camp boss sees no landlord rent.
+     */
+    public function overall(Request $request): Response
+    {
+        $company = $this->currentCompany($request);
+        $user = $request->user();
+        $withLandlord = ! $user->isCampBoss();
+        $period = PropertyPaymentController::paymentsPeriod($this->periodFilter($request, 'this_month'), $this->resolvePeriod('this_month'));
+        $from = CarbonImmutable::parse($period['from']);
+        $to = CarbonImmutable::parse($period['to']);
+
+        $cards = $company->properties()->orderBy('name')->get(['id', 'company_id', 'name', 'code', 'area', 'city', 'status'])
+            ->map(function (Property $property) use ($company, $from, $to, $withLandlord): array {
+                $property->setRelation('company', $company);
+
+                return [
+                    'property' => $property->only(['id', 'name', 'code', 'area', 'city', 'status']),
+                    'figures' => $this->overallFigures($property, $from, $to, $withLandlord),
+                ];
+            });
+
+        $totals = self::addUp($cards->pluck('figures')->all());
+
+        if ($cards->isNotEmpty() && $user->can('salaries.view')) {
+            $salaries = $company->salaryPayments()->whereBetween('period', [$from->startOfMonth()->toDateString(), $to->toDateString()]);
+            $due = round((float) (clone $salaries)->sum('net_pay'), 2);
+            $paid = round((float) (clone $salaries)->sum('amount_paid'), 2);
+            $totals['out']['salaries'] = ['staff' => (clone $salaries)->count(), 'due' => $due, 'paid' => $paid, 'toPay' => round($due - $paid, 2)];
+            $totals['out']['paid'] = round($totals['out']['paid'] + $paid, 2);
+            $totals['out']['toPay'] = round($totals['out']['toPay'] + $due - $paid, 2);
+            $totals['out']['estimated'] = round($totals['out']['estimated'] + $due, 2);
+        }
+
+        return Inertia::render('PropertyPayments/Overall', [
+            'period' => $period,
+            'cards' => $cards->values()->all(),
+            'totals' => $totals,
+            'withLandlord' => $withLandlord,
+            'currency' => $company->default_currency,
+        ]);
+    }
+
+    /**
+     * One property's money for the period, in detail: in, what was
+     * expected, received and is still to receive; out, what was paid and
+     * is still to pay. Received and paid are the revenue and spending of
+     * its payments page (periodTotals), so the two always agree.
+     *
+     * @return array{in: array<string, mixed>, out: array<string, mixed>}
+     */
+    private function overallFigures(Property $property, CarbonImmutable $from, CarbonImmutable $to, bool $withLandlord): array
+    {
+        $totals = $this->periodTotals($property, $from, $to, $withLandlord);
+        $income = $totals['income'];
+        $spent = $totals['expenses'];
+        $cheques = $this->contractChequesSection($property, $from, $to)['summary'];
+        $bank = $this->shortTermBankSection($property, $from, $to)['summary'];
+        $cash = $this->unpaidCashSection($property, $from, $to);
+        $incomes = $this->incomesSection($property, $from, $to)['summary'];
+        $agreements = collect($this->agreementsSection($property, $from, $to, $withLandlord)['lists']['agreements']);
+        $utilities = $this->utilitiesSection($property, $from, $to)['summary'];
+        $bills = $this->outCashSection($property, $from, $to)['summary'];
+        $expenses = $this->expensesSection($property, $from, $to)['summary'];
+        $rentals = collect($cash['lists']['rentals']);
+
+        $contractReceived = round($income['contractCheques'] + $income['chequesSettled'], 2);
+        $shortTermReceived = round($income['rentalCheques'] + $income['transfers'] + $income['cash'], 2);
+        $shortTermDue = round((float) $rentals->sum('statement.charged'), 2);
+        $awaitingApproval = round($bank['notVerified']['amount'] + $bank['chequesWaiting']['amount'], 2);
+        $toCollect = $cash['summary']['toCollect'];
+        $toReceive = round($cheques['waiting']['amount'] + $toCollect + $awaitingApproval, 2);
+        // Only for a company that counts its extra payments as revenue (see periodTotals).
+        $extraIn = array_intersect_key($income, array_flip(['commissions', 'deposits', 'extraIncome']));
+        $extraOut = isset($spent['extraPaidOut']) ? ['extraPaidOut' => $spent['extraPaidOut']] : [];
+        $estimatedIn = round($cheques['expected']['amount'] + $shortTermDue + $incomes['received']['amount'] + array_sum($extraIn), 2);
+        $agreementFigures = fn (string $kind) => [
+            'count' => $agreements->where('kind', $kind)->count(),
+            'paid' => round((float) $agreements->where('kind', $kind)->sum('paidInPeriod'), 2),
+            'toPay' => round((float) $agreements->where('kind', $kind)->sum('due'), 2),
+        ];
+
+        $out = [
+            ...($withLandlord ? ['landlord' => $agreementFigures('head_lease')] : []),
+            'contractors' => $agreementFigures('maintenance_contract'),
+            'utilities' => ['paid' => $spent['utilities'], 'count' => $utilities['paid']['count'], 'metersToBill' => $utilities['toPay']],
+            'maintenance' => ['paid' => $spent['bills'], 'toPay' => $bills['toPay'], 'toCost' => $bills['toCost']],
+            'expenses' => ['paid' => $spent['others'], 'count' => $expenses['paid']['count'], 'toPay' => $expenses['toPay']],
+            ...$extraOut,
+            'paid' => $spent['total'],
+            'toPay' => $totals['toPay'],
+            'estimated' => round($spent['total'] + $totals['toPay'], 2),
+        ];
+
+        return [
+            'in' => [
+                'contractCheques' => [
+                    'expected' => $cheques['expected'],
+                    'received' => ['count' => $cheques['received']['count'], 'amount' => $contractReceived],
+                    'waiting' => $cheques['waiting'],
+                    'failed' => $cheques['failed'],
+                ],
+                'shortTerm' => [
+                    'contracts' => $rentals->count(),
+                    'owing' => $cash['summary']['owing'],
+                    'due' => $shortTermDue,
+                    'received' => $shortTermReceived,
+                    'cash' => $income['cash'],
+                    'transfers' => $income['transfers'],
+                    'cheques' => $income['rentalCheques'],
+                    'awaitingApproval' => $awaitingApproval,
+                    'toCollect' => $toCollect,
+                ],
+                'propertyIncome' => $incomes['received'],
+                ...$extraIn,
+                'estimated' => $estimatedIn,
+                'received' => $income['total'],
+                'toReceive' => $toReceive,
+            ],
+            'out' => $out,
+        ];
+    }
+
+    /**
      * Section `$section` of one property: its lists and figures, and for
      * rent and cash, what an admin settles in a cash handover.
      *

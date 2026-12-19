@@ -18,13 +18,16 @@ use Illuminate\Support\Facades\DB;
  * short-term rentals paid; and the property's other income, such as
  * parking. Spent: the landlord's and the maintenance contractors' cheques
  * that cleared, maintenance bills paid, the electricity and water meters'
- * bills paid, and the other expenses paid. The extra payments are not revenue and stay out. A client
+ * bills paid, and the other expenses paid. The extra payments are not revenue
+ * and stay out, unless the company counts them as revenue: then what they took
+ * in is earned and what was paid out of them is spent (see
+ * CountsExtraPayments). A client
  * payment that no contract can be found for has no property. Someone limited
  * to some camps gets only the money of those camps.
  */
 trait ReadsPropertyMoney
 {
-    use SharesContractMoney;
+    use CountsExtraPayments, SharesContractMoney;
 
     /**
      * Where a property's revenue comes from, and what it spends on.
@@ -33,6 +36,27 @@ trait ReadsPropertyMoney
         'revenue' => ['contract_rent', 'short_term', 'property_income'],
         'expense' => ['landlord', 'contracts', 'bills', 'utilities', 'others'],
     ];
+
+    /**
+     * The extra payments' kinds, for a company that counts them as revenue.
+     */
+    public const EXTRA_MONEY_KINDS = [
+        'revenue' => ['extra_payments'],
+        'expense' => ['extra_paid_out'],
+    ];
+
+    /**
+     * The kinds of money `$company` reads: the extra payments' too when it
+     * counts them as revenue.
+     *
+     * @return array{revenue: list<string>, expense: list<string>}
+     */
+    protected function moneyKinds(Company $company): array
+    {
+        return $company->countsExtraPaymentsAsRevenue()
+            ? ['revenue' => [...self::MONEY_KINDS['revenue'], ...self::EXTRA_MONEY_KINDS['revenue']], 'expense' => [...self::MONEY_KINDS['expense'], ...self::EXTRA_MONEY_KINDS['expense']]]
+            : self::MONEY_KINDS;
+    }
 
     /**
      * Money moved for each property, kind and day from `$from` to `$to`.
@@ -58,7 +82,8 @@ trait ReadsPropertyMoney
             ->join('room_rentals', 'room_rentals.id', '=', 'rental_payments.room_rental_id')
             ->where('rental_payments.company_id', $company->id)
             ->where('rental_payments.status', 'cleared')
-            ->tap(fn (QueryBuilder $receipts) => RentalPayment::whereCountsAsRevenue($receipts)), 'room_rentals.property_id', 'rental_payments.paid_on', 'rental_payments.amount');
+            ->tap(fn (QueryBuilder $receipts) => RentalPayment::whereCountsAsRevenue($receipts))
+            ->tap(fn (QueryBuilder $receipts) => $this->withoutRentFromDeposits($receipts, $company, 'rental_payments.method')), 'room_rentals.property_id', 'rental_payments.paid_on', 'rental_payments.amount');
 
         $issuedCheques = fn (string $type, string $table) => $byProperty($inRange(DB::table('cheques'), 'cheques.cleared_on')
             ->join($table, fn ($join) => $join->on("{$table}.id", '=', 'cheques.chequeable_id')->where('cheques.chequeable_type', $type))
@@ -80,6 +105,10 @@ trait ReadsPropertyMoney
             ->where('company_id', $company->id)
             ->where('status', 'received'), 'property_id', 'received_on', 'amount');
 
+        $extra = fn (QueryBuilder $rows) => $company->countsExtraPaymentsAsRevenue()
+            ? $byProperty($inRange(DB::query()->fromSub($rows, 'extra'), 'extra.date'), 'extra.property_id', 'extra.date', 'extra.amount')
+            : collect();
+
         $camps = User::signedInCampIds();
 
         return $this->contractRent($company, $from, $to)
@@ -90,6 +119,8 @@ trait ReadsPropertyMoney
             ->concat($bills->map($row('expense', 'bills')))
             ->concat($expenses(true)->map($row('expense', 'utilities')))
             ->concat($expenses(false)->map($row('expense', 'others')))
+            ->concat($extra($this->extraPaymentsReceived($company))->map($row('revenue', 'extra_payments')))
+            ->concat($extra($this->extraPaymentsPaidOut($company))->map($row('expense', 'extra_paid_out')))
             // Read straight from the tables, so an area manager's or camp boss's camps are kept to here.
             ->when($camps !== null, fn (Collection $money) => $money->filter(fn (array $money) => in_array($money['property'], $camps, true)))
             ->values();
@@ -108,6 +139,7 @@ trait ReadsPropertyMoney
         $payments = fn () => DB::table('payments')
             ->where('payments.company_id', $company->id)
             ->where('payments.status', 'cleared')
+            ->tap(fn (QueryBuilder $payments) => $this->withoutRentFromDeposits($payments, $company, 'payments.method'))
             ->whereDate('payments.received_on', '>=', $from)
             ->whereDate('payments.received_on', '<=', $to);
 

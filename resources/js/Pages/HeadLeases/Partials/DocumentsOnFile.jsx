@@ -1,12 +1,23 @@
 import { Badge } from '@/components/ui/badge';
 import { useTranslation } from '@/hooks/use-translation';
-import { ExternalLinkIcon, FileCheckIcon } from 'lucide-react';
+import { DownloadIcon, ExternalLinkIcon, FileCheckIcon } from 'lucide-react';
 
 /**
- * Documents on file, each with its type, reference, expiry, a tag and a
- * link to its file. By default the tag is the lease a property document was
- * filed under, `leaseId` marking the lease being edited; `renderTag` shows
- * something else, such as the contract a document came with.
+ * The name a downloaded document is saved under: its title or type, with
+ * the stored file's extension.
+ */
+function downloadName(document, typeLabel) {
+    const extension = document.file_url?.split('?')[0].match(/\.[a-z0-9]+$/i)?.[0] ?? '';
+
+    return `${(document.title || typeLabel).replace(/[\\/:*?"<>|]+/g, '-')}${extension}`;
+}
+
+/**
+ * Documents on file, each with its type, reference, expiry, a tag and
+ * links to view or download its file. By default the tag is the lease a
+ * property document was filed under, `leaseId` marking the lease being
+ * edited; `renderTag` shows something else, such as the contract a
+ * document came with.
  */
 export default function DocumentsOnFile({ documents, leaseId, renderTag }) {
     const { t, formatDate } = useTranslation();
@@ -44,6 +55,14 @@ export default function DocumentsOnFile({ documents, leaseId, renderTag }) {
                     >
                         {t('leasing.headLeases.form.documents.view')}
                         <ExternalLinkIcon className="size-3" />
+                    </a>
+                    <a
+                        href={document.file_url}
+                        download={downloadName(document, t(`documentTypes.${document.document_type}`))}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand-ink underline-offset-4 hover:underline"
+                    >
+                        {t('leasing.headLeases.form.documents.download')}
+                        <DownloadIcon className="size-3" />
                     </a>
                 </li>
             ))}

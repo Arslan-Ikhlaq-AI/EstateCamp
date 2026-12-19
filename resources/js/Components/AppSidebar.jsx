@@ -27,7 +27,7 @@ import {
 } from '@/components/ui/sidebar';
 import { useTranslation } from '@/hooks/use-translation';
 import { getInitials } from '@/lib/format';
-import { footerNavigation, isCurrentRoute, navigation, useCanOpen } from '@/lib/navigation';
+import { footerNavigation, isCurrentRoute, isLinkActive, navigation, useCanOpen } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { Link, router, usePage } from '@inertiajs/react';
 import { Building2Icon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, ChevronUpIcon, LayoutGridIcon, SettingsIcon, Undo2Icon } from 'lucide-react';
@@ -61,8 +61,9 @@ function NavLink({ item }) {
  */
 const startsHeading = (children, index) => Boolean(children[index].heading) && children[index].heading !== children[index - 1]?.heading;
 
-function NavFlyout({ item, children, isActive }) {
+function NavFlyout({ item, children: links, isActive }) {
     const { t } = useTranslation();
+    const children = links.flatMap((link) => (link.children ? link.children.map((child) => ({ ...child, heading: link.title })) : [link]));
 
     return (
         <SidebarMenuItem>
@@ -100,13 +101,56 @@ function NavFlyout({ item, children, isActive }) {
     );
 }
 
+/**
+ * A sub-menu inside a section, such as Rent under Payments: it opens on
+ * click to show its own pages, indented under it.
+ */
+function NavSubMenu({ item }) {
+    const { t } = useTranslation();
+    const isActive = item.children.some(isLinkActive);
+
+    return (
+        <Collapsible defaultOpen={isActive} render={<SidebarMenuSubItem />}>
+            <CollapsibleTrigger
+                render={<SidebarMenuSubButton render={<button type="button" />} className={cn('group/sub w-full cursor-pointer', isActive && 'font-semibold text-sidebar-accent-foreground')} />}
+            >
+                <item.icon className={cn(isActive && 'text-sidebar-primary')} />
+                <span>{t(item.title)}</span>
+                <ChevronRightIcon className="ms-auto size-3.5! opacity-50 transition-transform duration-200 group-data-[panel-open]/sub:rotate-90 rtl:-scale-x-100 rtl:group-data-[panel-open]/sub:-rotate-90" />
+            </CollapsibleTrigger>
+            <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 [&[hidden]:not([hidden='until-found'])]:hidden">
+                <SidebarMenuSub className="mx-2 mt-0.5 mb-1 border-sidebar-border/70">
+                    {item.children.map((child) => {
+                        const isChildActive = isCurrentRoute(child.routeName, child.activeFor);
+
+                        return (
+                            <SidebarMenuSubItem key={child.routeName}>
+                                <SidebarMenuSubButton
+                                    size="sm"
+                                    isActive={isChildActive}
+                                    aria-current={isChildActive ? 'page' : undefined}
+                                    render={<Link href={route(child.routeName)} />}
+                                >
+                                    <span>{t(child.title)}</span>
+                                </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                        );
+                    })}
+                </SidebarMenuSub>
+            </CollapsibleContent>
+        </Collapsible>
+    );
+}
+
 function NavSection({ item }) {
     const { t } = useTranslation();
     const { state, isMobile } = useSidebar();
     const canOpenLink = useCanOpen();
 
-    const children = item.children.filter(canOpenLink);
-    const isActive = children.some((child) => isCurrentRoute(child.routeName, child.activeFor));
+    const children = item.children
+        .filter(canOpenLink)
+        .map((child) => (child.children ? { ...child, children: child.children.filter(canOpenLink) } : child));
+    const isActive = children.some(isLinkActive);
 
     if (state === 'collapsed' && !isMobile) {
         return <NavFlyout item={item} isActive={isActive}>{children}</NavFlyout>;
@@ -128,6 +172,10 @@ function NavSection({ item }) {
             <CollapsibleContent className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 [&[hidden]:not([hidden='until-found'])]:hidden">
                 <SidebarMenuSub className="mt-1 mb-1.5">
                     {children.map((child, index) => {
+                        if (child.children) {
+                            return <NavSubMenu key={child.title} item={child} />;
+                        }
+
                         const isChildActive = isCurrentRoute(child.routeName, child.activeFor);
 
                         return (

@@ -1,6 +1,6 @@
 import ChangeBadge from '@/Components/ChangeBadge';
 import DataTable, { TotalsRow } from '@/Components/DataTable';
-import { CASH_CATEGORIES, METHOD_ICONS } from '@/Components/FinanceBadges';
+import { CASH_CATEGORIES, METHOD_ICONS, presentCategories } from '@/Components/FinanceBadges';
 import { usePeriodLabel } from '@/Components/PeriodFilter';
 import { MonthlyAreaChart } from '@/Components/ReportCharts';
 import ReportLayout, { Amount, Figures, ReportEmpty, ReportSection, ShareBar, useAmountFormat } from '@/Components/ReportLayout';
@@ -11,8 +11,9 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { ArrowDownLeftIcon, ArrowUpRightIcon, ReceiptTextIcon, ScaleIcon } from 'lucide-react';
 
-const IN = ['client_payment', 'rental_payment', 'property_income'];
-const OUT = ['landlord_rent', 'maintenance', 'salary', 'maintenance_contract', 'other_payment'];
+// The extra payments' categories come only for a company that counts them as revenue (see presentCategories).
+const IN = ['client_payment', 'rental_payment', 'property_income', 'commission', 'deposit', 'extra_income'];
+const OUT = ['landlord_rent', 'maintenance', 'salary', 'maintenance_contract', 'other_payment', 'extra_paid_out'];
 const METHODS = ['cash', 'bank_transfer', 'cheque', 'card'];
 
 const sum = (totals, categories) => categories.reduce((total, category) => total + (totals?.[category]?.amount ?? 0), 0);
@@ -114,13 +115,14 @@ export default function Income({ company, prepared, period, previousPeriod, canS
 
     const currency = company.currency;
     const money = (value) => formatMoney(value, currency);
-    const outCategories = OUT.filter((category) => canSeeSalaries || category !== 'salary');
-    const categories = [...IN, ...outCategories];
+    const inCategories = presentCategories(IN, statement);
+    const outCategories = presentCategories(OUT, statement);
+    const categories = [...inCategories, ...outCategories];
     const previousLabel = previousPeriod ? range(previousPeriod) : null;
     const hasPrevious = previousStatement !== null;
-    const moneyIn = sum(statement, IN);
+    const moneyIn = sum(statement, inCategories);
     const moneyOut = sum(statement, outCategories);
-    const previousIn = hasPrevious ? sum(previousStatement, IN) : null;
+    const previousIn = hasPrevious ? sum(previousStatement, inCategories) : null;
     const previousOut = hasPrevious ? sum(previousStatement, outCategories) : null;
 
     const line = (category, isGoodWhenUp) => ({
@@ -134,7 +136,7 @@ export default function Income({ company, prepared, period, previousPeriod, canS
     });
     const statementRows = [
         { key: 'income', type: 'heading', label: t('reports.income.statement.income') },
-        ...IN.map((category) => line(category, true)),
+        ...inCategories.map((category) => line(category, true)),
         { key: 'totalIn', type: 'total', label: t('reports.income.statement.totalIncome'), current: moneyIn, previous: previousIn, isGoodWhenUp: true },
         { key: 'expenditure', type: 'heading', label: t('reports.income.statement.expenditure') },
         ...outCategories.map((category) => line(category, false)),
@@ -245,7 +247,7 @@ export default function Income({ company, prepared, period, previousPeriod, canS
                     icon={ArrowDownLeftIcon}
                     label={t('reports.income.stats.income')}
                     value={formatCurrency(moneyIn, currency)}
-                    detail={t('reports.common.payments', { count: IN.reduce((total, category) => total + statement[category].count, 0) })}
+                    detail={t('reports.common.payments', { count: inCategories.reduce((total, category) => total + statement[category].count, 0) })}
                     badge={<ChangeBadge current={moneyIn} previous={previousIn} previousLabel={previousLabel} />}
                 />
                 <StatCard

@@ -622,6 +622,42 @@ test('an admin settles the cash collected less the bills the camp boss paid out 
     expect($tanker->fresh()->handed_over_at)->toBeNull();
 });
 
+test('cash an area manager takes stays with them until an admin receives it on its row, and cash an admin takes is handed over at once', function () {
+    $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
+    $areaManager = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::AREA_MANAGER)->id]);
+    $areaManager->properties()->sync([$this->property->id]);
+    $rental = RoomRental::factory()->forRooms(($this->room)('R-6'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000]);
+    $byCampBoss = $rental->recordPayment(['paid_on' => '2026-10-05', 'amount' => 800, 'purpose' => 'rent', 'method' => 'cash'], $this->user);
+    $byAreaManager = $rental->recordPayment(['paid_on' => '2026-10-06', 'amount' => 500, 'purpose' => 'rent', 'method' => 'cash'], $areaManager);
+    $byAdmin = $rental->recordPayment(['paid_on' => '2026-10-07', 'amount' => 300, 'purpose' => 'rent', 'method' => 'cash'], $admin);
+
+    expect($byAdmin->awaitsHandover())->toBeFalse()
+        ->and($byAdmin->handed_over_to)->toBe($admin->id)
+        ->and($byAreaManager->isWithAreaManager())->toBeTrue();
+
+    $this->actingAs($admin)->get(route('properties.payments', $this->property))->assertInertia(fn (Assert $page) => $page
+        ->where('incoming.cashReceipts', fn ($receipts) => collect($receipts)->pluck('withAreaManager', 'id')->all() === [$byAdmin->id => false, $byAreaManager->id => true, $byCampBoss->id => false])
+        ->where('summary.cash.withCampBoss', ['count' => 1, 'amount' => 800])
+        ->where('summary.cash.withAreaManager', ['count' => 1, 'amount' => 500])
+        ->where('summary.campBoss.toHandOver', 800)
+    );
+
+    // Settling the camp boss leaves the area manager's cash with them.
+    $this->actingAs($admin)
+        ->post(route('properties.cash-handover.store', $this->property), ['receipts' => [$byCampBoss->id, $byAreaManager->id]])
+        ->assertSessionHasNoErrors();
+    expect($byCampBoss->fresh()->awaitsHandover())->toBeFalse()
+        ->and($byAreaManager->fresh()->isWithAreaManager())->toBeTrue();
+
+    $this->actingAs($areaManager)->post(route('rental-payments.hand-over', $byAreaManager))->assertForbidden();
+    $this->actingAs($admin)->post(route('rental-payments.hand-over', $byCampBoss))->assertSessionHasErrors('receipt');
+    $this->actingAs($admin)->post(route('rental-payments.hand-over', $byAreaManager))->assertSessionHasNoErrors();
+
+    expect($byAreaManager->fresh())
+        ->awaitsHandover()->toBeFalse()
+        ->handed_over_to->toBe($admin->id);
+});
+
 test('a bank transfer the camp boss records counts only once an admin approves it, and one sent back is owed again', function () {
     $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
     $rental = ($this->rentalAt)(3000);

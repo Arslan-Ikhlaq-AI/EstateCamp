@@ -1,7 +1,7 @@
 import ChangeBadge from '@/Components/ChangeBadge';
 import DataTable from '@/Components/DataTable';
 import DonutChart, { DonutLegend } from '@/Components/DonutChart';
-import { CASH_CATEGORIES, METHOD_ICONS, transactionHref } from '@/Components/FinanceBadges';
+import { CASH_CATEGORIES, CASH_IN, CASH_OUT, METHOD_ICONS, transactionHref } from '@/Components/FinanceBadges';
 import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
 import PeriodFilter, { usePeriodLabel } from '@/Components/PeriodFilter';
@@ -47,8 +47,9 @@ import {
 import { useMemo } from 'react';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 
-const IN = ['client_payment', 'rental_payment', 'property_income'];
-const OUT = ['landlord_rent', 'salary', 'maintenance', 'maintenance_contract', 'other_payment'];
+// Totals have only the categories the company reads, so the extra payments' add nothing when it keeps them apart.
+const IN = CASH_IN;
+const OUT = CASH_OUT;
 
 const sum = (totals, categories) => categories.reduce((total, category) => total + (totals?.[category]?.amount ?? 0), 0);
 const count = (totals, categories) => categories.reduce((total, category) => total + (totals?.[category]?.count ?? 0), 0);
@@ -291,7 +292,7 @@ function Breakdown({ title, description, categories, totals, currency, emptyLabe
                 <CardTitle>{title}</CardTitle>
                 <CardDescription>{description}</CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-1 flex-col items-center gap-5 sm:flex-row xl:flex-col 2xl:flex-row">
+            <CardContent className="flex flex-1 flex-col items-center gap-5">
                 {total > 0 ? (
                     <>
                         <DonutChart segments={segments} label={title} valueFormatter={money}>

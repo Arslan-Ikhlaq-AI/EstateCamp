@@ -43,11 +43,13 @@ use WeakMap;
  * paid through the bank; bills to pay and those paid in cash; and the
  * property's expenses. Each section gives its `lists` and its `summary`
  * figures. Whatever a section reads is read once per property and period,
- * so a page with every section asks the database no more than before.
+ * so a page with every section asks the database no more than before. A
+ * company that counts its extra payments as revenue gets them in the period
+ * totals too (see CountsExtraPayments).
  */
 trait ReadsPropertyPayments
 {
-    use ReadsUnitHoldings;
+    use CountsExtraPayments, ReadsUnitHoldings;
 
     /**
      * Cheques waiting to be cashed: expected, in the company's hands or at
@@ -68,6 +70,12 @@ trait ReadsPropertyPayments
      * @var WeakMap<Property, array<string, mixed>>|null
      */
     private ?WeakMap $paymentReads = null;
+
+    /**
+     * The line of the period's income each kind of extra payment goes on,
+     * for a company that counts them as revenue.
+     */
+    private const EXTRA_PAYMENT_LINES = ['commission' => 'commissions', 'deposit' => 'deposits', 'extra_income' => 'extraIncome'];
 
     /**
      * The contract cheques: those to follow until cashed, and those the
@@ -147,7 +155,8 @@ trait ReadsPropertyPayments
             'summary' => [
                 'collected' => $this->figure($cashInPeriod),
                 'handedOver' => $this->figure($cashInPeriod->filter(fn (RentalPayment $receipt) => ! $receipt->awaitsHandover())),
-                'withCampBoss' => $this->figure($cashReceipts->filter(fn (RentalPayment $receipt) => $receipt->awaitsHandover())),
+                'withCampBoss' => $this->figure($cashReceipts->filter(fn (RentalPayment $receipt) => $receipt->awaitsHandover() && $receipt->isCampBossCash())),
+                'withAreaManager' => $this->figure($cashReceipts->filter(fn (RentalPayment $receipt) => $receipt->isWithAreaManager())),
                 'toCollect' => round((float) $rentals->sum('statement.toPay'), 2),
                 'owing' => $rentals->where('statement.toPay', '>', 0)->count(),
             ],
@@ -319,6 +328,7 @@ trait ReadsPropertyPayments
             'transfers' => round((float) $this->verifiedInPeriod($bankReceipts, $from)->sum('amount'), 2),
             'cash' => round((float) $paidSince($cashReceipts, 'paid_on')->sum('amount'), 2),
             'propertyIncome' => round((float) $this->incomesInPeriod($incomes, $from)->sum('amount'), 2),
+            ...$this->extraPaymentsHere($property, $from, $to, 'in'),
         ];
         $spent = [
             'landlord' => round((float) $agreements->where('kind', 'head_lease')->sum('paidInPeriod'), 2),
@@ -326,6 +336,7 @@ trait ReadsPropertyPayments
             'bills' => round((float) $paidSince($billsPaid, 'paid_on')->sum('amount'), 2),
             'utilities' => round((float) $paidSince($this->utilityBillsPaid($property, $from, $to), 'payment_date')->sum('amount'), 2),
             'others' => round((float) $paidSince($othersPaid, 'payment_date')->sum('amount'), 2),
+            ...$this->extraPaymentsHere($property, $from, $to, 'out'),
         ];
 
         $profit = round(array_sum($income) - array_sum($spent), 2);
@@ -337,13 +348,45 @@ trait ReadsPropertyPayments
         }
 
         return [
-            'campBoss' => $this->campBossCash($cashReceipts->toBase()->concat($this->cashIncomes($incomes)), $this->cashSpent($property, $from, $to), $from),
+            'campBoss' => $this->campBossCash($this->campBossReceipts($cashReceipts)->toBase()->concat($this->cashIncomes($incomes)), $this->cashSpent($property, $from, $to), $from),
             'income' => [...$income, 'total' => round(array_sum($income), 2), 'notVerified' => round((float) $this->unverified($bankReceipts)->sum('amount'), 2)],
             'expenses' => [...$spent, 'total' => round(array_sum($spent), 2)],
             'profit' => $profit,
             'toPay' => round($agreements->sum('due') + (float) $this->unpaidBills($property, $from, $to)->sum('amount') + (float) $expenses->where('status', 'pending')->sum('amount'), 2),
             'paidOut' => round(array_sum($spent), 2),
         ];
+    }
+
+    /**
+     * For a company that counts its extra payments as revenue, what they
+     * took in here in the period, each kind on its own (`$direction` in:
+     * commissions, deposits and extra income), or what was paid out of
+     * them (out). Nothing for any other company.
+     *
+     * @return array<string, float>
+     */
+    private function extraPaymentsHere(Property $property, CarbonImmutable $from, CarbonImmutable $to, string $direction): array
+    {
+        if (! $property->company->countsExtraPaymentsAsRevenue()) {
+            return [];
+        }
+
+        return $this->readOnce("extra-{$direction}", $property, $from, $to, function () use ($property, $from, $to, $direction): array {
+            $byKind = DB::query()
+                ->fromSub($direction === 'in' ? $this->extraPaymentsReceived($property->company) : $this->extraPaymentsPaidOut($property->company), 'extra')
+                ->where('property_id', $property->id)
+                ->whereDate('date', '>=', $from->toDateString())
+                ->whereDate('date', '<=', $to->toDateString())
+                ->groupBy('kind')
+                ->selectRaw('kind, sum(amount) as total')
+                ->pluck('total', 'kind');
+
+            if ($direction === 'out') {
+                return ['extraPaidOut' => round((float) $byKind->sum(), 2)];
+            }
+
+            return collect(self::EXTRA_PAYMENT_LINES)->mapWithKeys(fn (string $line, string $kind) => [$line => round((float) ($byKind[$kind] ?? 0), 2)])->all();
+        });
     }
 
     /**
@@ -359,7 +402,7 @@ trait ReadsPropertyPayments
         [$cashBills] = $this->paidBillsByMethod($property, $from, $to);
 
         return [
-            'receipts' => $this->receiptDetails($cashReceipts),
+            'receipts' => $this->receiptDetails($this->campBossReceipts($cashReceipts)),
             'incomes' => $this->incomeDetails($this->incomesHere($property, $from, $to)),
             'bills' => $this->billDetails($cashBills),
             'others' => $this->otherDetails($this->cashOthers($property, $from, $to)),
@@ -625,6 +668,18 @@ trait ReadsPropertyPayments
     private function cashedIn(Collection $cheques, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
         return $cheques->filter(fn (Cheque $cheque) => $cheque->status === 'cleared' && $cheque->cleared_on?->betweenIncluded($from, $to));
+    }
+
+    /**
+     * The cash receipts the camp boss took, theirs to hand over: not those
+     * an area manager holds or an admin took.
+     *
+     * @param  Collection<int, RentalPayment>  $cashReceipts
+     * @return Collection<int, RentalPayment>
+     */
+    private function campBossReceipts(Collection $cashReceipts): Collection
+    {
+        return $cashReceipts->filter(fn (RentalPayment $receipt) => $receipt->isCampBossCash())->values();
     }
 
     /**

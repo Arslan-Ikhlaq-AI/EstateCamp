@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\MeasuresRooms;
+use App\Http\Controllers\Concerns\ReadsAttention;
+use App\Http\Controllers\Concerns\ReadsMonthlyRent;
 use App\Models\Cheque;
 use App\Models\Company;
 use App\Models\Contract;
@@ -23,7 +25,7 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    use MeasuresRooms;
+    use MeasuresRooms, ReadsAttention, ReadsMonthlyRent;
 
     /**
      * Documents expiring within this many days count as "expiring soon".
@@ -54,6 +56,31 @@ class DashboardController extends Controller
      * How many days ahead the "coming up" cheque list looks.
      */
     public const CHEQUE_LOOKAHEAD_DAYS = 14;
+
+    /**
+     * A cheque dated within this many days is soon, not just coming up.
+     */
+    public const CHEQUE_SOON_DAYS = 7;
+
+    /**
+     * How many days before they end contracts need attention, and from how
+     * many days before that is soon, and then urgent.
+     */
+    public const CONTRACT_LOOKAHEAD_DAYS = 100;
+
+    public const CONTRACT_SOON_DAYS = 60;
+
+    public const CONTRACT_URGENT_DAYS = 30;
+
+    /**
+     * How many days a client's contract that ended stays listed.
+     */
+    public const ENDED_CONTRACT_DAYS = 30;
+
+    /**
+     * The most cheques the "Needs attention" section lists; its counts cover all.
+     */
+    public const ATTENTION_ITEMS = 50;
 
     /**
      * Show the operations overview for the signed-in user's company, with
@@ -126,8 +153,10 @@ class DashboardController extends Controller
                 ])
                 ->sortByDesc('rooms')
                 ->values(),
+            'rent' => $user->can('properties.view') ? $this->rentOfAllProperties($company, $properties->modelKeys()) : null,
             'finance' => $user->can('invoices.view') ? $this->finance($company) : null,
             'cheques' => $user->can('cheques.view') ? $this->cheques($company) : null,
+            'attention' => $this->attention($company, $user, $properties),
             'visitAlerts' => $user->can('amc_visits.view')
                 ? MaintenanceVisitController::needingAttention($company)->map(fn (MaintenanceVisit $visit) => MaintenanceVisitController::details($visit, withContract: true))
                 : [],
@@ -146,6 +175,26 @@ class DashboardController extends Controller
                     'role' => $user->role?->name,
                 ]),
         ]);
+    }
+
+    /**
+     * This month's rent of all the properties together, each one's figures
+     * as on the property list. What is pending is added up property by
+     * property: rent paid ahead at one does not cover what another owes.
+     *
+     * @param  list<int>  $propertyIds
+     * @return array{expected: float, received: float, pending: float, propertiesPending: int}
+     */
+    private function rentOfAllProperties(Company $company, array $propertyIds): array
+    {
+        $rent = collect($this->rentThisMonth($company, $propertyIds));
+
+        return [
+            'expected' => round((float) $rent->sum('expected'), 2),
+            'received' => round((float) $rent->sum('received'), 2),
+            'pending' => round((float) $rent->sum('pending'), 2),
+            'propertiesPending' => $rent->where('pending', '>', 0)->count(),
+        ];
     }
 
     /**

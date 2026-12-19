@@ -178,7 +178,8 @@ export default function ShortTermCollect({ rentals, currency, propertyId, period
     }
 
     return (
-        <div className="flex flex-col border-t">
+        // A faint line under each rental keeps one company's row apart from the next; the totals row closes the list without one.
+        <div className="flex flex-col border-t [&_tbody_tr]:border-b [&_tbody_tr]:border-slate-200 [&_tbody_tr:last-child]:border-b-0 [&_tbody_td]:py-3.5 dark:[&_tbody_tr]:border-white/[0.08]">
             <DataTable
                 columns={columns}
                 rows={listed}

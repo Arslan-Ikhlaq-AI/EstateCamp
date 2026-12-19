@@ -113,7 +113,8 @@ export function useChequeLabel() {
               : `#${cheque.sequence}`;
 }
 
-function agreementHref(agreement) {
+/** The page of the agreement a cheque was written for. */
+export function agreementHref(agreement) {
     switch (agreement.type) {
         case 'contract':
             return route('contracts.show', agreement.id);
@@ -1050,8 +1051,11 @@ export default function ChequeSchedule({
     const [dialog, setDialog] = useState(null);
     const [selected, setSelected] = useState([]);
     const close = (open) => !open && setDialog(null);
-    // Only the chosen cheques still listed, after paging or filtering.
-    const selectedCheques = cheques.filter((cheque) => selected.includes(cheque.id));
+    // A cheque the user may not work on (`locked`, as on a property's payments page) is only shown.
+    const mayMoveCheque = (cheque) => mayMove && !cheque.locked;
+    const statusesFor = (cheque) => (mayMoveCheque(cheque) ? statuses : []);
+    // Only the chosen cheques still listed, after paging or filtering, that the user may work on.
+    const selectedCheques = cheques.filter((cheque) => selected.includes(cheque.id) && !cheque.locked);
     const isSheet = variant === 'sheet';
     const total = Math.round(cheques.reduce((sum, cheque) => sum + Number(cheque.amount), 0) * 100) / 100;
 
@@ -1075,7 +1079,7 @@ export default function ChequeSchedule({
     const statusBadge = (cheque) => {
         const badge = <ChequeStatusBadge status={cheque.status} direction={cheque.direction} isOverdue={cheque.isOverdue} chequeStatus={cheque.chequeStatus} settlement={cheque.settlement} />;
 
-        return statuses.some((status) => canMoveTo(cheque, status) && status.stage !== 'cancelled' && !isBackMove(cheque, status)) ? (
+        return statusesFor(cheque).some((status) => canMoveTo(cheque, status) && status.stage !== 'cancelled' && !isBackMove(cheque, status)) ? (
             <button
                 type="button"
                 onClick={() => setDialog({ type: 'status', cheque, nextOnly: true })}
@@ -1094,7 +1098,8 @@ export default function ChequeSchedule({
     const submitStatus = statuses.find((status) => status.stage === 'deposited');
     const collectStatus = statuses.find((status) => status.stage === 'received');
     const settleButton = (cheque, className) =>
-        quickSettle && (
+        quickSettle &&
+        !cheque.locked && (
             <>
                 {collectStatus && can('cheques.edit') && isCollectMove(cheque, collectStatus) && (
                     <Button type="button" variant="outline" size="xs" onClick={() => setDialog({ type: 'collect', cheque })} className={className}>
@@ -1376,8 +1381,8 @@ export default function ChequeSchedule({
                 actions={(cheque) => (
                     <ChequeActions
                         cheque={cheque}
-                        statuses={statuses}
-                        canAct={mayMove}
+                        statuses={statusesFor(cheque)}
+                        canAct={mayMoveCheque(cheque)}
                         onOpen={(type, statusId) => setDialog({ type: isCollectMove(cheque, statuses.find((status) => status.id === statusId) ?? {}) ? 'collect' : type, cheque, statusId })}
                         size={isSheet ? 'icon-xs' : 'icon-sm'}
                     />

@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ChecksPropertyCompliance;
-use App\Http\Controllers\Concerns\ReadsPropertyMoney;
+use App\Http\Controllers\Concerns\ReadsMonthlyRent;
 use App\Http\Requests\PropertyRequest;
 use App\Models\Apartment;
 use App\Models\Cheque;
@@ -40,7 +40,7 @@ use Inertia\Response;
 
 class PropertyController extends Controller
 {
-    use ChecksPropertyCompliance, ReadsPropertyMoney;
+    use ChecksPropertyCompliance, ReadsMonthlyRent;
 
     public const STATUSES = ['active', 'inactive', 'under_maintenance'];
 
@@ -145,7 +145,7 @@ class PropertyController extends Controller
             ->with([
                 'propertyType:id,name,slug',
                 'landlord',
-                'company:id,default_currency,timezone',
+                'company:id,default_currency,timezone,extra_payments_in_revenue',
                 'documents' => fn ($query) => $query->orderBy('id'),
                 'documents.headLease:id,lease_number',
             ])
@@ -809,65 +809,6 @@ class PropertyController extends Controller
     }
 
     /**
-     * Each property's rent for this month: what the contracts and short-term
-     * rentals running here charge a month, what was received this month
-     * (contract money shared by each property's part of the rent), and what
-     * is still pending of the expected rent.
-     *
-     * @param  list<int>  $propertyIds
-     * @return array<int, array{expected: float, received: float, pending: float}>
-     */
-    private function rentThisMonth(Company $company, array $propertyIds): array
-    {
-        $from = CarbonImmutable::today()->startOfMonth();
-        $to = $from->endOfMonth();
-        ['contracts' => $contractRent, 'shortTerm' => $shortTermRent] = $this->runningRent($propertyIds, $from, $to);
-
-        $received = $this->propertyMoney($company, $from->toDateString(), $to->toDateString())
-            ->where('side', 'revenue')
-            ->groupBy('property')
-            ->map(fn (Collection $money) => $money->sum('amount'));
-
-        return collect($propertyIds)->mapWithKeys(function (int $id) use ($contractRent, $shortTermRent, $received) {
-            $expected = round((float) ($contractRent[$id] ?? 0) + (float) ($shortTermRent[$id] ?? 0), 2);
-            $paid = round((float) ($received[$id] ?? 0), 2);
-
-            return [$id => ['expected' => $expected, 'received' => $paid, 'pending' => round(max(0, $expected - $paid), 2)]];
-        })->all();
-    }
-
-    /**
-     * What the contracts and the short-term rentals running between `$from`
-     * and `$to` charge a month in each property, by property id. Draft
-     * contracts and those terminated before `$from` charge nothing.
-     *
-     * @param  list<int>  $propertyIds
-     * @return array{contracts: Collection<int, mixed>, shortTerm: Collection<int, mixed>}
-     */
-    private function runningRent(array $propertyIds, CarbonImmutable $from, CarbonImmutable $to): array
-    {
-        return [
-            'contracts' => ContractLine::query()
-                ->whereIn('property_id', $propertyIds)
-                ->whereDate('start_date', '<=', $to)
-                ->whereDate('end_date', '>=', $from)
-                ->whereHas('contract', fn (Builder $contracts) => $contracts
-                    ->whereNot('status', 'draft')
-                    ->where(fn (Builder $running) => $running->whereNull('terminated_on')->orWhereDate('terminated_on', '>', $from)))
-                ->groupBy('property_id')
-                ->selectRaw('property_id, sum(monthly_rate) as total')
-                ->pluck('total', 'property_id'),
-            'shortTerm' => RoomRental::query()
-                ->whereIn('property_id', $propertyIds)
-                ->whereDate('start_date', '<=', $to)
-                ->where(fn (Builder $running) => $running->whereNull('moved_out_on')->orWhereDate('moved_out_on', '>', $from))
-                ->groupBy('property_id')
-                ->selectRaw('property_id, sum(monthly_rent) as total')
-                ->pluck('total', 'property_id'),
-        ];
-    }
-
-    /**
      * This month's rent at the property: the estimate, what came in and
      * what is pending (as on the list), the estimate's part from contracts
      * and from short-term rentals, and for a property rented under a
@@ -1012,7 +953,8 @@ class PropertyController extends Controller
         $to = CarbonImmutable::today()->endOfMonth();
         $money = $this->propertyMoney($property->company, $from->toDateString(), $to->toDateString())->where('property', $property->id);
         $total = fn (Collection $rows) => round((float) $rows->sum('amount'), 2);
-        $byKind = fn (string $side) => collect(self::MONEY_KINDS[$side])->mapWithKeys(fn (string $kind) => [$kind => $total($money->where('kind', $kind))])->all();
+        $kinds = $this->moneyKinds($property->company);
+        $byKind = fn (string $side) => collect($kinds[$side])->mapWithKeys(fn (string $kind) => [$kind => $total($money->where('kind', $kind))])->all();
 
         return [
             'from' => $from->toDateString(),

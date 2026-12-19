@@ -47,7 +47,7 @@ function Totals({ rows }) {
 }
 
 export default function Show({ invoice, items, allocations, company, currency }) {
-    const { t, formatMoney, formatDate, formatNumber } = useTranslation();
+    const { t, formatExactMoney, formatDate, formatNumber } = useTranslation();
     const can = useCan();
     const { period } = useLeasingFormat();
     const [isVoiding, setIsVoiding] = useState(false);
@@ -160,9 +160,9 @@ export default function Show({ invoice, items, allocations, company, currency })
                                     <TableRow key={item.id}>
                                         <TableCell className="whitespace-normal">{item.description}</TableCell>
                                         <TableCell className="text-end tabular-nums">{formatNumber(item.quantity)}</TableCell>
-                                        <TableCell className="text-end tabular-nums">{formatMoney(item.unitPrice, currency)}</TableCell>
+                                        <TableCell className="text-end tabular-nums">{formatExactMoney(item.unitPrice, currency)}</TableCell>
                                         <TableCell className="text-end tabular-nums">{item.vatRate > 0 ? `${formatNumber(item.vatRate)}%` : '—'}</TableCell>
-                                        <TableCell className="text-end font-medium tabular-nums">{formatMoney(item.amount, currency)}</TableCell>
+                                        <TableCell className="text-end font-medium tabular-nums">{formatExactMoney(item.amount, currency)}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -172,11 +172,11 @@ export default function Show({ invoice, items, allocations, company, currency })
 
                         <Totals
                             rows={[
-                                { label: t('leasing.invoices.show.subtotal'), value: formatMoney(invoice.subtotal, currency) },
-                                { label: t('leasing.invoices.show.vatTotal'), value: formatMoney(invoice.vatAmount, currency) },
-                                { label: t('leasing.invoices.columns.total'), value: formatMoney(invoice.total, currency), strong: true },
-                                { label: t('leasing.invoices.show.paid'), value: formatMoney(invoice.amountPaid, currency) },
-                                { label: t('leasing.invoices.columns.balance'), value: formatMoney(invoice.balance, currency), strong: true },
+                                { label: t('leasing.invoices.show.subtotal'), value: formatExactMoney(invoice.subtotal, currency) },
+                                { label: t('leasing.invoices.show.vatTotal'), value: formatExactMoney(invoice.vatAmount, currency) },
+                                { label: t('leasing.invoices.columns.total'), value: formatExactMoney(invoice.total, currency), strong: true },
+                                { label: t('leasing.invoices.show.paid'), value: formatExactMoney(invoice.amountPaid, currency) },
+                                { label: t('leasing.invoices.columns.balance'), value: formatExactMoney(invoice.balance, currency), strong: true },
                             ]}
                         />
                     </CardContent>
@@ -202,7 +202,7 @@ export default function Show({ invoice, items, allocations, company, currency })
                                         </div>
                                         <div className="flex items-center gap-3">
                                             {allocation.payment.status !== 'cleared' && <PaymentStatusBadge status={allocation.payment.status} />}
-                                            <span className="text-sm font-medium tabular-nums">{formatMoney(allocation.amount, currency)}</span>
+                                            <span className="text-sm font-medium tabular-nums">{formatExactMoney(allocation.amount, currency)}</span>
                                         </div>
                                     </li>
                                 ))}

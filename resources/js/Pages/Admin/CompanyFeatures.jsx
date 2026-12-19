@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Head, router, useForm } from '@inertiajs/react';
-import { LogInIcon, LockIcon, UsersRoundIcon } from 'lucide-react';
+import { LogInIcon, LockIcon, PiggyBankIcon, UsersRoundIcon } from 'lucide-react';
 import CompanyMark from './Partials/CompanyMark';
 
 /**
@@ -67,12 +67,46 @@ function ModulePages({ module, disabled, onToggle, onModule }) {
 }
 
 /**
- * Which pages a company may use. A page switched off disappears, with its
- * menu item and everything on it, for all of the company's users.
+ * How the company's money is added up: whether its extra payments
+ * (commissions, deposits and extra income) count as revenue.
  */
-export default function CompanyFeatures({ company, modules, disabled }) {
+function MoneySettings({ checked, onChange }) {
     const { t } = useTranslation();
-    const form = useForm({ disabled_features: disabled });
+
+    return (
+        <Card className="gap-0 py-0">
+            <CardHeader className="border-b py-4">
+                <CardTitle>{t('permissions.features.money.title')}</CardTitle>
+                <CardDescription>{t('permissions.features.money.description')}</CardDescription>
+            </CardHeader>
+            <div className="p-4 sm:p-5 lg:px-6">
+                <label
+                    htmlFor="extra-payments-in-revenue"
+                    className={cn(
+                        'flex cursor-pointer items-start gap-3 rounded-xl px-3 py-3 text-sm ring-1 ring-foreground/10 transition-colors select-none hover:bg-muted/60',
+                        checked ? 'bg-primary/[0.05] ring-primary/25' : 'text-muted-foreground',
+                    )}
+                >
+                    <Checkbox id="extra-payments-in-revenue" className="mt-0.5" checked={checked} onCheckedChange={(value) => onChange(Boolean(value))} />
+                    <PiggyBankIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className="font-medium text-foreground">{t('permissions.features.money.extraInRevenue')}</span>
+                        <span className="text-[0.8125rem] text-muted-foreground">{t('permissions.features.money.extraInRevenueHint')}</span>
+                    </span>
+                </label>
+            </div>
+        </Card>
+    );
+}
+
+/**
+ * Which pages a company may use. A page switched off disappears, with its
+ * menu item and everything on it, for all of the company's users. Also
+ * whether the company counts its extra payments as revenue.
+ */
+export default function CompanyFeatures({ company, modules, disabled, extraPaymentsInRevenue }) {
+    const { t } = useTranslation();
+    const form = useForm({ disabled_features: disabled, extra_payments_in_revenue: extraPaymentsInRevenue });
     const { data, setData, processing, isDirty, errors } = form;
     const off = new Set(data.disabled_features);
     const order = modules.flatMap((module) => module.pages.map((page) => page.key));
@@ -132,7 +166,7 @@ export default function CompanyFeatures({ company, modules, disabled }) {
                     actionsClassName="max-sm:hidden"
                 />
 
-                <FlashMessages errorKeys={['disabled_features']} />
+                <FlashMessages errorKeys={['disabled_features', 'extra_payments_in_revenue']} />
 
                 <div className="flex items-center gap-3 rounded-xl bg-muted/40 px-4 py-3 ring-1 ring-foreground/[0.06]">
                     <CompanyMark company={company} />
@@ -145,6 +179,8 @@ export default function CompanyFeatures({ company, modules, disabled }) {
                 </div>
 
                 {errors['disabled_features.0'] && <p className="text-sm text-destructive">{errors['disabled_features.0']}</p>}
+
+                <MoneySettings checked={data.extra_payments_in_revenue} onChange={(checked) => setData('extra_payments_in_revenue', checked)} />
 
                 <div className="flex flex-col gap-4">
                     {modules.map((module) => (

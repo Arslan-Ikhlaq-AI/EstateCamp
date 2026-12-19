@@ -1,10 +1,19 @@
 import { LOCALES, useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
+import { usePage } from '@inertiajs/react';
 import { useMemo } from 'react';
 
 const parseDay = (day) => new Date(`${day}T00:00:00`);
 
 export const SOURCES = ['contract_rent', 'short_term', 'property_income'];
+
+/**
+ * Where this company's revenue comes from: the extra payments too when it
+ * counts them as revenue, as the page says in `moneyKinds`.
+ */
+export function useSources() {
+    return usePage().props.moneyKinds?.revenue ?? SOURCES;
+}
 
 /**
  * Where revenue comes from, as one ramp of the brand blue, strongest for
@@ -16,6 +25,7 @@ export const SOURCE_COLORS = {
     contract_rent: 'var(--chart-4)',
     short_term: 'var(--chart-1)',
     property_income: 'var(--chart-context)',
+    extra_payments: 'var(--cash-deposit)',
 };
 
 /**
@@ -26,6 +36,7 @@ export const SOURCE_INKS = {
     contract_rent: 'fill-white dark:fill-[#070d33]',
     short_term: 'fill-white',
     property_income: 'fill-[#070d33] dark:fill-white',
+    extra_payments: 'fill-white',
 };
 
 /**
@@ -161,6 +172,7 @@ export function TooltipBox({ title, rows, footer = [] }) {
  * before. `long` names the step.
  */
 export function SourcesTooltip({ active, payload, long, currency }) {
+    const sources = useSources();
     const { t, formatMoney } = useTranslation();
 
     if (!active || !payload?.length) {
@@ -172,7 +184,7 @@ export function SourcesTooltip({ active, payload, long, currency }) {
     return (
         <TooltipBox
             title={long(step)}
-            rows={SOURCES.map((source) => ({ key: source, color: SOURCE_COLORS[source], label: t(`analyze.sources.${source}`), value: formatMoney(step[source], currency) }))}
+            rows={sources.map((source) => ({ key: source, color: SOURCE_COLORS[source], label: t(`analyze.sources.${source}`), value: formatMoney(step[source], currency) }))}
             footer={[
                 { key: 'total', label: t('analyze.columns.total'), value: formatMoney(step.total, currency) },
                 ...(step.previous === null || step.previous === undefined ? [] : [{ key: 'previous', label: t('analyze.columns.previous'), value: formatMoney(step.previous, currency) }]),

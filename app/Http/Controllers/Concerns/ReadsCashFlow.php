@@ -17,11 +17,13 @@ use Illuminate\Support\Facades\DB;
  * paid). Money still on its
  * way, such as a cheque not yet cleared, is left out until it moves. The
  * extra payments (commissions, deposits and extra income) and their
- * settlements are kept out altogether.
+ * settlements are kept out, unless the company counts them as revenue:
+ * then what they took in and paid out is here too (see CountsExtraPayments).
  *
  * Each row has the same columns whatever it came from: category,
  * direction (in or out), record_id and parent_id (to link to it), date,
- * party, number, detail, method and amount.
+ * party, number, detail, method, amount and property_id (null for a client
+ * payment, which can be for several properties: see clientPaymentParts()).
  *
  * It can be kept to one property. Most money sits at a property of its own:
  * a rental's, a lease's, a maintenance contract's or a bill's. A client
@@ -31,7 +33,7 @@ use Illuminate\Support\Facades\DB;
  */
 trait ReadsCashFlow
 {
-    use SharesContractMoney;
+    use CountsExtraPayments, SharesContractMoney;
 
     /**
      * The kinds of money movement, by direction.
@@ -42,6 +44,15 @@ trait ReadsCashFlow
     ];
 
     /**
+     * The extra payments' kinds of money movement, by direction, for a
+     * company that counts them as revenue.
+     */
+    public const EXTRA_CASH_CATEGORIES = [
+        'in' => ['commission', 'deposit', 'extra_income'],
+        'out' => ['extra_paid_out'],
+    ];
+
+    /**
      * How money moves, as the ledger names it.
      */
     public const CASH_METHODS = ['cash', 'bank_transfer', 'cheque', 'card', 'deposit'];
@@ -49,7 +60,8 @@ trait ReadsCashFlow
     /**
      * The company's ledger as a query to narrow, total or page through,
      * or the part of it at `$propertyId`. Salaries are left out for those
-     * who may not see the payroll.
+     * who may not see the payroll. The extra payments are in only for a
+     * company that counts them as revenue.
      */
     protected function cashLedger(Company $company, bool $withSalaries, ?int $propertyId = null): QueryBuilder
     {
@@ -61,6 +73,7 @@ trait ReadsCashFlow
             ->when($propertyId !== null, fn (QueryBuilder $query) => $query->joinSub($this->clientPaymentParts($company, $propertyId), 'property_parts', 'property_parts.payment_id', '=', 'payments.id'))
             ->where('payments.company_id', $id)
             ->where('payments.status', 'cleared')
+            ->tap(fn (QueryBuilder $payments) => $this->withoutRentFromDeposits($payments, $company, 'payments.method'))
             ->select([
                 DB::raw("'client_payment' as category"),
                 DB::raw("'in' as direction"),
@@ -72,6 +85,7 @@ trait ReadsCashFlow
                 'payments.reference as detail',
                 'payments.method as method',
                 $propertyId === null ? 'payments.amount' : 'property_parts.amount',
+                DB::raw('cast(null as integer) as property_id'),
             ])
             ->unionAll(DB::table('rental_payments')
                 ->join('room_rentals', 'room_rentals.id', '=', 'rental_payments.room_rental_id')
@@ -79,6 +93,7 @@ trait ReadsCashFlow
                 ->where('rental_payments.company_id', $id)
                 ->where('rental_payments.status', 'cleared')
                 ->tap(fn (QueryBuilder $receipts) => RentalPayment::whereCountsAsRevenue($receipts))
+                ->tap(fn (QueryBuilder $receipts) => $this->withoutRentFromDeposits($receipts, $company, 'rental_payments.method'))
                 ->tap($atProperty('room_rentals.property_id'))
                 ->select([
                     DB::raw("'rental_payment'"),
@@ -91,6 +106,7 @@ trait ReadsCashFlow
                     'room_rentals.rental_number',
                     'rental_payments.method',
                     'rental_payments.amount',
+                    'room_rentals.property_id',
                 ]))
             ->unionAll(DB::table('property_incomes')
                 ->where('property_incomes.company_id', $id)
@@ -107,6 +123,7 @@ trait ReadsCashFlow
                     'property_incomes.title',
                     'property_incomes.method',
                     'property_incomes.amount',
+                    'property_incomes.property_id',
                 ]))
             ->unionAll(DB::table('cheques')
                 ->join('head_leases', fn ($join) => $join->on('head_leases.id', '=', 'cheques.chequeable_id')->where('cheques.chequeable_type', 'head_lease'))
@@ -126,6 +143,7 @@ trait ReadsCashFlow
                     'head_leases.lease_number',
                     DB::raw("'cheque'"),
                     'cheques.amount',
+                    'head_leases.property_id',
                 ]))
             ->unionAll(DB::table('cheques')
                 ->join('maintenance_contracts', fn ($join) => $join->on('maintenance_contracts.id', '=', 'cheques.chequeable_id')->where('cheques.chequeable_type', 'maintenance_contract'))
@@ -144,6 +162,7 @@ trait ReadsCashFlow
                     'maintenance_contracts.contract_number',
                     DB::raw("'cheque'"),
                     'cheques.amount',
+                    'maintenance_contracts.property_id',
                 ]))
             ->unionAll(DB::table('maintenance_jobs')
                 ->where('maintenance_jobs.company_id', $id)
@@ -162,6 +181,7 @@ trait ReadsCashFlow
                     'maintenance_jobs.title',
                     'maintenance_jobs.payment_method',
                     'maintenance_jobs.amount',
+                    'maintenance_jobs.property_id',
                 ]))
             ->unionAll(DB::table('other_payments')
                 ->where('other_payments.company_id', $id)
@@ -178,6 +198,7 @@ trait ReadsCashFlow
                     'other_payments.title',
                     'other_payments.method',
                     'other_payments.amount',
+                    'other_payments.property_id',
                 ]));
 
         if ($withSalaries) {
@@ -198,46 +219,62 @@ trait ReadsCashFlow
                     'salary_payouts.reference',
                     'salary_payouts.payment_method',
                     'salary_payouts.amount',
+                    'staff_members.property_id',
                 ]));
+        }
+
+        if ($company->countsExtraPaymentsAsRevenue()) {
+            $ledger->unionAll(DB::query()
+                ->fromSub($this->extraPaymentsReceived($company), 'extra_in')
+                ->tap($atProperty('extra_in.property_id'))
+                ->select(['kind', DB::raw("'in'"), 'record_id', 'property_id', 'date', 'party', 'number', 'detail', 'method', 'amount', 'property_id']))
+                ->unionAll(DB::query()
+                    ->fromSub($this->extraPaymentsPaidOut($company), 'extra_out')
+                    ->tap($atProperty('extra_out.property_id'))
+                    ->select([DB::raw("'extra_paid_out'"), DB::raw("'out'"), 'record_id', 'parent_id', 'date', 'party', 'number', 'detail', 'method', 'amount', 'property_id']));
         }
 
         return DB::query()->fromSub($ledger, 'ledger');
     }
 
     /**
-     * What of each client payment belongs to `$propertyId`: that property's
+     * What of each client payment belongs to each property it is for, or to
+     * `$propertyId` alone (`payment_id`, `property_id`, `amount`): a property's
      * share of what the payment settled on each contract's invoices, and of
      * what it paid beyond them, as credit, to the contract it was collected
-     * for. Payments that touch no contract renting there are left out.
+     * for. Payments that touch no contract, or none renting there, are left out.
      */
-    private function clientPaymentParts(Company $company, int $propertyId): QueryBuilder
+    protected function clientPaymentParts(Company $company, ?int $propertyId = null): QueryBuilder
     {
         $shares = $this->contractShares($company, $propertyId);
 
         $settled = DB::table('payment_allocations')
             ->join('invoices', 'invoices.id', '=', 'payment_allocations.invoice_id')
             ->joinSub($shares, 'shares', 'shares.contract_id', '=', 'invoices.contract_id')
-            ->selectRaw('payment_allocations.payment_id, payment_allocations.amount * shares.share as amount');
+            ->selectRaw('payment_allocations.payment_id, shares.property_id, payment_allocations.amount * shares.share as amount');
 
         $allocated = DB::table('payment_allocations')->groupBy('payment_id')->selectRaw('payment_id, sum(amount) as amount');
         $credit = DB::table('payments')
             ->leftJoinSub($allocated, 'allocated', 'allocated.payment_id', '=', 'payments.id')
             ->joinSub($shares, 'shares', 'shares.contract_id', '=', 'payments.contract_id')
             ->whereRaw('payments.amount > coalesce(allocated.amount, 0)')
-            ->selectRaw('payments.id as payment_id, (payments.amount - coalesce(allocated.amount, 0)) * shares.share as amount');
+            ->selectRaw('payments.id as payment_id, shares.property_id, (payments.amount - coalesce(allocated.amount, 0)) * shares.share as amount');
 
-        return DB::query()->fromSub($settled->unionAll($credit), 'parts')->groupBy('payment_id')->selectRaw('payment_id, sum(amount) as amount');
+        return DB::query()->fromSub($settled->unionAll($credit), 'parts')->groupBy('payment_id', 'property_id')->selectRaw('payment_id, property_id, sum(amount) as amount');
     }
 
     /**
-     * The categories a user can see in the ledger.
+     * The categories a user can see in the ledger: the extra payments' only
+     * when `$withExtraPayments` (the company counts them as revenue).
      *
      * @return list<string>
      */
-    protected function cashCategories(bool $withSalaries): array
+    protected function cashCategories(bool $withSalaries, bool $withExtraPayments = false): array
     {
+        $extra = $withExtraPayments ? self::EXTRA_CASH_CATEGORIES : ['in' => [], 'out' => []];
+
         return array_values(array_filter(
-            [...self::CASH_CATEGORIES['in'], ...self::CASH_CATEGORIES['out']],
+            [...self::CASH_CATEGORIES['in'], ...$extra['in'], ...self::CASH_CATEGORIES['out'], ...$extra['out']],
             fn (string $category) => $withSalaries || $category !== 'salary',
         ));
     }
@@ -321,7 +358,7 @@ trait ReadsCashFlow
         $table = [];
 
         foreach ($months as $month) {
-            $table[$month] = ['month' => $month, 'categories' => array_fill_keys($this->cashCategories($withSalaries), 0.0), 'in' => 0.0, 'out' => 0.0];
+            $table[$month] = ['month' => $month, 'categories' => array_fill_keys($this->cashCategories($withSalaries, $company->countsExtraPaymentsAsRevenue()), 0.0), 'in' => 0.0, 'out' => 0.0];
         }
 
         foreach ($rows as $row) {

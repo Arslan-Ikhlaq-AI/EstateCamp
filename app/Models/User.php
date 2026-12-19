@@ -7,6 +7,8 @@ use App\Models\Concerns\HasPermissions;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -95,5 +97,34 @@ class User extends Authenticatable
     public function canUseApp(): bool
     {
         return $this->is_admin || $this->role !== null || $this->staffMember === null || $this->staffMember->app_access;
+    }
+
+    /**
+     * Whether the user may open the team chat: everyone in their own
+     * company. The parent super admin working inside another company (see
+     * ActAsChosenCompany) may not, since what its people write to each
+     * other is theirs alone.
+     */
+    public function canChat(): bool
+    {
+        return $this->company_id !== null
+            && (! $this->is_admin || (int) self::query()->whereKey($this->id)->value('company_id') === $this->company_id);
+    }
+
+    /**
+     * The users of a company who can sign in, and so read and write in its
+     * chat: not those switched off, nor staff who left.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function ableToChatIn(Builder $query, int $companyId): void
+    {
+        $query->where('company_id', $companyId)
+            ->where('is_active', true)
+            // Read past the asker's own camps, which limit the staff they see.
+            ->whereDoesntHave('staffMember', fn (Builder $query) => $query
+                ->withoutGlobalScopes()
+                ->where(fn (Builder $query) => $query->whereNotNull('deleted_at')->orWhereDate('left_on', '<', today())));
     }
 }

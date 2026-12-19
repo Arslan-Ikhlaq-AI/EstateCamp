@@ -17,8 +17,10 @@ use Illuminate\Support\Str;
  * A receipt for money an individual paid towards their room rental: rent
  * (noting the months it paid for) or another charge. Deposits are extra
  * payments; old deposit receipts stay voided. A receipt is never deleted; one made by mistake, or whose cheque
- * bounced, is voided and stops counting. Cash is collected on site by the
- * camp boss and stays with them until an admin confirms receiving it.
+ * bounced, is voided and stops counting. Cash stays with whoever took it
+ * (`cash_holder`) until an admin receives it: the camp boss's cash is
+ * settled in the property's handover, an area manager's on its own row;
+ * cash an admin takes is with the company at once.
  * Money paid into the bank counts as revenue only once an admin finds it
  * in the account; one not found is sent back to the camp boss. A
  * receipt can keep a photo proving it was paid: the cash receipt or a
@@ -51,6 +53,12 @@ class RentalPayment extends Model
      * the account before the money counts as revenue.
      */
     public const BANK_METHODS = ['bank_transfer', 'card'];
+
+    /**
+     * Who can hold cash once it is taken (see User::cashHolder()). Cash
+     * from before this was recorded has none and is the camp boss's.
+     */
+    public const CASH_HOLDERS = ['camp_boss', 'area_manager', 'admin'];
 
     protected static function booted(): void
     {
@@ -91,6 +99,42 @@ class RentalPayment extends Model
     public function awaitsHandover(): bool
     {
         return $this->method === 'cash' && ! $this->isVoid() && $this->handed_over_at === null;
+    }
+
+    /**
+     * Whether this is cash the camp boss took, theirs to hand over in the
+     * property's cash handover: not an area manager's or an admin's.
+     */
+    public function isCampBossCash(): bool
+    {
+        return $this->method === 'cash' && ! in_array($this->cash_holder, ['area_manager', 'admin'], true);
+    }
+
+    /**
+     * Whether this is cash an area manager took and still holds, until an
+     * admin receives it from them.
+     */
+    public function isWithAreaManager(): bool
+    {
+        return $this->awaitsHandover() && $this->cash_holder === 'area_manager';
+    }
+
+    /**
+     * Keep only cash the camp boss took (see isCampBossCash()).
+     *
+     * @param  Builder<static>  $query
+     */
+    public static function whereCampBossCash(Builder $query): void
+    {
+        $query->where('method', 'cash')->where(fn (Builder $holder) => $holder->whereNull('cash_holder')->orWhere('cash_holder', 'camp_boss'));
+    }
+
+    /**
+     * An admin has the cash in hand: it is with the company from now on.
+     */
+    public function handOver(User $to): void
+    {
+        $this->forceFill(['handed_over_at' => now(), 'handed_over_to' => $to->id])->save();
     }
 
     /**

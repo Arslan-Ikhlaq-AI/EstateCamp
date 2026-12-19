@@ -13,6 +13,7 @@ import {
     ArrowDownLeftIcon,
     ArrowUpRightIcon,
     BanknoteIcon,
+    Building2Icon,
     CalendarClockIcon,
     CalendarRangeIcon,
     CircleAlertIcon,
@@ -87,7 +88,7 @@ function PeriodTotals({ totals, period, currency }) {
     );
 }
 
-export default function Index({ company, filters, period, facets, summary, periodTotals, statuses, cheques }) {
+export default function Index({ company, filters, period, facets, summary, periodTotals, statuses, banks, cheques }) {
     const { t, formatCurrency } = useTranslation();
     const title = t('leasing.cheques.title');
     const direction = filters?.direction?.length === 1 ? filters.direction[0] : null;
@@ -146,18 +147,21 @@ export default function Index({ company, filters, period, facets, summary, perio
                         facets={{
                             status: facets.status.map((option) => ({
                                 ...option,
-                                label: t(`leasing.cheques.status.${option.value}`),
+                                // Named as on a property's payments page: a client's cheque not yet in hand is "Not collected".
+                                label: t(`leasing.cheques.status.${option.value === 'pending' ? `pending_${direction ?? 'received'}` : option.value}`),
                                 icon: CHEQUE_STAGE_ICONS[option.value],
                             })),
                             due: facets.due.map((option) => ({ ...option, label: t(`leasing.cheques.due.${option.value}`), icon: DUE_ICONS[option.value] })),
                             purpose: facets.purpose.map((option) => ({ ...option, label: t(`leasing.cheques.purposes.${option.value}`), icon: PURPOSE_ICONS[option.value] })),
                             party: facets.party.map((option) => ({ ...option, icon: option.value.startsWith('landlord:') ? LandmarkIcon : UserIcon })),
+                            property: facets.property.map((option) => ({ ...option, icon: Building2Icon })),
                         }}
                         labels={{
                             status: t('leasing.cheques.filters.status'),
                             due: t('leasing.cheques.filters.due'),
                             purpose: t('leasing.cheques.filters.purpose'),
                             party: t('finance.cheques.party'),
+                            property: t('leasing.cheques.filters.property'),
                         }}
                         only={['cheques', 'facets', 'summary', 'periodTotals']}
                         period={period}
@@ -167,7 +171,7 @@ export default function Index({ company, filters, period, facets, summary, perio
                         searchPlaceholder={t('leasing.cheques.searchPlaceholder')}
                         empty={<ListEmpty icon={WalletCardsIcon} title={t('leasing.cheques.empty.title')} description={t('leasing.cheques.empty.description')} />}
                     >
-                        <ChequeSchedule cheques={cheques.data} currency={company.currency} statuses={statuses} showParty selectable />
+                        <ChequeSchedule cheques={cheques.data} currency={company.currency} statuses={statuses} banks={banks} showParty selectable quickSettle variant="sheet" />
                     </RecordList>
                 </>
             )}

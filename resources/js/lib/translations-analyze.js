@@ -55,6 +55,7 @@ export const analyze = {
             contract_rent: 'Client contracts',
             short_term: 'Short-term rentals',
             property_income: 'Property income',
+            extra_payments: 'Extra payments',
         },
         spending: {
             title: 'Where the money goes',
@@ -65,6 +66,7 @@ export const analyze = {
             bills: 'Maintenance bills',
             utilities: 'Electricity & water',
             others: 'Property expenses',
+            extra_paid_out: 'Paid out of extra payments',
             none: 'Nothing was paid out in this period.',
         },
         byProperty: {
@@ -166,6 +168,7 @@ export const analyze = {
             contract_rent: 'عقود العملاء',
             short_term: 'الإيجارات قصيرة الأجل',
             property_income: 'دخل العقار',
+            extra_payments: 'الدفعات الإضافية',
         },
         spending: {
             title: 'أين تذهب الأموال',
@@ -176,6 +179,7 @@ export const analyze = {
             bills: 'فواتير الصيانة',
             utilities: 'الكهرباء والماء',
             others: 'مصروفات العقار',
+            extra_paid_out: 'المدفوع من الدفعات الإضافية',
             none: 'لم يُدفع شيء في هذه الفترة.',
         },
         byProperty: {
