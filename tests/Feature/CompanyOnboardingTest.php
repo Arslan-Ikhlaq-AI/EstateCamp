@@ -8,10 +8,12 @@ use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
+use Illuminate\Foundation\Vite;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Vite as ViteFacade;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -314,4 +316,21 @@ test('emails a user their workspace, role and password, encrypted while it waits
         ->assertSeeInHtml('Sent to their own email')
         ->assertDontSeeInHtml('Keep this email private')
         ->assertSeeInText($company->workspaceUrl());
+});
+
+test('the list of preloaded files stays within the 8 KB Apache accepts in a header line', function () {
+    ViteFacade::swap(new class extends Vite
+    {
+        public function preloadedAssets(): array
+        {
+            return array_fill_keys(
+                array_map(fn (int $number) => "https://app.estatecamp.test/build/assets/a-long-component-name-{$number}-Brmxb6Pq.js", range(1, 200)),
+                ['rel="modulepreload"', 'as="script"'],
+            );
+        }
+    });
+
+    $link = $this->get(route('onboarding.create'))->assertOk()->headers->get('Link');
+
+    expect($link)->not->toBeEmpty()->and(strlen($link))->toBeLessThan(8000);
 });

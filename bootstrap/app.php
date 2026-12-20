@@ -23,7 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ActAsChosenCompany::class,
             EndFormerStaffSessions::class,
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // Apache refuses a header line over 8 KB, which the full list passes on pages with many scripts.
+            AddLinkHeadersForPreloadedAssets::using(30),
         ]);
 
         $middleware->alias(['permission' => AuthorizeByPermission::class]);
