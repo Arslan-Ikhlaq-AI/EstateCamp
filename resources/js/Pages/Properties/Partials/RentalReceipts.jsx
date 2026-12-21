@@ -2,6 +2,7 @@ import ActionDialog from '@/Components/ActionDialog';
 import DataTable from '@/Components/DataTable';
 import { METHOD_ICONS } from '@/Components/FinanceBadges';
 import { ToneBadge } from '@/Components/LeasingBadges';
+import Money, { MoneyText } from '@/Components/Money';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
@@ -42,7 +43,7 @@ function BankBadge({ receipt }) {
  * screenshot), with its reference and note, to look at or download.
  */
 function ProofDialog({ receipt, currency, onOpenChange }) {
-    const { t, formatCurrency, formatDate } = useTranslation();
+    const { t, formatDate } = useTranslation();
 
     return (
         <Dialog open onOpenChange={onOpenChange}>
@@ -50,9 +51,13 @@ function ProofDialog({ receipt, currency, onOpenChange }) {
                 <DialogHeader>
                     <DialogTitle>{t('propertyPayments.receipts.proof.title', { number: receipt.number })}</DialogTitle>
                     <DialogDescription>
-                        {[receipt.rental?.tenant?.name, formatDate(receipt.paidOn), formatCurrency(receipt.amount, currency), t(`leasing.methods.${receipt.method}`)]
-                            .filter(Boolean)
-                            .join(' · ')}
+                        <MoneyText
+                            whole
+                            currency={currency}
+                            text={(money) =>
+                                [receipt.rental?.tenant?.name, formatDate(receipt.paidOn), money(receipt.amount), t(`leasing.methods.${receipt.method}`)].filter(Boolean).join(' · ')
+                            }
+                        />
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex flex-wrap items-center gap-2">
@@ -97,7 +102,7 @@ function ProofDialog({ receipt, currency, onOpenChange }) {
  * it so the rental owes it again. An approved one can still be sent back.
  */
 function BankCheck({ receipt, currency }) {
-    const { t, formatCurrency } = useTranslation();
+    const { t } = useTranslation();
     const [isSendingBack, setIsSendingBack] = useState(false);
     const [isApproving, setIsApproving] = useState(false);
     const form = useForm({ reason: '' });
@@ -132,7 +137,7 @@ function BankCheck({ receipt, currency }) {
                 open={isSendingBack}
                 onOpenChange={setIsSendingBack}
                 title={t('propertyPayments.verify.sendBackTitle', { number: receipt.number })}
-                description={t('propertyPayments.verify.sendBackDescription', { amount: formatCurrency(receipt.amount, currency) })}
+                description={<MoneyText whole currency={currency} text={(money) => t('propertyPayments.verify.sendBackDescription', { amount: money(receipt.amount) })} />}
                 submitLabel={t('propertyPayments.verify.sendBack')}
                 onSubmit={sendBack}
                 processing={form.processing}
@@ -160,7 +165,7 @@ function BankCheck({ receipt, currency }) {
  * on its own row, after a check of who hands over how much.
  */
 function AreaManagerHandOver({ receipt, currency }) {
-    const { t, formatCurrency } = useTranslation();
+    const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const form = useForm({});
     const receive = () => form.post(route('rental-payments.hand-over', receipt.id), { preserveScroll: true, onSuccess: () => setIsOpen(false) });
@@ -175,10 +180,18 @@ function AreaManagerHandOver({ receipt, currency }) {
                 open={isOpen}
                 onOpenChange={setIsOpen}
                 title={t('propertyPayments.receipts.receiveCashTitle', { number: receipt.number })}
-                description={t('propertyPayments.receipts.receiveCashDescription', {
-                    amount: formatCurrency(receipt.amount, currency),
-                    name: receipt.receivedBy ?? t('propertyPayments.receipts.theAreaManager'),
-                })}
+                description={
+                    <MoneyText
+                        whole
+                        currency={currency}
+                        text={(money) =>
+                            t('propertyPayments.receipts.receiveCashDescription', {
+                                amount: money(receipt.amount),
+                                name: receipt.receivedBy ?? t('propertyPayments.receipts.theAreaManager'),
+                            })
+                        }
+                    />
+                }
                 submitLabel={t('propertyPayments.receipts.receiveCash')}
                 onSubmit={receive}
                 processing={form.processing}
@@ -204,7 +217,7 @@ function AreaManagerHandOver({ receipt, currency }) {
  * `empty` is what to say when there are none.
  */
 export default function RentalReceipts({ receipts, currency, showHandover = false, showBank = false, canCheck = false, canHandOver = false, empty }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const [proofOf, setProofOf] = useState(null);
 
     if (receipts.length === 0) {
@@ -330,7 +343,7 @@ export default function RentalReceipts({ receipts, currency, showHandover = fals
             id: 'amount',
             header: t('propertyPayments.sheet.amount'),
             align: 'end',
-            cell: (receipt) => <span className="font-semibold tabular-nums">{formatMoney(receipt.amount, currency)}</span>,
+            cell: (receipt) => <span className="font-semibold tabular-nums"><Money value={receipt.amount} currency={currency} /></span>,
         },
         ...(showsHandOver
             ? [
@@ -369,7 +382,7 @@ export default function RentalReceipts({ receipts, currency, showHandover = fals
                             <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.figures.receipts', { count: receipts.length })}</span>
                         </span>
                     ),
-                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                    amount: <span className="tabular-nums"><Money value={total} currency={currency} /></span>,
                 }}
             />
             {proofOf && <ProofDialog receipt={proofOf} currency={currency} onOpenChange={(open) => !open && setProofOf(null)} />}

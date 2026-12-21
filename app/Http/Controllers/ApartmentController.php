@@ -77,7 +77,8 @@ class ApartmentController extends Controller
         $property = Property::findOrFail($request->validated('property_id'));
 
         $apartment = new Apartment($this->apartmentAttributes($request));
-        $apartment->forceFill(['property_id' => $property->id, 'company_id' => $property->company_id])->save();
+        $apartment->forceFill(['property_id' => $property->id, 'company_id' => $property->company_id]);
+        $property->company->withinPlan(fn () => $apartment->save());
 
         return to_route('apartments.show', $apartment)
             ->with('success', "Apartment {$apartment->apartment_number} was added to {$property->name}.");
@@ -149,6 +150,7 @@ class ApartmentController extends Controller
 
         return [
             'currency' => $company->default_currency,
+            'unitAllowance' => $company->unitAllowance(),
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
             'layouts' => $this->unitLayouts($company, 'apartments'),
             'statuses' => Apartment::STATUSES,

@@ -123,7 +123,7 @@ test('builds a three-year contract\'s cheques from its payments a year, four in 
     Storage::disk('local')->assertExists($rent()->where('sequence', 1)->value('front_image_path'));
 });
 
-test('spreads a payment count that does not divide twelve as head leases do, invoicing the same periods', function () {
+test('splits a payment count that does not divide twelve into equal cheques, invoicing the same periods and amounts', function () {
     $this->actingAs($this->superAdmin)
         ->post(route('contracts.store'), chequeContractInput($this->alNoor, $this->apartment, ['payments_per_year' => 5, 'end_date' => '2028-10-31']))
         ->assertSessionHasNoErrors();
@@ -137,9 +137,24 @@ test('spreads a payment count that does not divide twelve as head leases do, inv
             '2026-11-01', '2027-01-01', '2027-03-01', '2027-06-01', '2027-08-01',
             '2027-11-01', '2028-01-01', '2028-03-01', '2028-06-01', '2028-08-01',
         ])
-        ->and($rent->take(5)->map(fn (Cheque $cheque) => (float) $cheque->amount)->all())->toBe([10400.0, 10400.0, 15600.0, 10400.0, 15600.0])
+        ->and($rent->map(fn (Cheque $cheque) => (float) $cheque->amount)->all())->toBe(array_fill(0, 10, 12480.0))
+        ->and($contract->invoices()->orderBy('period_start')->get()->map(fn ($invoice) => (float) $invoice->total)->all())->toBe(array_fill(0, 10, 12480.0))
         ->and($contract->invoices()->orderBy('period_start')->get()->map(fn ($invoice) => [$invoice->period_start->toDateString(), $invoice->period_end->toDateString()])->all())
         ->toBe($rent->map(fn (Cheque $cheque) => [$cheque->period_start->toDateString(), $cheque->period_end->toDateString()])->all());
+});
+
+test('keeps every cheque and invoice the same when the year does not divide exactly', function () {
+    $input = chequeContractInput($this->alNoor, $this->apartment, ['payments_per_year' => 7, 'end_date' => '2027-10-31', 'monthly_rent' => 250000]);
+    $other = Apartment::factory()->create(['property_id' => $this->alQuoz->id]);
+    $input['lines'][] = ['unit_type' => 'apartment', 'property_id' => $other->property_id, 'apartment_id' => $other->id];
+
+    $this->actingAs($this->superAdmin)->post(route('contracts.store'), $input)->assertSessionHasNoErrors();
+
+    $contract = storedContract();
+    $contract->invoiceThrough($contract->end_date);
+
+    expect($contract->cheques()->where('purpose', 'rent')->get()->map(fn (Cheque $cheque) => (float) $cheque->amount)->all())->toBe(array_fill(0, 7, 428571.43))
+        ->and($contract->invoices()->get()->map(fn ($invoice) => (float) $invoice->total)->all())->toBe(array_fill(0, 7, 428571.43));
 });
 
 test('takes one to twelve payments a year', function (mixed $count) {

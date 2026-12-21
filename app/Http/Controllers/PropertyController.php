@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ChecksPropertyCompliance;
 use App\Http\Controllers\Concerns\ReadsMonthlyRent;
+use App\Http\Controllers\Concerns\ReadsPropertyMoney;
 use App\Http\Requests\PropertyRequest;
 use App\Models\Apartment;
 use App\Models\Cheque;
@@ -40,7 +41,7 @@ use Inertia\Response;
 
 class PropertyController extends Controller
 {
-    use ChecksPropertyCompliance, ReadsMonthlyRent;
+    use ChecksPropertyCompliance, ReadsMonthlyRent, ReadsPropertyMoney;
 
     public const STATUSES = ['active', 'inactive', 'under_maintenance'];
 
@@ -115,7 +116,7 @@ class PropertyController extends Controller
     {
         $company = Company::findOrFail($request->user()->company_id);
 
-        [$property, $added] = DB::transaction(function () use ($request, $company) {
+        [$property, $added] = $company->withinPlan(function () use ($request, $company) {
             $property = $company->properties()->create($this->propertyAttributes($request, $company));
             $this->syncDocuments($property, $request, $this->syncLease($property, $request));
             $this->syncMeters($property, $request);
@@ -273,7 +274,7 @@ class PropertyController extends Controller
      */
     public function update(PropertyRequest $request, Property $property): RedirectResponse
     {
-        $counts = DB::transaction(function () use ($request, $property) {
+        $counts = $property->company->withinPlan(function () use ($request, $property) {
             $property->update($this->propertyAttributes($request, $property->company));
             $this->syncDocuments($property, $request, $this->syncLease($property, $request));
             Property::syncStatusWithLeases([$property->id]);
@@ -368,6 +369,7 @@ class PropertyController extends Controller
 
         return [
             'currency' => $company->default_currency,
+            'unitAllowance' => $company->unitAllowance(),
             'banks' => ChequeController::knownBanks($company),
             'landlords' => Landlord::query()
                 ->where('company_id', $companyId)
@@ -813,23 +815,23 @@ class PropertyController extends Controller
     }
 
     /**
-     * This month's rent at the property: the estimate, what came in and
-     * what is pending (as on the list), the estimate's part from contracts
+     * This month's rent at the property: what is due, what of it came in and
+     * is pending, and the standard rent (as on the list), its part from contracts
      * and from short-term rentals, and for a property rented under a
      * running lease what that lease costs a month: nothing while today falls in
      * the landlord's free months.
      *
-     * @return array{expected: float, received: float, pending: float, contracts: float, shortTerm: float, landlord: float|null, landlordFree: bool}
+     * @return array{estimated: float, received: float, pending: float, standard: float, standardPaid: float, contracts: float, shortTerm: float, landlord: float|null, landlordFree: bool}
      */
     private function rentStatement(Property $property, ?HeadLease $lease): array
     {
         $from = CarbonImmutable::today()->startOfMonth();
-        $running = $this->runningRent([$property->id], $from, $from->endOfMonth());
+        $standard = $this->standardRent($property->company, [$property->id], $from, $from->endOfMonth());
 
         return [
             ...$this->rentThisMonth($property->company, [$property->id])[$property->id],
-            'contracts' => round((float) ($running['contracts'][$property->id] ?? 0), 2),
-            'shortTerm' => round((float) ($running['shortTerm'][$property->id] ?? 0), 2),
+            'contracts' => $standard['contracts'][$property->id],
+            'shortTerm' => $standard['shortTerm'][$property->id],
             'landlord' => $lease?->status === 'active' ? ($lease->isRentFreeOn() ? 0.0 : round((float) $lease->annual_rent / 12, 2)) : null,
             'landlordFree' => $lease?->status === 'active' && $lease->isRentFreeOn(),
         ];

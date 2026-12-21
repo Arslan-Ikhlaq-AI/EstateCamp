@@ -2,6 +2,7 @@ import ActionDialog from '@/Components/ActionDialog';
 import DataTable from '@/Components/DataTable';
 import { EXPENSE_TYPE_ICONS, METHOD_ICONS, OtherPaymentStatusBadge } from '@/Components/FinanceBadges';
 import { SelectField, TextField } from '@/Components/FormFields';
+import Money, { MoneyText } from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -26,7 +27,7 @@ import { HandoverBadge } from './CashHandover';
  * Mark a payment paid: the day and how. It counts as money out from then.
  */
 function PayDialog({ payment, currency, methods, open, onOpenChange }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const form = useForm({ status: 'paid', date: todayIso(), method: methods.includes(payment.method) ? payment.method : methods[0] });
     const { data, setData, errors, processing } = form;
 
@@ -35,7 +36,7 @@ function PayDialog({ payment, currency, methods, open, onOpenChange }) {
             open={open}
             onOpenChange={onOpenChange}
             title={t('finance.otherPayments.pay.title', { number: payment.number })}
-            description={t('finance.otherPayments.pay.description', { amount: formatMoney(payment.amount, currency), name: payment.paidTo })}
+            description={<MoneyText currency={currency} text={(money) => t('finance.otherPayments.pay.description', { amount: money(payment.amount), name: payment.paidTo })} />}
             submitLabel={t('finance.otherPayments.pay.submit')}
             processing={processing}
             onSubmit={() => form.post(route('other-payments.status', payment.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
@@ -158,7 +159,7 @@ function PaymentActions({ payment, onOpen, readOnly = false }) {
  * whether the camp boss has settled it with an admin yet.
  */
 export default function OtherPaymentsPanel({ payments, currency, methods, readOnly = false }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const can = useCan();
     const [dialog, setDialog] = useState(null);
     const close = (open) => !open && setDialog(null);
@@ -257,7 +258,7 @@ export default function OtherPaymentsPanel({ payments, currency, methods, readOn
                         payment.status === 'cancelled' && 'font-normal text-muted-foreground line-through',
                     )}
                 >
-                    {formatMoney(payment.amount, currency)}
+                    <Money value={payment.amount} currency={currency} />
                 </span>
             ),
         },
@@ -287,7 +288,7 @@ export default function OtherPaymentsPanel({ payments, currency, methods, readOn
                             <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.figures.payments', { count: paid.length })}</span>
                         </span>
                     ),
-                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                    amount: <span className="tabular-nums"><Money value={total} currency={currency} /></span>,
                 }}
             />
 

@@ -13,7 +13,6 @@ use App\Models\User;
 use App\Models\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -44,6 +43,7 @@ class CompanyUserController extends Controller
                 ->get()
                 ->map(fn (User $user) => $this->summary($user, $editor)),
             'available' => count($this->availablePermissions($company)),
+            'userAllowance' => $company->userAllowance(),
         ]);
     }
 
@@ -60,6 +60,7 @@ class CompanyUserController extends Controller
 
         return Inertia::render('Configuration/AddUser', [
             'available' => count($this->availablePermissions($company)),
+            'userAllowance' => $company->userAllowance(),
             'roles' => $this->roles($editor, $company),
             'properties' => $this->properties($company),
             'modules' => $this->modules($company),
@@ -79,7 +80,7 @@ class CompanyUserController extends Controller
         $company = $this->currentCompany($request);
         $password = $request->validated('password');
 
-        $user = DB::transaction(function () use ($request, $company, $password): User {
+        $user = $company->withinPlan(function () use ($request, $company, $password): User {
             $user = new User;
             $user->forceFill([
                 'name' => $request->fullName(),
@@ -176,7 +177,7 @@ class CompanyUserController extends Controller
             $user->remember_token = Str::random(60);
         }
 
-        DB::transaction(function () use ($user, $request): void {
+        $this->currentCompany($request)->withinPlan(function () use ($user, $request): void {
             $user->save();
             $user->properties()->sync($request->campIds());
 
@@ -199,7 +200,7 @@ class CompanyUserController extends Controller
     public function updateActive(UserActiveRequest $request, User $user): RedirectResponse
     {
         $user->is_active = $request->boolean('is_active');
-        $user->save();
+        $this->currentCompany($request)->withinPlan(fn () => $user->save());
 
         return back()->with('success', $user->is_active
             ? "{$user->name} is active again and can sign in."
@@ -277,7 +278,8 @@ class CompanyUserController extends Controller
             $isCamp = array_key_exists($slug, UserRole::CAMP_ROLES);
             $permissions = array_intersect(User::expandPermissions(config("permissions.roles.{$slug}", [])), $available);
 
-            $staffRole = StaffMember::staffRoleFor($slug);
+            // A camp role is its own permissions alone (see User::defaultPermissions()).
+            $staffRole = $isCamp ? null : StaffMember::staffRoleFor($slug);
             $staffAccess = $staffRole === null ? null : ($staffRole->staff_access ?? 'self');
             $staffPages = $staffAccess === null ? [] : array_intersect(User::expandPermissions(config("permissions.staff_access.{$staffAccess}", [])), $available);
 

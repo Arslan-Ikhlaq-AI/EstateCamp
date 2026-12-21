@@ -19,7 +19,7 @@ import { BanknoteIcon, CalendarRangeIcon, CircleAlertIcon, DoorOpenIcon, FilePlu
 import { useState } from 'react';
 import DocumentFields from '../Properties/Partials/DocumentFields';
 import RentedSummary from './Partials/RentedSummary';
-import { evenShares, paymentRange, shareRent, sleepsTotal, standardTotal } from './Partials/rent';
+import { evenShares, paymentAmount, shareRent, sleepsTotal, standardTotal } from './Partials/rent';
 import UnitPicker from './Partials/UnitPicker';
 
 const emptyDocument = () => ({
@@ -159,13 +159,6 @@ function ContractOverview({ contract, currency }) {
 }
 
 /**
- * One amount, or the least and most a payment comes to when they differ.
- */
-function formatRange([least, most], formatMoney, currency) {
-    return least === most ? formatMoney(least, currency) : `${formatMoney(least, currency)} – ${formatMoney(most, currency)}`;
-}
-
-/**
  * What the contract comes to, from its rent shared between its lines.
  */
 function Summary({ data, lines, currency }) {
@@ -178,7 +171,7 @@ function Summary({ data, lines, currency }) {
         { label: t('leasing.contracts.form.summary.vat'), value: formatMoney(vat, currency) },
         {
             label: t('leasing.contracts.form.summary.perPayment', { count: Number(data.payments_per_year) }),
-            value: formatRange(paymentRange(monthly + vat, data.payments_per_year), formatMoney, currency),
+            value: formatMoney(paymentAmount(monthly + vat, data.payments_per_year), currency),
             strong: true,
         },
         { label: t('leasing.common.securityDeposit'), value: formatMoney(Number(data.security_deposit) || 0, currency) },
@@ -224,7 +217,7 @@ export default function Form({ contract, clientId, prepared = null, currency, cl
     const sleeps = sleepsTotal(data.lines, properties);
     const perYear = Number(data.payments_per_year) || 12;
     const monthlyRent = Number(data.monthly_rent) || 0;
-    const [leastPayment, mostPayment] = paymentRange(
+    const eachPayment = paymentAmount(
         pricedLines(data).reduce((sum, line) => sum + line.monthly_rate * (1 + (Number(line.vat_rate) || 0) / 100), 0),
         perYear,
     );
@@ -329,7 +322,7 @@ export default function Form({ contract, clientId, prepared = null, currency, cl
                             value={data.payments_per_year}
                             onChange={(value) => setData('payments_per_year', value)}
                             options={paymentsPerYear}
-                            perCheque={leastPayment === mostPayment ? leastPayment : undefined}
+                            perCheque={eachPayment}
                             currency={currency}
                             error={errors.payments_per_year}
                             className="sm:col-span-2"
@@ -411,7 +404,7 @@ export default function Form({ contract, clientId, prepared = null, currency, cl
                                 <dt className="text-muted-foreground">
                                     {t('leasing.contracts.form.rent.perCheque')} · {t('leasing.contracts.form.rent.cheques', { count: perYear })}
                                 </dt>
-                                <dd className="font-semibold tabular-nums">{formatRange(paymentRange(monthlyRent, perYear), formatMoney, currency)}</dd>
+                                <dd className="font-semibold tabular-nums">{formatMoney(paymentAmount(monthlyRent, perYear), currency)}</dd>
                             </div>
                         </dl>
                         {rentTyped && standard !== null && standard !== monthlyRent && (

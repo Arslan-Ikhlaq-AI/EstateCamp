@@ -7,7 +7,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { InputGroup, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeftIcon, CircleCheckIcon, MailIcon } from 'lucide-react';
+import { ArrowLeftIcon, CircleCheckIcon, KeyRoundIcon, MailIcon } from 'lucide-react';
 
 export default function ForgotPassword({ status }) {
     const { data, setData, post, processing, errors, clearErrors } = useForm({
@@ -24,8 +24,9 @@ export default function ForgotPassword({ status }) {
         <AuthLayout>
             <Head title="Forgot password" />
 
-            <form onSubmit={submit} noValidate aria-busy={processing} className="flex flex-col gap-8">
+            <form onSubmit={submit} noValidate aria-busy={processing} className="flex flex-col gap-6">
                 <AuthHeader
+                    icon={KeyRoundIcon}
                     title="Forgot your"
                     highlight="password?"
                     description="Enter the email address on your account and we'll send you a link to choose a new one."
@@ -41,7 +42,7 @@ export default function ForgotPassword({ status }) {
                 <FieldGroup>
                     <Field data-invalid={errors.email ? true : undefined}>
                         <FieldLabel htmlFor="email">Email address</FieldLabel>
-                        <InputGroup className="h-11">
+                        <InputGroup className="h-12">
                             <InputGroupInput
                                 id="email"
                                 name="email"
@@ -64,7 +65,7 @@ export default function ForgotPassword({ status }) {
                     </Field>
 
                     <Field>
-                        <Button type="submit" variant="brand" size="lg" className="h-11 w-full" disabled={processing}>
+                        <Button type="submit" variant="brand" size="lg" className="h-12 w-full" disabled={processing}>
                             {processing && <Spinner data-icon="inline-start" />}
                             {processing ? 'Sending link…' : 'Email me a reset link'}
                         </Button>

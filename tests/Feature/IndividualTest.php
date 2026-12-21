@@ -34,14 +34,14 @@ test('lists the people who rent, renting ones first, with their rooms and the re
             ->where('individuals.total', 2)
             ->where('individuals.data.0.name', 'Grace Wanjiru')
             ->where('individuals.data.0.rentals.0.number', $this->rental->rental_number)
-            ->where('individuals.data.0.rooms', 2)
+            ->where('individuals.data.0.units', 2)
             ->where('individuals.data.0.monthlyRent', 1800)
             ->where('individuals.data.0.owed', 1800)
             ->where('individuals.data.0.standing', 'overdue')
             ->where('individuals.data.1.name', 'Aaron Mensah')
             ->where('individuals.data.1.rentals', [])
             ->where('individuals.data.1.standing', null)
-            ->where('summary', ['individuals' => 2, 'renting' => 1, 'rooms' => 2, 'monthlyRent' => 1800, 'owed' => ['amount' => 1800, 'count' => 1, 'overdue' => 1]])
+            ->where('summary', ['individuals' => 2, 'renting' => 1, 'units' => 2, 'monthlyRent' => 1800, 'owed' => ['amount' => 1800, 'count' => 1, 'overdue' => 1]])
         );
 });
 

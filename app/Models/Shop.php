@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\LimitedToCamps;
 use App\Models\Concerns\RentedUnderContracts;
+use App\Models\Concerns\ShowsOccupancyAsStatus;
 use Database\Factories\ShopFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,7 +28,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Shop extends Model
 {
     /** @use HasFactory<ShopFactory> */
-    use HasFactory, LimitedToCamps, RentedUnderContracts, SoftDeletes;
+    use HasFactory, LimitedToCamps, RentedUnderContracts, ShowsOccupancyAsStatus, SoftDeletes;
 
     public const STATUSES = ['vacant', 'occupied', 'reserved', 'under_maintenance', 'inactive'];
 

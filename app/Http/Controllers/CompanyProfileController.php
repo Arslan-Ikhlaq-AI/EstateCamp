@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CompanyProfileRequest;
+use App\Models\AssistantQuestion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -49,6 +50,13 @@ class CompanyProfileController extends Controller
                 'clients' => $company->clients()->count(),
                 'contracts' => $company->contracts()->where('status', 'active')->count(),
                 'users' => $company->users()->count(),
+            ],
+            'plan' => $company->plan === null ? null : [
+                'name' => $company->planName(),
+                'endsOn' => $company->plan_ends_on?->toDateString(),
+                'units' => ['used' => $company->unitCount(), 'limit' => $company->unit_limit],
+                'users' => ['used' => $company->managerCount(), 'limit' => $company->user_limit],
+                'aiQuestions' => AssistantQuestion::dailyLimit($company),
             ],
             'currencies' => array_values(array_unique([...self::CURRENCIES, $company->default_currency])),
             'timezones' => array_values(array_unique([...self::TIMEZONES, $company->timezone])),

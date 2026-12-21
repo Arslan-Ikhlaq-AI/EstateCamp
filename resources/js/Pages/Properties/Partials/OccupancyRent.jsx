@@ -141,16 +141,18 @@ function Occupancy({ property }) {
 }
 
 /**
- * This month's rent: the estimate as the headline with how much of it came
- * in, where it comes from, what was received and is pending, and for a
- * leased property the lease's rent a month and what is left after it.
+ * This month's rent: what is due as the headline with how much of it came
+ * in, what was received and is pending, then the standard rent, where it
+ * comes from, and for a leased property the lease's rent a month and what
+ * is left of the standard rent after it.
  */
 function Rent({ rent, currency }) {
     const { t, locale, formatCurrency, formatPercent } = useTranslation();
     const isDrawn = useDrawn();
-    const share = rent.expected > 0 ? Math.min(100, (rent.received / rent.expected) * 100) : null;
+    const share = rent.estimated > 0 ? Math.min(100, (rent.received / rent.estimated) * 100) : null;
     const month = new Intl.DateTimeFormat(LOCALES[locale].intl, { month: 'long' }).format(new Date());
-    const left = rent.landlord === null ? null : rent.expected - rent.landlord;
+    const paidShare = rent.standard > 0 ? Math.min(100, (rent.standardPaid / rent.standard) * 100) : null;
+    const left = rent.landlord === null ? null : rent.standard - rent.landlord;
 
     return (
         <section aria-labelledby="rent-heading" className="flex min-w-0 flex-col gap-4">
@@ -159,7 +161,7 @@ function Rent({ rent, currency }) {
             </Kicker>
             <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
-                    <p className="font-heading text-[1.75rem] leading-tight font-extrabold tracking-tight break-words tabular-nums">{formatCurrency(rent.expected, currency)}</p>
+                    <p className="font-heading text-[1.75rem] leading-tight font-extrabold tracking-tight break-words tabular-nums">{formatCurrency(rent.estimated, currency)}</p>
                     <p className="text-sm text-muted-foreground">{t('propertyShow.rent.estimated')}</p>
                 </div>
                 {share !== null && (
@@ -180,8 +182,6 @@ function Rent({ rent, currency }) {
                 />
             </div>
             <dl className="flex flex-col divide-y divide-border/70">
-                <StatementLine label={t('propertyShow.rent.fromContracts')} value={formatCurrency(rent.contracts, currency)} />
-                <StatementLine label={t('propertyShow.rent.fromShortTerm')} value={formatCurrency(rent.shortTerm, currency)} />
                 <StatementLine label={t('properties.columns.received')} value={formatCurrency(rent.received, currency)} swatch="bg-success" className="text-success" />
                 <StatementLine
                     label={t('properties.columns.pending')}
@@ -189,6 +189,13 @@ function Rent({ rent, currency }) {
                     swatch="bg-gold"
                     className={rent.pending > 0 ? 'text-gold-ink' : 'text-muted-foreground'}
                 />
+                <StatementLine
+                    label={paidShare === null ? t('properties.columns.standard') : `${t('properties.columns.standard')} · ${t('properties.rent.paidShare', { percent: formatPercent(paidShare) })}`}
+                    value={formatCurrency(rent.standard, currency)}
+                    strong
+                />
+                <StatementLine label={t('propertyShow.rent.fromContracts')} value={formatCurrency(rent.contracts, currency)} />
+                <StatementLine label={t('propertyShow.rent.fromShortTerm')} value={formatCurrency(rent.shortTerm, currency)} />
                 {left !== null && (
                     <>
                         <StatementLine

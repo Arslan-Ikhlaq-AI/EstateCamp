@@ -1,25 +1,27 @@
 import KpiCard from '@/Components/KpiCard';
+import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { BanknoteIcon, HandCoinsIcon, HourglassIcon, PercentIcon } from 'lucide-react';
 
 /**
  * The dashboard's headline figures, each linking to the page behind it:
- * occupancy and, for those who may see the properties (`rent`), this month's
- * rent of all of them: estimated, received and outstanding. The property
- * list shows the same three for each property.
+ * occupancy of all rooms, shops and apartments and, for those who may see the properties (`rent`), this month's
+ * rent of all of them: what is due, with the standard rent under it, what of
+ * it was received and what is outstanding. The property list shows the same
+ * for each property.
  */
 export default function KpiCards({ summary, rent, currency }) {
     const { t, formatPercent, formatCurrency } = useTranslation();
-    const occupancy = summary.roomOccupancy;
+    const can = useCan();
+    const occupancy = summary.unitOccupancy;
     const money = (value) => formatCurrency(value, currency);
-    // Not received ÷ expected: a cheque for several months can bring in more than the month's rent.
-    const coveredShare = rent && rent.expected > 0 ? ((rent.expected - rent.pending) / rent.expected) * 100 : null;
+    const coveredShare = rent && rent.estimated > 0 ? (rent.received / rent.estimated) * 100 : null;
 
     return (
         <section aria-label={t('dashboard.title')} className={cn('grid grid-cols-2 gap-3 sm:gap-4', rent && 'xl:grid-cols-4')}>
             <KpiCard
-                href={route('rooms.index')}
+                href={route(can('properties.view') ? 'properties.index' : 'rooms.index')}
                 icon={PercentIcon}
                 tone="royal"
                 label={t('dashboard.kpi.occupancy')}
@@ -34,8 +36,8 @@ export default function KpiCards({ summary, rent, currency }) {
                         icon={BanknoteIcon}
                         tone="violet"
                         label={t('dashboard.kpi.estimated')}
-                        value={money(rent.expected)}
-                        detail={t('dashboard.kpi.estimatedDetail', { count: summary.properties })}
+                        value={money(rent.estimated)}
+                        detail={t('dashboard.kpi.estimatedDetail', { amount: money(rent.standard) })}
                     />
                     <KpiCard
                         href={route('properties.index')}

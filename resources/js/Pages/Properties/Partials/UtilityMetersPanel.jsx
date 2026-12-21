@@ -1,6 +1,7 @@
 import DataTable from '@/Components/DataTable';
 import { METHOD_ICONS } from '@/Components/FinanceBadges';
 import { ToneBadge } from '@/Components/LeasingBadges';
+import Money from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
@@ -111,7 +112,7 @@ export default function UtilityMetersPanel({ rows, currency, methods, today, rea
  * total paid is underneath.
  */
 export function MeterBillsSheet({ rows, currency, methods, bills, readOnly = false }) {
-    const { t, locale, formatMoney } = useTranslation();
+    const { t, locale } = useTranslation();
     const can = useCan();
     const canPay = !readOnly && can('utility_bills.pay');
     const { draftOf, patch, errors, busy } = bills;
@@ -269,7 +270,7 @@ export function MeterBillsSheet({ rows, currency, methods, bills, readOnly = fal
             className: 'py-1.5',
             cell: (row) => {
                 if (row.bill) {
-                    return <span className="font-semibold tabular-nums">{formatMoney(row.bill.amount, currency)}</span>;
+                    return <span className="font-semibold tabular-nums"><Money value={row.bill.amount} currency={currency} /></span>;
                 }
 
                 if (!canPay) {
@@ -369,7 +370,7 @@ export function MeterBillsSheet({ rows, currency, methods, bills, readOnly = fal
                             <span className="text-xs font-normal text-muted-foreground">{t('propertyMeters.billsPaid', { count: paid.length, total: rows.length })}</span>
                         </span>
                     ),
-                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                    amount: <span className="tabular-nums"><Money value={total} currency={currency} /></span>,
                 }}
             />
         </div>

@@ -38,10 +38,10 @@ export function PersonAvatar({ name, isOwner = false, className }) {
 }
 
 /**
- * Step 2: the super admin first, then any staff members with their role.
+ * Step 3: the super admin first, then any staff members with their role.
  * Staff can be added once the super admin's details are filled in.
  */
-export default function TeamStep({ form, bind, roles, maxTeam, onAddMember, onRemoveMember }) {
+export default function TeamStep({ form, bind, roles, maxTeam, plan, onAddMember, onRemoveMember }) {
     const { team } = form.data;
     const roleItems = roles.map((role) => ({ value: role.value, label: role.name }));
     const adminEmail = bind('admin_email');
@@ -65,12 +65,12 @@ export default function TeamStep({ form, bind, roles, maxTeam, onAddMember, onRe
     };
 
     return (
-        <div className="flex flex-col gap-10">
+        <div className="flex flex-col gap-5">
             <FieldSection
                 icon={CrownIcon}
                 title="Super admin"
                 description="Usually you. Has full access."
-                tone="gold"
+                tone="amber"
             >
                 <div className="grid gap-5 sm:grid-cols-2">
                     <IconField {...bind('admin_name')} label="Full name" icon={UserRoundIcon} autoComplete="name" placeholder="Alex Morgan" />
@@ -102,7 +102,7 @@ export default function TeamStep({ form, bind, roles, maxTeam, onAddMember, onRe
                 </div>
             </FieldSection>
 
-            <FieldSection icon={UsersRoundIcon} title="Staff members" description={`Optional. Up to ${maxTeam} now, more later.`} className="border-t pt-8">
+            <FieldSection icon={UsersRoundIcon} title="Staff members" description={plan.users !== null && maxTeam === plan.users - 1 ? `Optional. Up to ${maxTeam} on the ${plan.name} plan.` : `Optional. Up to ${maxTeam} now, more later.`} tone="violet">
                 {team.length > 0 && (
                     <ol className="flex flex-col divide-y">
                         {team.map((member, index) => (
@@ -144,11 +144,11 @@ export default function TeamStep({ form, bind, roles, maxTeam, onAddMember, onRe
                 )}
 
                 {team.length < maxTeam && (
-                    <Button type="button" variant="outline" className="h-11 border-dashed" onClick={onAddMember} disabled={!isAdminReady}>
+                    <Button type="button" variant="outline" className="h-12 rounded-xl border-[1.5px] border-dashed border-brand-blue/35 bg-blue-50/50 text-brand-royal" onClick={onAddMember} disabled={!isAdminReady}>
                         <UserPlusIcon data-icon="inline-start" /> {team.length === 0 ? 'Add a staff member' : 'Add another staff member'}
                     </Button>
                 )}
-                {!isAdminReady && <p className="text-center text-[0.8125rem] text-muted-foreground">Fill in the super admin first.</p>}
+                {!isAdminReady && <p className="text-center text-[0.8125rem] text-slate-600">Fill in the super admin first.</p>}
                 {form.errors.team && <p className="text-sm text-destructive">{form.errors.team}</p>}
             </FieldSection>
         </div>

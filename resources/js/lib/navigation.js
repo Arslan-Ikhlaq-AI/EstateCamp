@@ -74,6 +74,7 @@ import { usePage } from '@inertiajs/react';
  * route or on any route in `activeFor` (such as its add and edit pages). It
  * shows to users with its `permission` (one of them, when a list), the
  * permission the server asks for on its route (see config/permissions.php);
+ * `hiddenWith` hides a link from users with that permission;
  * `adminOnly` links show only to platform admins and `ability` marks the
  * links that need no permission (see canOpen). Links sharing a `heading` are
  * grouped under it in the sidebar.
@@ -97,6 +98,14 @@ export const navigation = [
                 icon: ChartNoAxesCombinedIcon,
                 routeName: 'analyze',
                 permission: 'analyze.view',
+            },
+            // Asked from the dashboard; someone without the dashboard opens it here.
+            {
+                title: 'nav.assistant',
+                icon: BotIcon,
+                routeName: 'assistant',
+                permission: 'assistant.view',
+                hiddenWith: 'dashboard.view',
             },
         ],
     },
@@ -152,9 +161,8 @@ export const navigation = [
                 icon: WalletIcon,
                 children: [
                     { title: 'nav.paymentsOverview', icon: ChartPieIcon, routeName: 'payments.overview', permission: 'payments_overview.view' },
-                    { title: 'nav.allCheques', icon: WalletCardsIcon, routeName: 'cheques.index', permission: 'cheques.view' },
-                    { title: 'nav.vat', icon: PercentIcon, routeName: 'vat.index', permission: 'vat.view' },
                     { title: 'nav.overallPayments', icon: LayoutGridIcon, routeName: 'property-payments.overall', permission: 'property_payments.view' },
+                    { title: 'nav.allCheques', icon: WalletCardsIcon, routeName: 'cheques.index', permission: 'cheques.view' },
                     {
                         title: 'nav.payRent',
                         icon: BanknoteIcon,
@@ -193,6 +201,7 @@ export const navigation = [
                             { title: 'nav.extraIncome', icon: BadgePercentIcon, routeName: 'extra-incomes.index', activeFor: ['extra-incomes.*'], permission: 'extra_income.view' },
                         ],
                     },
+                    { title: 'nav.vat', icon: PercentIcon, routeName: 'vat.index', permission: 'vat.view' },
                 ],
             },
             {
@@ -226,21 +235,15 @@ export const navigation = [
                 icon: ChartColumnBigIcon,
                 children: [
                     { title: 'nav.reportSummary', icon: PresentationIcon, routeName: 'reports.summary', permission: 'report_summary.view' },
-                    { title: 'nav.reportOccupancy', icon: BedDoubleIcon, routeName: 'reports.occupancy', permission: 'report_occupancy.view' },
-                    { title: 'nav.reportMaintenance', icon: WrenchIcon, routeName: 'reports.maintenance', permission: 'report_maintenance.view' },
+                    { title: 'nav.reportPayments', icon: HandCoinsIcon, routeName: 'reports.payments', permission: 'report_payments.view' },
+                    { title: 'nav.reportStandard', icon: CalendarRangeIcon, routeName: 'reports.standard', permission: 'report_standard.view' },
+                    { title: 'nav.reportIncome', icon: ScaleIcon, routeName: 'reports.income', permission: 'report_income.view' },
                     { title: 'nav.reportContracts', icon: FileSignatureIcon, routeName: 'reports.contracts', permission: 'report_contracts.view' },
-                    {
-                        title: 'nav.payments',
-                        icon: WalletIcon,
-                        children: [
-                            { title: 'nav.reportPayments', icon: HandCoinsIcon, routeName: 'reports.payments', permission: 'report_payments.view' },
-                            { title: 'nav.reportReceivables', icon: HourglassIcon, routeName: 'reports.receivables', permission: 'report_receivables.view' },
-                            { title: 'nav.reportIncome', icon: ScaleIcon, routeName: 'reports.income', permission: 'report_income.view' },
-                            { title: 'nav.reportStandard', icon: CalendarRangeIcon, routeName: 'reports.standard', permission: 'report_standard.view' },
-                            { title: 'nav.reportVat', icon: PercentIcon, routeName: 'reports.vat', permission: 'report_vat.view' },
-                            { title: 'nav.reportSalaries', icon: WalletIcon, routeName: 'reports.salaries', permission: 'report_salaries.view' },
-                        ],
-                    },
+                    { title: 'nav.reportOccupancy', icon: BedDoubleIcon, routeName: 'reports.occupancy', permission: 'report_occupancy.view' },
+                    { title: 'nav.reportReceivables', icon: HourglassIcon, routeName: 'reports.receivables', permission: 'report_receivables.view' },
+                    { title: 'nav.reportSalaries', icon: WalletIcon, routeName: 'reports.salaries', permission: 'report_salaries.view' },
+                    { title: 'nav.reportVat', icon: PercentIcon, routeName: 'reports.vat', permission: 'report_vat.view' },
+                    { title: 'nav.reportMaintenance', icon: WrenchIcon, routeName: 'reports.maintenance', permission: 'report_maintenance.view' },
                 ],
             },
             {
@@ -307,7 +310,7 @@ export const createActions = [
  * otherwise whoever has its `permission` (any of them, when a list). A link
  * with none of these is offered to no one.
  *
- * @param {{ permission?: string | string[], ability?: string, adminOnly?: boolean }} link
+ * @param {{ permission?: string | string[], hiddenWith?: string, ability?: string, adminOnly?: boolean }} link
  * @param {{ can: (...permissions: string[]) => boolean, access: { self: boolean } | null, isAdmin: boolean }} user
  */
 export function canOpen(link, { can, access, isAdmin }) {
@@ -317,6 +320,10 @@ export function canOpen(link, { can, access, isAdmin }) {
 
     if (link.adminOnly) {
         return isAdmin;
+    }
+
+    if (link.hiddenWith && can(link.hiddenWith)) {
+        return false;
     }
 
     if (link.ability === 'any') {

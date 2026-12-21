@@ -77,6 +77,8 @@ return [
         'contract_notices' => ['with' => ['contract_id'], 'same' => ['contract_id'], 'token' => 'token'],
         'room_rentals' => ['group' => 'contracts', 'during' => ['start_date', 'moved_out_on'], 'same' => ['client_id', 'property_id', 'start_date'], 'number' => ['rental_number']],
         'room_rental_rooms' => ['with' => ['room_rental_id'], 'set' => 'room_rental_id', 'match' => [['room_rental_id', 'room_id']]],
+        'room_rental_apartments' => ['with' => ['room_rental_id'], 'set' => 'room_rental_id', 'match' => [['room_rental_id', 'apartment_id']]],
+        'room_rental_shops' => ['with' => ['room_rental_id'], 'set' => 'room_rental_id', 'match' => [['room_rental_id', 'shop_id']]],
         'occupants' => ['group' => 'clients', 'with' => ['contract_id', 'room_rental_id'], 'same' => ['full_name', 'contract_id', 'room_rental_id']],
 
         'maintenance_contracts' => ['group' => 'contracts', 'during' => ['start_date', 'end_date'], 'loose' => ['renewed_from_id'], 'same' => ['property_id', 'service', 'start_date'], 'number' => ['contract_number'], 'files' => ['document_path' => $private('amcs')]],

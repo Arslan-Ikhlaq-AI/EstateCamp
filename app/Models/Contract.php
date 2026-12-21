@@ -27,8 +27,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * A client renting from the operator. What is rented, and at what rate,
  * lives in its ContractLines. The client pays `payments_per_year` times in
- * each contract year (one to twelve, spread as a head lease's are), by a
- * cheque per payment period; clearing a cheque settles that period's
+ * each contract year (one to twelve, spread as a head lease's are), in
+ * equal amounts, by a cheque per payment period; clearing a cheque settles that period's
  * invoice. The commission and security deposit are extra payments,
  * kept apart from the rent, its invoices and its cheques.
  *
@@ -224,12 +224,90 @@ class Contract extends Model
     }
 
     /**
-     * What the period's invoice should come to: each line running in it,
-     * pro-rated by month at its rate, with its VAT.
+     * What the period's invoice should come to: each line's rent for it
+     * (see paymentRents()), with its VAT.
      */
     public function plannedChequeAmount(CarbonImmutable $from, CarbonImmutable $to): float
     {
-        return round(array_sum($this->rentBetween($this->lines, $from, $to)), 2);
+        $total = 0.0;
+
+        foreach ($this->paymentRents($from, $to) as $key => $amount) {
+            $total += $amount + round($amount * (float) $this->lines[$key]->vat_rate / 100, 2);
+        }
+
+        return round($total, 2);
+    }
+
+    /**
+     * The payment periods of the contract year `$from` to `$to` is one of,
+     * when the year's rent is split equally between them: a count that does
+     * not divide twelve has periods of unequal months (two or three for five
+     * a year), but its payments are still equal. Empty when each payment is
+     * simply the rent of its own months.
+     *
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable}>
+     */
+    private function paymentsSharingYear(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        if (12 % $this->payments_per_year === 0) {
+            return [];
+        }
+
+        foreach (array_chunk($this->chequePeriods(), $this->payments_per_year) as $periods) {
+            foreach ($periods as [$start, $end]) {
+                if ($start->isSameDay($from) && $end->isSameDay($to)) {
+                    return $periods;
+                }
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * The rent of each line running in the payment for `$from` to `$to`, by
+     * its key in `lines`: an equal share of its rent for the year when the
+     * year's payments split it, otherwise its rent for those months. Shares
+     * are rounded as a running total, so the payment is the year's rent
+     * divided by its payments to the fils, and every payment is the same.
+     *
+     * @return array<int, float>
+     */
+    private function paymentRents(CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $sharing = $this->paymentsSharingYear($from, $to);
+        $rents = [];
+        $running = 0.0;
+
+        foreach ($this->lines as $key => $line) {
+            if ($line->start_date->gt($to) || $line->end_date->lt($from)) {
+                continue;
+            }
+
+            if ($sharing === []) {
+                $rents[$key] = $this->lineRent($line, $from, $to);
+
+                continue;
+            }
+
+            $payments = count(array_filter($sharing, fn (array $period) => $line->start_date->lte($period[1]) && $line->end_date->gte($period[0])));
+            $before = round($running, 2);
+            $running += $this->lineRent($line, $sharing[0][0], $sharing[count($sharing) - 1][1]) / $payments;
+            $rents[$key] = round(round($running, 2) - $before, 2);
+        }
+
+        return $rents;
+    }
+
+    /**
+     * A line's rent from `$from` to `$to`, pro-rated by month for the part it runs.
+     */
+    private function lineRent(ContractLine $line, CarbonImmutable $from, CarbonImmutable $to): float
+    {
+        $lineFrom = $line->start_date->gt($from) ? $line->start_date->toImmutable() : $from;
+        $lineTo = $line->end_date->lt($to) ? $line->end_date->toImmutable() : $to;
+
+        return $lineFrom->gt($lineTo) ? 0.0 : round((float) $line->monthly_rate * $lineFrom->floatDiffInMonths($lineTo->addDay()), 2);
     }
 
     /**
@@ -244,14 +322,7 @@ class Contract extends Model
         $vat = 0.0;
 
         foreach ($lines as $line) {
-            $lineFrom = $line->start_date->gt($from) ? $line->start_date->toImmutable() : $from;
-            $lineTo = $line->end_date->lt($to) ? $line->end_date->toImmutable() : $to;
-
-            if ($lineFrom->gt($lineTo)) {
-                continue;
-            }
-
-            $amount = round((float) $line->monthly_rate * $lineFrom->floatDiffInMonths($lineTo->addDay()), 2);
+            $amount = $this->lineRent($line, $from, $to);
             $rent += $amount;
             $vat += round($amount * (float) $line->vat_rate / 100, 2);
         }
@@ -594,9 +665,9 @@ class Contract extends Model
     }
 
     /**
-     * Invoice the next billing period. Each line is charged for the part of the
-     * period it runs, pro-rated by month, at its own rate and VAT. Returns null
-     * when the whole term is already invoiced.
+     * Invoice the next billing period. Each line is charged its rent for the
+     * period (see paymentRents()), at its own rate and VAT. Returns
+     * null when the whole term is already invoiced.
      *
      * @throws ValidationException When the contract is not active.
      */
@@ -620,15 +691,10 @@ class Contract extends Model
         return DB::transaction(function () use ($periodStart, $periodEnd, $issued) {
             $items = [];
 
-            foreach ($this->lines as $line) {
+            foreach ($this->paymentRents($periodStart, $periodEnd) as $key => $amount) {
+                $line = $this->lines[$key];
                 $from = $line->start_date->gt($periodStart) ? $line->start_date->toImmutable() : $periodStart;
                 $to = $line->end_date->lt($periodEnd) ? $line->end_date->toImmutable() : $periodEnd;
-
-                if ($from->gt($to)) {
-                    continue;
-                }
-
-                $amount = round((float) $line->monthly_rate * $from->floatDiffInMonths($to->addDay()), 2);
 
                 $items[] = [
                     'contract_line_id' => $line->id,
@@ -868,8 +934,8 @@ class Contract extends Model
      * Move the client from one unit to another of the same kind: every line
      * still on `$from` now rents `$to` at the same rate. Lines that already
      * ended stay on `$from`. `$to` is priced at the line's rate, `$from`
-     * goes back to vacant when no other contract holds it, and both
-     * rooms recount whether they are occupied.
+     * and both
+     * units recount whether they are let.
      */
     public function moveUnit(Room|Apartment|Shop $from, Room|Apartment|Shop $to): void
     {
@@ -881,21 +947,8 @@ class Contract extends Model
                 $line->priceUnit();
             }
 
-            $isHeldByAnother = ContractLine::query()
-                ->where($column, $from->id)
-                ->whereDate('end_date', '>=', today())
-                ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('status', ['draft', 'active']))
-                ->exists();
-
-            if (! $from instanceof Room && ! $isHeldByAnother && in_array($from->status, ['occupied', 'reserved'], true)) {
-                $from->update(['status' => 'vacant']);
-            }
-
             $this->syncUnitStatuses();
-
-            if ($from instanceof Room) {
-                $from->recalculateOccupancy();
-            }
+            $from->recalculateOccupancy();
         });
     }
 
@@ -912,38 +965,15 @@ class Contract extends Model
     }
 
     /**
-     * Set each apartment and shop on the contract to what the contract means
-     * for it today: occupied while a running line covers today, reserved for a
-     * draft or a line that starts later, vacant once the contract is over and
-     * no other live contract holds it. Units under maintenance or inactive are
-     * left alone. Its rooms recount whether they are occupied.
+     * Recount whether each unit on the contract is let: whether its rooms
+     * are occupied, and the status of its apartments and shops.
      */
     public function syncUnitStatuses(): void
     {
-        $today = today();
-        $lines = $this->lines()->with(['apartment', 'shop'])->get();
-
-        foreach ($lines as $line) {
-            $unit = $line->apartment ?? $line->shop;
-
-            if ($unit === null || ! in_array($unit->status, ['vacant', 'occupied', 'reserved'], true)) {
-                continue;
-            }
-
-            $status = match (true) {
-                $this->status === 'active' && $line->covers($today) => 'occupied',
-                $this->status === 'draft', $this->status === 'active' && $line->start_date->gt($today) => 'reserved',
-                default => 'vacant',
-            };
-
-            if ($status === 'vacant' && $line->unitHeldByAnotherContract()) {
-                continue;
-            }
-
-            $unit->update(['status' => $status]);
-        }
-
-        Room::query()->whereKey($lines->pluck('room_id')->filter()->unique())->get()->each->recalculateOccupancy();
+        $this->lines()->with(['room', 'apartment', 'shop'])->get()
+            ->map(fn (ContractLine $line) => $line->room ?? $line->apartment ?? $line->shop)
+            ->filter()
+            ->each(fn (Room|Apartment|Shop $unit) => $unit->recalculateOccupancy());
     }
 
     /**

@@ -10,7 +10,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Lets another AI app in at /mcp with a key made for it on ECScout's page,
  * as long as the one who made it may still use ECScout: switching off the
- * user, their permission or the company's ECScout stops their keys too.
+ * user, their permission or the company's ECScout stops their keys too, and
+ * so does the end of the company's plan.
  */
 class AllowAssistantKey
 {
@@ -34,6 +35,7 @@ class AllowAssistantKey
                 && $key->can(self::ABILITY)
                 && $user->is_active !== false
                 && ! $user->staffMember?->signInHasEnded()
+                && ! $user->planHasExpired()
                 && $user->hasPermission('assistant.view'),
             Response::HTTP_FORBIDDEN,
         );

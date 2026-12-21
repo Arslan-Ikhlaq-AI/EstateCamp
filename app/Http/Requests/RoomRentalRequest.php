@@ -4,22 +4,26 @@ namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\ValidatesExtraPayments;
 use App\Http\Requests\Concerns\ValidatesVat;
+use App\Models\Apartment;
 use App\Models\Client;
 use App\Models\Company;
+use App\Models\Property;
 use App\Models\Room;
 use App\Models\RoomRental;
+use App\Models\Shop;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Renting whole rooms short-term to a company or a person without a
+ * Renting whole rooms, apartments or shops short-term to a company or a person without a
  * contract, or changing a rental's terms. A new rental names the renter (one
  * already on file, or a new one: a company by its name and phone with any
  * other details, a person by their name, phone and ID), the property and its
- * rooms, and whether the first month is paid now, in cash, by transfer or
+ * units, and whether the first month is paid now, in cash, by transfer or
  * by cheque, with a photo proving it: the receipt, a screenshot of the
  * transfer, or both sides of the cheque. The commission and deposit are
  * paid on their own. A rental has
@@ -80,8 +84,12 @@ class RoomRentalRequest extends CompanyScopedRequest
             'new_client.nationality' => ['nullable', 'string', 'max:100'],
             'new_client.address' => ['nullable', 'string', 'max:2000'],
             'property_id' => ['required', 'integer', $this->existsInCompany('properties')],
-            'room_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'room_ids' => ['required_without_all:apartment_ids,shop_ids', 'array', 'max:200'],
             'room_ids.*' => ['integer', 'distinct'],
+            'apartment_ids' => ['array', 'max:200'],
+            'apartment_ids.*' => ['integer', 'distinct'],
+            'shop_ids' => ['array', 'max:200'],
+            'shop_ids.*' => ['integer', 'distinct'],
             ...$terms,
             'first_payment' => ['required', Rule::in(['now', 'later'])],
             'payment_method' => ['required_if:first_payment,now', 'nullable', Rule::in(RoomRental::FIRST_PAYMENT_METHODS)],
@@ -112,8 +120,8 @@ class RoomRentalRequest extends CompanyScopedRequest
     }
 
     /**
-     * Every room of a new rental must be in the property, in service, free
-     * of any contract or other rental and empty.
+     * Every unit of a new rental must be in the property, in service and free
+     * of any contract or other rental.
      *
      * @return array<int, callable>
      */
@@ -153,20 +161,39 @@ class RoomRentalRequest extends CompanyScopedRequest
      */
     private function problems(): array
     {
-        $rooms = Room::query()->whereKey($this->input('room_ids'))->get(['id', 'property_id', 'room_number']);
-        $free = RoomRental::roomsToRent(Company::findOrFail($this->companyId()))->modelKeys();
+        $free = RoomRental::unitsToRent(Company::findOrFail($this->companyId()));
+        $models = ['rooms' => Room::class, 'apartments' => Apartment::class, 'shops' => Shop::class];
+        $problems = [];
 
-        if ($rooms->count() !== count($this->input('room_ids')) || $rooms->contains(fn (Room $room) => $room->property_id !== $this->integer('property_id'))) {
-            return ['room_ids' => 'Choose rooms in this property.'];
+        foreach ($this->unitIds() as $kind => $ids) {
+            $unit = Str::singular($kind);
+            $column = Property::UNIT_NUMBER_COLUMNS[$kind];
+            $units = $models[$kind]::query()->whereKey($ids)->where('property_id', $this->integer('property_id'))->get(['id', $column]);
+
+            if ($units->count() !== count($ids)) {
+                $problems["{$unit}_ids"] = "Choose {$kind} in this property.";
+
+                continue;
+            }
+
+            $taken = $units->whereNotIn('id', $free[$kind]->pluck('id'));
+
+            if ($taken->isNotEmpty()) {
+                $problems["{$unit}_ids"] = ucfirst($unit).' '.$taken->pluck($column)->join(', ', ' and ').' is no longer free. Choose another.';
+            }
         }
 
-        $taken = $rooms->reject(fn (Room $room) => in_array($room->id, $free, true));
+        return $problems;
+    }
 
-        if ($taken->isNotEmpty()) {
-            return ['room_ids' => 'Room '.$taken->pluck('room_number')->join(', ', ' and ').' is no longer free. Choose another.'];
-        }
-
-        return [];
+    /**
+     * The ids of the units chosen, by kind (RoomRental::UNIT_KINDS).
+     *
+     * @return array<string, list<int>>
+     */
+    public function unitIds(): array
+    {
+        return collect(RoomRental::UNIT_KINDS)->mapWithKeys(fn (string $kind) => [$kind => $this->input(Str::singular($kind).'_ids') ?? []])->all();
     }
 
     /**
@@ -219,6 +246,8 @@ class RoomRentalRequest extends CompanyScopedRequest
             'new_client.address' => 'address',
             'property_id' => 'property',
             'room_ids' => 'rooms',
+            'apartment_ids' => 'apartments',
+            'shop_ids' => 'shops',
             'monthly_rent' => 'monthly rent',
             'vat_rate' => 'VAT',
             'people_count' => 'number of people',
@@ -241,6 +270,7 @@ class RoomRentalRequest extends CompanyScopedRequest
     public function messages(): array
     {
         return [
+            'room_ids.required_without_all' => 'Choose at least one room, apartment or shop.',
             'new_client.id_number.unique' => 'A client with this ID number is already on file. Choose them as an existing person.',
             'payment_front_image.required' => match ($this->input('payment_method')) {
                 'bank_transfer' => 'Add a screenshot of the rent transfer.',

@@ -1,3 +1,4 @@
+import Money from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useTranslation } from '@/hooks/use-translation';
@@ -64,9 +65,9 @@ const GRID_COLUMNS = { 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-col
  * One summary figure: an amount of money, or a plain `number` of items.
  */
 function Figure({ figure, currency }) {
-    const { formatCurrency, formatNumber } = useTranslation();
+    const { formatNumber } = useTranslation();
     const { icon: Icon, label, amount, number, detail } = figure;
-    const value = amount === undefined ? formatNumber(number) : formatCurrency(amount, currency);
+    const value = amount === undefined ? formatNumber(number) : <Money value={amount} currency={currency} whole />;
     const tone = FIGURE_TONES[(amount ?? number) === 0 ? 'muted' : figure.tone];
 
     return (
@@ -75,7 +76,7 @@ function Figure({ figure, currency }) {
                 {Icon && <Icon aria-hidden="true" className={cn('size-3.5 shrink-0 translate-y-px', tone.icon)} />}
                 <span className="line-clamp-2 sm:truncate">{label}</span>
             </dt>
-            <dd title={value} className={cn('truncate font-display text-lg font-extrabold tracking-[-0.02em] tabular-nums sm:text-xl', tone.value)}>
+            <dd className={cn('truncate font-display text-lg font-extrabold tracking-[-0.02em] tabular-nums sm:text-xl', tone.value)}>
                 {value}
             </dd>
             {detail && <dd className="text-xs text-pretty text-muted-foreground">{detail}</dd>}
@@ -118,7 +119,7 @@ export function InfoTip({ text, label, side = 'top' }) {
  * the list's total, or a plain `number` of items.
  */
 function SummaryLine({ items, currency }) {
-    const { formatMoney, formatNumber } = useTranslation();
+    const { formatNumber } = useTranslation();
 
     return (
         <dl className="flex flex-wrap items-center gap-2 text-[0.875rem]">
@@ -133,7 +134,7 @@ function SummaryLine({ items, currency }) {
                     >
                         <span aria-hidden="true" className={cn('size-2.5 rounded-full', chip.dot)} />
                         <dt className="font-semibold text-slate-600 dark:text-muted-foreground">{label}</dt>
-                        <dd className={cn('font-display text-base font-extrabold tracking-[-0.01em] tabular-nums', chip.value)}>{amount === undefined ? formatNumber(number) : formatMoney(amount, currency)}</dd>
+                        <dd className={cn('font-display text-base font-extrabold tracking-[-0.01em] tabular-nums', chip.value)}>{amount === undefined ? formatNumber(number) : <Money value={amount} currency={currency} />}</dd>
                     </div>
                 );
             })}

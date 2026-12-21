@@ -5,17 +5,17 @@ import { ArrowUpIcon, ShieldCheckIcon, WrenchIcon } from 'lucide-react';
 
 const MAX_LENGTH = 4000;
 
-// From here down, the questions left this month are told.
+// From here down, the questions left today or this month are told.
 const FEW_LEFT = 25;
 
 /**
  * Where you write to Scout: Enter sends, Shift+Enter starts a new line. Under
  * the box, what Scout can do, that it saves nothing by itself, and how many
- * questions the company has left once they run low.
+ * questions the company has left, today or this month, once they run low.
  */
 export default function Composer({ value, onChange, onSend, onOpenTools, toolCount, questionsLeft, isBusy = false, autoFocus = false, className }) {
     const { t } = useTranslation();
-    const canSend = value.trim() !== '' && !isBusy && questionsLeft > 0;
+    const canSend = value.trim() !== '' && !isBusy && questionsLeft.count > 0;
 
     const submit = (event) => {
         event.preventDefault();
@@ -63,9 +63,9 @@ export default function Composer({ value, onChange, onSend, onOpenTools, toolCou
                 </span>
 
                 <div className="ms-auto flex items-center gap-3">
-                    {questionsLeft <= FEW_LEFT && (
-                        <span className={cn('text-xs tabular-nums', questionsLeft === 0 ? 'font-medium text-destructive' : 'text-muted-foreground')}>
-                            {t('assistant.composer.left', { count: questionsLeft })}
+                    {questionsLeft.count <= FEW_LEFT && (
+                        <span className={cn('text-xs tabular-nums', questionsLeft.count === 0 ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+                            {t(`assistant.composer.left.${questionsLeft.per}`, { count: questionsLeft.count })}
                         </span>
                     )}
                     <Button

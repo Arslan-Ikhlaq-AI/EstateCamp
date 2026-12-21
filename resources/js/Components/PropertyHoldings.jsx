@@ -44,8 +44,8 @@ export function useHoldingSummary() {
 /**
  * Contract lines as one card per property: each room (with its block, floor
  * and how many it sleeps), apartment and shop, its monthly amount and, with
- * `showContract`, the contract it is rented under. A rental's rooms come as
- * lines too, with `showRates` off: its rent is for the rooms together.
+ * `showContract`, the contract it is rented under. A rental's units come as
+ * lines too, with `showRates` off: its rent is for the units together.
  */
 export default function PropertyHoldings({ lines, currency, showContract = false, showRates = true }) {
     const { t, formatMoney } = useTranslation();

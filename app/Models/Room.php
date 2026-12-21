@@ -6,11 +6,9 @@ use App\Models\Concerns\LimitedToCamps;
 use App\Models\Concerns\RentedUnderContracts;
 use Database\Factories\RoomFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -126,16 +124,6 @@ class Room extends Model
     }
 
     /**
-     * Short-term rentals that hold the room, ended ones included.
-     *
-     * @return BelongsToMany<RoomRental, $this>
-     */
-    public function roomRentals(): BelongsToMany
-    {
-        return $this->belongsToMany(RoomRental::class, 'room_rental_rooms');
-    }
-
-    /**
      * Set `is_occupied` from today's agreements: the room is occupied while
      * a running contract or short-term rental holds it, from the agreement's
      * first day to its last. Nobody checks in. Agreements call this; it is
@@ -144,20 +132,5 @@ class Room extends Model
     public function recalculateOccupancy(): void
     {
         $this->update(['is_occupied' => $this->isHeld()]);
-    }
-
-    /**
-     * Whether a running agreement holds the room today: an active contract
-     * line covering today, or a live short-term rental that has started.
-     */
-    public function isHeld(): bool
-    {
-        return $this->contractLines()
-            ->where('unit_type', 'room')
-            ->whereDate('start_date', '<=', today())
-            ->whereDate('end_date', '>=', today())
-            ->whereHas('contract', fn (Builder $contracts) => $contracts->where('status', 'active'))
-            ->exists()
-            || $this->roomRentals()->active()->whereDate('room_rentals.start_date', '<=', today())->exists();
     }
 }

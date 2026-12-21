@@ -123,7 +123,7 @@ export default function Index({ company, filters, facets, summary, individuals }
             cell: (person) => (
                 <div className="flex flex-col items-end">
                     <span className="font-medium tabular-nums">{person.monthlyRent > 0 ? formatMoney(person.monthlyRent, company.currency) : '—'}</span>
-                    {person.rooms > 0 && <span className="text-xs text-muted-foreground">{t('leasing.individuals.rooms', { count: person.rooms })}</span>}
+                    {person.units > 0 && <span className="text-xs text-muted-foreground">{t('leasing.individuals.units', { count: person.units })}</span>}
                 </div>
             ),
         },
@@ -174,9 +174,9 @@ export default function Index({ company, filters, facets, summary, individuals }
                         />
                         <StatCard
                             icon={DoorOpenIcon}
-                            label={t('leasing.individuals.stats.rooms')}
-                            value={formatNumber(summary.rooms)}
-                            detail={t('leasing.individuals.stats.roomsDetail')}
+                            label={t('leasing.individuals.stats.units')}
+                            value={formatNumber(summary.units)}
+                            detail={t('leasing.individuals.stats.unitsDetail')}
                             href={route('rentals.index', { types: ['individual'], status: ['active'] })}
                         />
                         <StatCard

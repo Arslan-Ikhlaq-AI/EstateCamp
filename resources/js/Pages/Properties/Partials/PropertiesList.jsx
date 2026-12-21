@@ -4,7 +4,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
 import { MapPinIcon } from 'lucide-react';
-import { RentFigures } from './PropertiesGrid';
+import { RentFigures, StandardRent } from './PropertiesGrid';
 import { ComplianceBadge, StatusBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
 import PropertyQuickLinks from './PropertyQuickLinks';
@@ -59,6 +59,7 @@ function PropertyRow({ property, currency }) {
                 </span>
             </div>
             <RentFigures rent={property.rentThisMonth} currency={currency} />
+            <StandardRent rent={property.rentThisMonth} currency={currency} />
 
             <PropertyQuickLinks property={property} className="overflow-hidden rounded-lg bg-surface ring-1 ring-border" />
         </li>
@@ -68,7 +69,7 @@ function PropertyRow({ property, currency }) {
 /**
  * The property list as simple rows for screens too narrow for the table:
  * picture, name, code and place, its badges, how full its units are, this month's
- * estimated, received and pending rent, and links to the pages it is run from.
+ * estimated, received and pending rent, its standard rent, and links to the pages it is run from.
  */
 export default function PropertiesList({ properties, currency, className }) {
     return (

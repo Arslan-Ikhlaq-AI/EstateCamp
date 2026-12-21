@@ -4,7 +4,7 @@ import RadialGauge from '@/Components/RadialGauge';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { ArrowUpRightIcon, DoorOpenIcon, HouseIcon, MapPinIcon, ShieldCheckIcon, StoreIcon } from 'lucide-react';
+import { ArrowUpRightIcon, CalendarDaysIcon, DoorOpenIcon, HouseIcon, MapPinIcon, ShieldCheckIcon, StoreIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ComplianceBadge } from './PropertyBadges';
 import PropertyActions from './PropertyActions';
@@ -27,27 +27,52 @@ function RentLine({ label, value, swatch, className }) {
 }
 
 /**
- * A property's rent for this month as a small statement: how much of the
+ * What this month is worth whoever paid when, apart from what is due in it:
+ * rent paid for several months at once is a month's rent in each of them.
+ * Says how much of it is paid, counting rent paid ahead in earlier months.
+ */
+export function StandardRent({ rent, currency, className }) {
+    const { t, formatCurrency, formatPercent } = useTranslation();
+    const paid = rent.standard > 0 ? Math.min(100, (rent.standardPaid / rent.standard) * 100) : null;
+
+    return (
+        <div className={cn('flex min-h-7 items-center justify-between gap-3', className)}>
+            <span className="flex shrink-0 items-center gap-2 text-[0.8125rem] font-semibold text-slate-600 dark:text-muted-foreground">
+                <CalendarDaysIcon aria-hidden="true" className="size-4 text-brand-royal dark:text-brand-cyan" />
+                {t('properties.columns.standard')}
+            </span>
+            <span className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2">
+                <span className="font-display text-[0.875rem] font-extrabold text-heading tabular-nums">{formatCurrency(rent.standard, currency)}</span>
+                {paid !== null && <span className="text-xs font-semibold text-muted-foreground tabular-nums">{t('properties.rent.paidShare', { percent: formatPercent(paid) })}</span>}
+            </span>
+        </div>
+    );
+}
+
+/**
+ * A property's rent due this month as a small statement: how much of the
  * estimated rent was received as a bar, then the estimated, received and
  * pending amounts one under the other.
  */
 export function RentFigures({ rent, currency, className }) {
     const { t, formatCurrency, formatPercent } = useTranslation();
-    const share = rent.expected > 0 ? Math.min(100, (rent.received / rent.expected) * 100) : null;
+    const share = rent.estimated > 0 ? Math.min(100, (rent.received / rent.estimated) * 100) : null;
 
     return (
         <div className={cn('flex flex-col gap-2 rounded-xl bg-muted/50 px-3 py-2.5', className)}>
             <div className="flex items-baseline justify-between gap-3">
                 <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t('properties.rent.title')}</span>
-                {share !== null && (
+                {share === null ? (
+                    <span className="text-xs font-semibold text-muted-foreground">{t('properties.rent.nothingDue')}</span>
+                ) : (
                     <span className="text-xs font-semibold text-success tabular-nums">{t('properties.rent.share', { percent: formatPercent(share) })}</span>
                 )}
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-gold/25">
+            <div className={cn('h-1.5 overflow-hidden rounded-full', share === null ? 'bg-muted' : 'bg-gold/25')}>
                 {share > 0 && <div className="h-full rounded-full bg-success" style={{ width: `${share}%` }} />}
             </div>
             <dl className="flex flex-col gap-1">
-                <RentLine label={t('properties.columns.expected')} value={formatCurrency(rent.expected, currency)} className="font-bold text-foreground" />
+                <RentLine label={t('properties.columns.estimated')} value={formatCurrency(rent.estimated, currency)} className="font-bold text-foreground" />
                 <RentLine label={t('properties.columns.received')} value={formatCurrency(rent.received, currency)} swatch="bg-success" className="text-success" />
                 <RentLine
                     label={t('properties.columns.pending')}
@@ -155,13 +180,13 @@ function UnitTypeCounts({ counts }) {
 }
 
 /**
- * This month's rent on a grid card: the estimated amount as the headline,
+ * The rent due this month on a grid card: the estimated amount as the headline,
  * a bar of how much of it came in, then received and pending side by side.
  * Amounts wrap instead of being cut short.
  */
 function RentPanel({ rent, currency }) {
     const { t, formatCurrency, formatPercent } = useTranslation();
-    const share = rent.expected > 0 ? Math.min(100, (rent.received / rent.expected) * 100) : null;
+    const share = rent.estimated > 0 ? Math.min(100, (rent.received / rent.estimated) * 100) : null;
     const [isDrawn, setIsDrawn] = useState(false);
 
     useEffect(() => {
@@ -176,11 +201,13 @@ function RentPanel({ rent, currency }) {
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-[0.6875rem] font-bold tracking-[0.14em] text-brand-royal uppercase dark:text-brand-cyan">{t('properties.rent.title')}</span>
                     <span className="font-display text-[1.25rem] leading-tight font-extrabold tracking-[-0.03em] break-words text-heading tabular-nums">
-                        {formatCurrency(rent.expected, currency)}
+                        {formatCurrency(rent.estimated, currency)}
                     </span>
-                    <span className="text-xs text-muted-foreground">{t('properties.columns.expected')}</span>
+                    <span className="text-xs text-muted-foreground">{t('properties.columns.estimated')}</span>
                 </div>
-                {share !== null && (
+                {share === null ? (
+                    <span className="mt-0.5 inline-flex h-6 shrink-0 items-center rounded-full bg-muted px-2.5 text-xs font-bold text-muted-foreground">{t('properties.rent.nothingDue')}</span>
+                ) : (
                     <span
                         className={cn(
                             'mt-0.5 inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-bold tabular-nums',
@@ -192,7 +219,7 @@ function RentPanel({ rent, currency }) {
                 )}
             </div>
 
-            <div className="h-1.5 overflow-hidden rounded-full bg-amber-100 dark:bg-amber-400/15">
+            <div className={cn('h-1.5 overflow-hidden rounded-full', share === null ? 'bg-muted' : 'bg-amber-100 dark:bg-amber-400/15')}>
                 <div
                     className="h-full rounded-full bg-linear-to-r from-emerald-500 to-success transition-[width] duration-1000 ease-out motion-reduce:transition-none rtl:bg-linear-to-l"
                     style={{ width: `${isDrawn ? (share ?? 0) : 0}%` }}
@@ -310,7 +337,9 @@ function PropertyGridCard({ property, currency, index }) {
 
                 <RentPanel rent={property.rentThisMonth} currency={currency} />
 
-                <div className="mt-auto flex min-h-7 items-center justify-between gap-3">
+                <StandardRent rent={property.rentThisMonth} currency={currency} className="mt-auto" />
+
+                <div className="flex min-h-7 items-center justify-between gap-3">
                     <span className="flex items-center gap-2 text-[0.8125rem] font-semibold text-slate-600 dark:text-muted-foreground">
                         <ShieldCheckIcon aria-hidden="true" className="size-4 text-brand-royal dark:text-brand-cyan" />
                         {t('properties.columns.compliance')}
@@ -327,8 +356,8 @@ function PropertyGridCard({ property, currency, index }) {
 /**
  * The property list as picture cards: the name, place and status on the
  * cover, occupancy of all its units as a ring and a bar, how many rooms,
- * shops and apartments it has, this month's estimated, received and pending
- * rent, compliance, and links to the pages it is run from.
+ * shops and apartments it has, the rent due this month with what was received
+ * and is pending, the month's standard rent, compliance, and links to the pages it is run from.
  */
 export default function PropertiesGrid({ properties, currency }) {
     return (

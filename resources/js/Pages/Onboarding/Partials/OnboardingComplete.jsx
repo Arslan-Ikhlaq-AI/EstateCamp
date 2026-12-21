@@ -3,6 +3,7 @@ import { getInitials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { ArrowRightIcon, Building2Icon, CheckIcon, MailCheckIcon } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { FieldSection } from './OnboardingFields';
 
 // Sparkles around the success badge: position, size and delay.
 const SPARKLES = [
@@ -30,8 +31,8 @@ export default function OnboardingComplete({ completed }) {
         <div className="my-auto flex flex-col gap-8 pb-8 motion-safe:animate-enter">
             <div className="flex flex-col items-start gap-7">
                 <div className="relative">
-                    <span aria-hidden="true" className="absolute inset-0 rounded-full bg-brand-cyan/30 motion-safe:animate-ping-soft" />
-                    <span className="relative flex size-20 items-center justify-center rounded-full bg-linear-to-br from-brand-cyan to-brand-navy text-white shadow-xl shadow-brand-cyan/30 ring-8 ring-brand-cyan/10">
+                    <span aria-hidden="true" className="absolute inset-0 rounded-full bg-emerald-500/30 motion-safe:animate-ping-soft" />
+                    <span className="relative flex size-20 items-center justify-center rounded-full bg-linear-to-br from-emerald-400 to-emerald-600 text-white shadow-xl shadow-emerald-600/30 ring-8 ring-emerald-500/12">
                         <CheckIcon className="size-9 stroke-3 motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:duration-500" aria-hidden="true" />
                     </span>
                     {SPARKLES.map(({ className, size, delay }) => (
@@ -45,24 +46,21 @@ export default function OnboardingComplete({ completed }) {
                 </div>
 
                 <div className="flex flex-col gap-3">
-                    <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-semibold tracking-tight outline-none sm:text-[2.5rem]">
+                    <h1 ref={headingRef} tabIndex={-1} className="text-[2rem] leading-tight font-extrabold tracking-[-0.03em] text-heading outline-none sm:text-[2.5rem]">
                         {completed.company} is{' '}
-                        <span className="relative isolate inline-block font-serif text-[1.12em] font-normal tracking-normal italic">
+                        <span className="relative isolate inline-block font-serif text-[1.12em] font-normal tracking-normal text-brand-royal italic">
                             <span aria-hidden="true" className="absolute inset-x-[-0.12em] bottom-[0.12em] -z-10 h-[0.36em] rounded-full bg-brand-sun" />
                             live.
                         </span>
                     </h1>
-                    <p className="max-w-lg text-[0.9375rem] leading-relaxed text-muted-foreground">
+                    <p className="max-w-lg text-[0.9375rem] leading-relaxed text-slate-600">
                         Everyone has been emailed their sign-in details. Not there in a few minutes? Check the spam folder.
                     </p>
                 </div>
             </div>
 
-            <section aria-labelledby="emails-heading" className="flex flex-col gap-3">
-                <h2 id="emails-heading" className="flex items-center gap-2 text-sm font-bold">
-                    <MailCheckIcon className="size-4 text-brand-ink" aria-hidden="true" /> Emails sent to
-                </h2>
-                <ul className="flex flex-col divide-y border-y">
+            <FieldSection icon={MailCheckIcon} title="Emails sent to" tone="emerald" className="py-2 sm:py-2">
+                <ul className="flex flex-col divide-y">
                     {recipients.map(({ key, name, email, note, isCompany }, index) => (
                         <li key={key} className="flex items-center gap-3 py-3.5 motion-safe:animate-enter" style={{ animationDelay: `${120 + index * 70}ms` }}>
                             <span
@@ -71,7 +69,7 @@ export default function OnboardingComplete({ completed }) {
                                     'flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-linear-to-br text-xs font-bold text-white',
                                     isCompany && completed.logoUrl && 'rounded-xl bg-white bg-none ring-1 ring-border',
                                     isCompany && !completed.logoUrl && 'rounded-xl from-brand-navy to-[#0b2a8a]',
-                                    !isCompany && (index === 1 ? 'from-gold to-[#d68a00]' : 'from-brand-cyan to-brand-navy'),
+                                    !isCompany && (index === 1 ? 'from-gold to-[#d68a00]' : 'from-brand-cyan to-brand-blue'),
                                 )}
                             >
                                 {isCompany ? (
@@ -84,13 +82,13 @@ export default function OnboardingComplete({ completed }) {
                                 <span className="truncate text-sm font-bold">{name}</span>
                                 <span className="truncate text-[0.8125rem] text-muted-foreground">{email}</span>
                             </div>
-                            <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground sm:inline-flex">{note}</span>
+                            <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-brand-royal sm:inline-flex">{note}</span>
                         </li>
                     ))}
                 </ul>
-            </section>
+            </FieldSection>
 
-            <Button variant="brand" size="lg" className="h-12 px-6 text-[0.95rem] sm:self-start" render={<a href={completed.workspaceUrl} />} nativeButton={false}>
+            <Button variant="brand" size="lg" className="h-12 px-6 text-[0.95rem] shadow-lg shadow-brand-blue/30 sm:self-start" render={<a href={completed.workspaceUrl} />} nativeButton={false}>
                 Go to sign in
                 <ArrowRightIcon data-icon="inline-end" className="transition-transform group-hover/button:translate-x-0.5 rtl:rotate-180" />
             </Button>

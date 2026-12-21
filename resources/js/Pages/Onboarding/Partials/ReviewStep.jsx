@@ -1,32 +1,38 @@
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
-import { countryName, STEPS } from '@/lib/onboarding';
+import { countryName, stepIndex, STEPS } from '@/lib/onboarding';
 import { cn } from '@/lib/utils';
 import { CrownIcon, PencilIcon, ShieldCheckIcon } from 'lucide-react';
 import { useState } from 'react';
+import { FieldSection } from './OnboardingFields';
+import { planPrice, planSize } from './PlanStep';
 import { PersonAvatar, ROLE_ICONS } from './TeamStep';
 import TermsDialog from './TermsDialog';
+
+const SUMMARY_TONES = { plan: 'royal', company: 'violet', team: 'amber' };
 
 /**
  * One step's answers, with a button back to that step.
  */
 function SummaryCard({ step, onEdit, children }) {
-    const { icon: Icon, label } = STEPS[step];
+    const index = stepIndex(step);
+    const { icon, label } = STEPS[index];
 
     return (
-        <section className="not-first:border-t not-first:pt-8">
-            <header className="flex items-center gap-3 pb-4">
-                <span className="flex size-9 items-center justify-center rounded-xl bg-blue-50 text-brand-blue ring-brand-blue/10 ring-1">
-                    <Icon className="size-4.5" aria-hidden="true" />
-                </span>
-                <h2 className="flex-1 font-display text-base font-bold tracking-[-0.015em] text-heading">{label}</h2>
-                <Button type="button" variant="ghost" size="sm" onClick={() => onEdit(step)} aria-label={`Edit ${label.toLowerCase()} details`}>
+        <FieldSection
+            icon={icon}
+            title={label}
+            tone={SUMMARY_TONES[step]}
+            className="gap-0"
+            action={
+                <Button type="button" variant="outline" size="sm" onClick={() => onEdit(index)} aria-label={`Edit ${label.toLowerCase()} details`}>
                     <PencilIcon data-icon="inline-start" /> Edit
                 </Button>
-            </header>
+            }
+        >
             {children}
-        </section>
+        </FieldSection>
     );
 }
 
@@ -40,8 +46,8 @@ function Details({ items }) {
                 .filter(([, value]) => value)
                 .map(([label, value, wide]) => (
                     <div key={label} className={cn('flex min-w-0 flex-col gap-0.5', wide && 'sm:col-span-2')}>
-                        <dt className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{label}</dt>
-                        <dd className="truncate text-sm font-semibold text-foreground">{value}</dd>
+                        <dt className="text-[0.8125rem] text-slate-600">{label}</dt>
+                        <dd className="truncate text-sm font-bold text-heading">{value}</dd>
                     </div>
                 ))}
         </dl>
@@ -49,9 +55,9 @@ function Details({ items }) {
 }
 
 /**
- * Step 3: everything entered, and the terms.
+ * The last step: everything entered, and the terms.
  */
-export default function ReviewStep({ form, roles, logoPreview, termsVersion, onEdit }) {
+export default function ReviewStep({ form, plan, roles, logoPreview, termsVersion, onEdit }) {
     const { data } = form;
     const [isReadingTerms, setIsReadingTerms] = useState(false);
 
@@ -63,8 +69,20 @@ export default function ReviewStep({ form, roles, logoPreview, termsVersion, onE
     const people = [{ name: data.admin_name, email: data.admin_email, role: 'super_admin' }, ...data.team];
 
     return (
-        <div className="flex flex-col gap-8">
-            <SummaryCard step={0} onEdit={onEdit}>
+        <div className="flex flex-col gap-5">
+            <SummaryCard step="plan" onEdit={onEdit}>
+                <Details
+                    items={[
+                        ['Plan', plan.name],
+                        ['Rooms', planSize(plan)],
+                        ['Price', planPrice(plan, data.billing_cycle)],
+                        ['VAT', 'Not included in the price'],
+                    ]}
+                />
+                <p className="mt-5 rounded-xl bg-blue-50/70 p-3.5 text-sm leading-relaxed text-slate-700 ring-1 ring-brand-blue/12 ring-inset">You do not pay anything on this page. The plan runs for one {data.billing_cycle === 'yearly' ? 'year' : 'month'} from today. After that it has to be renewed before your company can sign in again.</p>
+            </SummaryCard>
+
+            <SummaryCard step="company" onEdit={onEdit}>
                 <div className="mb-4 flex items-center gap-4 border-b pb-4">
                     <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[conic-gradient(#eef1f6_25%,#fff_0_50%,#eef1f6_0_75%,#fff_0)] bg-size-[14px_14px] ring-1 ring-border">
                         {logoPreview && <img src={logoPreview} alt={`${data.name} logo`} className="size-full object-contain p-2" />}
@@ -84,7 +102,7 @@ export default function ReviewStep({ form, roles, logoPreview, termsVersion, onE
                 />
             </SummaryCard>
 
-            <SummaryCard step={1} onEdit={onEdit}>
+            <SummaryCard step="team" onEdit={onEdit}>
                 <ul className="flex flex-col divide-y">
                     {people.map((person, index) => {
                         const Icon = ROLE_ICONS[person.role] ?? ShieldCheckIcon;
@@ -114,7 +132,7 @@ export default function ReviewStep({ form, roles, logoPreview, termsVersion, onE
             <Field
                 orientation="horizontal"
                 data-invalid={form.errors.terms || form.errors.terms_version ? true : undefined}
-                className="items-start border-t pt-6"
+                className="items-start rounded-2xl bg-white p-5 shadow-(--elevated-shadow) ring-1 ring-slate-900/[0.06] sm:p-6"
             >
                 <Checkbox
                     id="terms"

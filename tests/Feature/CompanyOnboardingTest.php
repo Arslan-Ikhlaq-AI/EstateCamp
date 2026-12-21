@@ -28,6 +28,8 @@ beforeEach(fn () => config(['onboarding.require_email_code' => false]));
 function onboardingInput(array $overrides = []): array
 {
     return [
+        'plan' => 'professional',
+        'billing_cycle' => 'yearly',
         'name' => 'Atlas Living',
         'logo' => UploadedFile::fake()->image('atlas-logo.png', 256, 256),
         'legal_name' => 'Atlas Living Accommodation L.L.C.',
@@ -108,6 +110,29 @@ test('sets up a company from any country, with its own tax number format', funct
         'timezone' => 'America/Chicago',
         'tax_registration_number' => '12-3456789',
     ]);
+});
+
+test('starts on the plan chosen on the website, which can be changed on the page', function (array $query, string $plan, string $billing) {
+    $this->get(route('onboarding.create', $query))->assertInertia(fn (Assert $page) => $page
+        ->has('plans', 4)
+        ->where('chosen', ['plan' => $plan, 'billing_cycle' => $billing]));
+})->with([
+    'none chosen' => [[], 'basic', 'yearly'],
+    'chosen' => [['plan' => 'business', 'billing' => 'monthly'], 'business', 'monthly'],
+    'not a plan' => [['plan' => 'gold', 'billing' => ['monthly']], 'basic', 'yearly'],
+]);
+
+test('gives the company the limits of the plan it signed up on', function () {
+    Mail::fake();
+    Storage::fake('public');
+    $this->travelTo('2026-12-21 12:00:00');
+
+    $this->post(route('onboarding.store'), onboardingInput(['plan' => 'basic', 'billing_cycle' => 'monthly']))->assertSessionHasNoErrors();
+
+    $company = Company::where('name', 'Atlas Living')->sole();
+    expect($company->only(['plan', 'billing_cycle', 'plan_price', 'unit_limit', 'user_limit', 'assistant_daily_questions', 'has_team_chat']))->toBe([
+        'plan' => 'basic', 'billing_cycle' => 'monthly', 'plan_price' => 699, 'unit_limit' => 1000, 'user_limit' => 5, 'assistant_daily_questions' => 10, 'has_team_chat' => false,
+    ])->and($company->disabled_features)->toContain('payroll', 'quotations');
 });
 
 test('gives each company a sign-in address of its own from its name', function (string $name, string $slug) {
@@ -208,6 +233,9 @@ test('turns away a sign-up that cannot be set up, creating nothing', function (a
         ->and(Storage::disk('public')->allFiles())->toBe([]);
     Mail::assertNothingQueued();
 })->with([
+    'no plan' => [['plan' => ''], 'plan'],
+    'unknown plan' => [['plan' => 'gold'], 'plan'],
+    'more staff than the plan has places for' => [['plan' => 'basic', 'team' => array_map(fn (int $number) => staffMember(['email' => "staff{$number}@atlasliving.test"]), range(1, 5))], 'team'],
     'no logo' => [['logo' => null], 'logo'],
     'a PDF instead of a logo' => [fn () => ['logo' => UploadedFile::fake()->create('logo.pdf', 100, 'application/pdf')], 'logo'],
     'an SVG logo, which could carry script' => [fn () => ['logo' => UploadedFile::fake()->create('logo.svg', 10, 'image/svg+xml')], 'logo'],

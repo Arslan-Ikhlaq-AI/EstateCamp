@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasPlan;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Database\Factories\CompanyFactory;
@@ -45,7 +46,7 @@ use Illuminate\Support\Str;
 class Company extends Model
 {
     /** @use HasFactory<CompanyFactory> */
-    use HasFactory, SoftDeletes;
+    use HasFactory, HasPlan, SoftDeletes;
 
     /**
      * The Terms of Service in force: their effective date. Change it with
@@ -67,6 +68,15 @@ class Company extends Model
     public const RESERVED_SLUGS = ['admin', 'api', 'app', 'dashboard', 'estatecamp', 'get-started', 'help', 'login', 'mail', 'onboarding', 'register', 'support', 'terms', 'www'];
 
     /**
+     * What a company has before anything is chosen for it.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'has_team_chat' => true,
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -78,6 +88,8 @@ class Company extends Model
             'terms_accepted_at' => 'datetime',
             'disabled_features' => 'array',
             'extra_payments_in_revenue' => 'boolean',
+            'has_team_chat' => 'boolean',
+            'plan_ends_on' => 'immutable_date',
         ];
     }
 

@@ -87,18 +87,13 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
     const close = (open) => !open && setDialog(null);
     const { standing, depositStanding: deposit } = rental;
     const isActive = rental.status === 'active';
-    // The rooms as the property card lists contract lines; the rent is for them together.
-    const roomLines = rental.property
-        ? rental.rooms.map((room) => ({
-              id: room.id,
-              unitType: 'room',
-              property: rental.property,
-              roomId: room.id,
-              roomNumber: room.number,
-              roomBlock: room.block,
-              roomFloor: room.floor,
-              capacity: room.capacity ?? 0,
-          }))
+    // The units as the property card lists contract lines; the rent is for them together.
+    const unitLines = rental.property
+        ? [
+              ...rental.rooms.map((room) => ({ id: `room-${room.id}`, unitType: 'room', roomId: room.id, roomNumber: room.number, roomBlock: room.block, roomFloor: room.floor, capacity: room.capacity ?? 0 })),
+              ...rental.apartments.map((apartment) => ({ id: `apartment-${apartment.id}`, unitType: 'apartment', apartmentNumber: apartment.number, capacity: apartment.capacity ?? 0 })),
+              ...rental.shops.map((shop) => ({ id: `shop-${shop.id}`, unitType: 'shop', shopNumber: shop.number })),
+          ].map((line) => ({ ...line, property: rental.property }))
         : [];
 
     const receiptColumns = [
@@ -255,8 +250,8 @@ export default function Show({ rental, occupants, occupantsCan, statement, payme
 
             <div className="grid items-start gap-6 xl:grid-cols-3">
                 <div className="flex min-w-0 flex-col gap-6 xl:col-span-2">
-                    <SectionCard title={t('finance.rentals.show.rooms')} description={t('finance.rentals.show.roomsDescription')}>
-                        <PropertyHoldings lines={roomLines} currency={currency} showRates={false} />
+                    <SectionCard title={t('finance.rentals.show.units')} description={t('finance.rentals.show.unitsDescription')}>
+                        <PropertyHoldings lines={unitLines} currency={currency} showRates={false} />
                     </SectionCard>
 
                     <SectionCard

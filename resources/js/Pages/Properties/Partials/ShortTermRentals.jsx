@@ -53,8 +53,8 @@ export default function ShortTermRentals({ property, rentals, currency, title, d
                         ),
                     },
                     {
-                        id: 'rooms',
-                        header: t('propertyShow.rentals.columns.rooms'),
+                        id: 'units',
+                        header: t('propertyShow.rentals.columns.units'),
                         cell: (rental) => (
                             <div className="flex flex-col text-sm whitespace-nowrap">
                                 <span>{rentalPlace(rental)}</span>

@@ -7,16 +7,17 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
 import { Head, Link } from '@inertiajs/react';
 import { ArchiveRestoreIcon, Building2Icon, ChevronRightIcon, LayoutGridIcon, PowerOffIcon, ToggleRightIcon, UsersRoundIcon } from 'lucide-react';
 import CompanyMark from './Partials/CompanyMark';
 
 /**
- * One company in the list: who it is, its users, how many of its pages are
+ * One company in the list: who it is, its plan and rooms, its users, how many of its pages are
  * on, and the ways to its pages and to importing a month it downloaded.
  */
 function CompanyRow({ company }) {
-    const { t, tOr, formatNumber } = useTranslation();
+    const { t, tOr, formatNumber, formatDate } = useTranslation();
     const on = company.pages - company.disabled;
 
     return (
@@ -34,7 +35,20 @@ function CompanyRow({ company }) {
                         <span className="truncate text-xs text-muted-foreground">{company.email ?? company.slug}</span>
                     </span>
                 </span>
-                <span className="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground tabular-nums sm:w-32">
+                <span className="flex flex-col gap-0.5 sm:w-40">
+                    <span className="text-sm font-medium">{company.plan ?? t('permissions.features.plan.none')}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                        {company.unitLimit === null
+                            ? t('permissions.companies.units', { count: formatNumber(company.units) })
+                            : t('permissions.companies.unitsOf', { count: formatNumber(company.units), limit: formatNumber(company.unitLimit) })}
+                    </span>
+                    {company.planEndsOn && (
+                        <span className={cn('text-xs', company.planHasExpired ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                            {t(company.planHasExpired ? 'permissions.companies.planExpired' : 'permissions.companies.planEnds', { date: formatDate(company.planEndsOn) })}
+                        </span>
+                    )}
+                </span>
+                <span className="flex items-center gap-1.5 text-[0.8125rem] text-muted-foreground tabular-nums sm:w-28">
                     <UsersRoundIcon className="size-4" />
                     {t('common.members', { count: company.users })}
                 </span>

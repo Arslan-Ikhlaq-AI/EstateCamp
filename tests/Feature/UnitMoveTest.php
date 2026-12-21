@@ -32,11 +32,11 @@ beforeEach(function () {
 
         return $contract;
     };
-    $this->rentalOn = fn (Room ...$rooms) => tap(RoomRental::factory()->forRooms(...$rooms)->create([
+    $this->rentalOn = fn (Room|Shop ...$rooms) => tap(RoomRental::factory()->forRooms(...$rooms)->create([
         'client_id' => Client::factory()->create(['company_id' => $this->property->company_id, 'name' => 'Gulf Crew Services'])->id,
         'start_date' => '2026-09-01',
         'monthly_rent' => 2400,
-    ]))->recountRooms();
+    ]))->recountUnits();
     $this->move = fn (Room|Shop $unit, Contract|RoomRental $holder, string $target, string $mode = 'move', ?User $user = null) => $this->actingAs($user ?? $this->user)
         ->from(route('properties.allocation', $this->property))
         ->post(route('properties.allocation.move', $this->property), [
@@ -167,4 +167,22 @@ test('another company’s property is not found', function () {
     $stranger = User::factory()->create();
 
     ($this->move)($from, $contract, '105', user: $stranger)->assertNotFound();
+});
+
+test('moves a short-term renter to an empty shop, and swaps shops with a contract', function () {
+    [$from, $empty, $contractShop] = array_map(fn (string $number) => Shop::factory()->create(['property_id' => $this->property->id, 'shop_number' => $number, 'status' => 'vacant']), ['S-1', 'S-2', 'S-3']);
+    $rental = ($this->rentalOn)($from);
+    $contract = ($this->contractOn)('Al Hajar Contracting', $contractShop);
+
+    ($this->move)($from, $rental, 'S-2')->assertSessionHasNoErrors();
+
+    expect($from->fresh()->status)->toBe('vacant')
+        ->and($empty->fresh()->status)->toBe('occupied');
+
+    ($this->move)($empty, $rental, 'S-3', 'swap')->assertSessionHasNoErrors();
+
+    expect($rental->shops()->sole()->id)->toBe($contractShop->id)
+        ->and($contract->lines()->sole()->shop_id)->toBe($empty->id)
+        ->and($empty->fresh()->status)->toBe('occupied')
+        ->and($contractShop->fresh()->status)->toBe('occupied');
 });

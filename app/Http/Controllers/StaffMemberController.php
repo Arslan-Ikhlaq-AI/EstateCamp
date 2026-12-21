@@ -125,7 +125,7 @@ class StaffMemberController extends Controller
             'created_by' => $request->user()->id,
         ]);
 
-        DB::transaction(function () use ($member, $request) {
+        $company->withinPlan(function () use ($member, $request) {
             $member->save();
             $member->syncSignIn(...$request->signIn());
         });
@@ -262,7 +262,7 @@ class StaffMemberController extends Controller
         $staffMember->fill($request->details());
         $staffMember->placeAt($request->validated('work_level'), $request->integer('regional_office_id') ?: null, $request->integer('property_id') ?: null);
 
-        DB::transaction(function () use ($staffMember, $request) {
+        $staffMember->company->withinPlan(function () use ($staffMember, $request) {
             $staffMember->save();
             $staffMember->syncSignIn(...$request->signIn());
         });

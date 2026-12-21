@@ -214,20 +214,16 @@ class UnitMoveRequest extends CompanyScopedRequest
 
     /**
      * A contract (draft or running) with a line still on the unit, or a
-     * running short-term rental holding the room. Null when it does not
+     * running short-term rental holding it. Null when it does not
      * hold the unit any more, or never did.
      */
     private function resolveHolder(): Contract|RoomRental|null
     {
         if ($this->input('holder') === 'rental') {
-            if (! $this->unit instanceof Room) {
-                return null;
-            }
-
             return RoomRental::query()
                 ->where('company_id', $this->companyId())
                 ->active()
-                ->whereHas('rooms', fn (Builder $rooms) => $rooms->whereKey($this->unit->id))
+                ->whereHas($this->input('kind'), fn (Builder $units) => $units->whereKey($this->unit->id))
                 ->find($this->integer('holder_id'));
         }
 
@@ -262,11 +258,7 @@ class UnitMoveRequest extends CompanyScopedRequest
             ->with('client:id,name')
             ->get();
 
-        $rentals = $unit instanceof Room
-            ? $unit->roomRentals()->active()->with('client:id,name')->get()
-            : collect();
-
-        return collect($contracts)->concat($rentals)->values();
+        return collect($contracts)->concat($unit->roomRentals()->active()->with('client:id,name')->get())->values();
     }
 
     /**
@@ -298,10 +290,6 @@ class UnitMoveRequest extends CompanyScopedRequest
 
         if ($contractLine !== null) {
             return self::name($contractLine->contract);
-        }
-
-        if (! $to instanceof Room) {
-            return null;
         }
 
         /** @var RoomRental|null $rental */

@@ -155,12 +155,61 @@ function BrandPreview({ data, logoUrl }) {
 }
 
 /**
+ * The plan the company is on, and how much of it is used.
+ */
+function PlanCard({ plan }) {
+    const { t, formatNumber, formatDate } = useTranslation();
+    const parts = [
+        { label: t('permissions.features.plan.units'), ...plan.units },
+        { label: t('permissions.features.plan.users'), ...plan.users },
+    ];
+
+    return (
+        <Card>
+            <CardHeader className="border-b">
+                <CardTitle>{t('permissions.allowance.plan', { name: plan.name })}</CardTitle>
+                <CardDescription>{t('permissions.allowance.change')}</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <dl className="flex flex-col gap-4 text-sm">
+                    {plan.endsOn && (
+                        <div className="flex items-baseline justify-between gap-3">
+                            <dt className="text-muted-foreground">{t('permissions.features.plan.endsOn')}</dt>
+                            <dd className="font-medium">{formatDate(plan.endsOn)}</dd>
+                        </div>
+                    )}
+                    {parts.map(({ label, used, limit }) => (
+                        <div key={label} className="flex flex-col gap-1.5">
+                            <div className="flex items-baseline justify-between gap-3">
+                                <dt className="text-muted-foreground">{label}</dt>
+                                <dd className="font-medium whitespace-nowrap tabular-nums">
+                                    {limit === null ? t('permissions.allowance.unlimited', { used: formatNumber(used) }) : t('permissions.allowance.of', { used: formatNumber(used), limit: formatNumber(limit) })}
+                                </dd>
+                            </div>
+                            {limit !== null && (
+                                <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
+                                    <span className={cn('block h-full rounded-full', used >= limit ? 'bg-destructive' : 'bg-primary')} style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
+                                </span>
+                            )}
+                        </div>
+                    ))}
+                    <div className="flex items-baseline justify-between gap-3">
+                        <dt className="text-muted-foreground">{t('permissions.features.plan.questions')}</dt>
+                        <dd className="font-medium tabular-nums">{formatNumber(plan.aiQuestions)}</dd>
+                    </div>
+                </dl>
+            </CardContent>
+        </Card>
+    );
+}
+
+/**
  * The company profile: identity and logo, registration, contacts, address,
  * and currency and time zone; beside it, a preview, the account and the
  * company's figures. Someone who may only see the profile gets it without
  * the means to change it.
  */
-export default function Company({ company, figures, currencies, timezones }) {
+export default function Company({ company, figures, plan, currencies, timezones }) {
     const { t, formatNumber, formatDate } = useTranslation();
     const canEdit = useCan()('company_profile.edit');
     const form = useForm({
@@ -335,13 +384,16 @@ export default function Company({ company, figures, currencies, timezones }) {
                                             <Badge variant={STATUS_VARIANTS[company.status] ?? 'secondary'}>{t(`configuration.company.account.statuses.${company.status}`)}</Badge>
                                         </dd>
                                     </div>
-                                    <div className="flex items-center justify-between gap-3">
-                                        <dt className="flex items-center gap-1.5 text-muted-foreground">
-                                            <CalendarClockIcon className="size-3.5" />
-                                            {t('configuration.company.account.expiry')}
-                                        </dt>
-                                        <dd className="font-medium">{company.expiry_date ? formatDate(company.expiry_date) : t('configuration.company.account.noExpiry')}</dd>
-                                    </div>
+                                    {/* On a plan, the day it works until is on the plan’s own card. */}
+                                    {!plan && (
+                                        <div className="flex items-center justify-between gap-3">
+                                            <dt className="flex items-center gap-1.5 text-muted-foreground">
+                                                <CalendarClockIcon className="size-3.5" />
+                                                {t('configuration.company.account.expiry')}
+                                            </dt>
+                                            <dd className="font-medium">{company.expiry_date ? formatDate(company.expiry_date) : t('configuration.company.account.noExpiry')}</dd>
+                                        </div>
+                                    )}
                                     {company.created_at && (
                                         <div className="flex items-center justify-between gap-3">
                                             <dt className="text-muted-foreground">{t('configuration.company.account.since')}</dt>
@@ -351,6 +403,8 @@ export default function Company({ company, figures, currencies, timezones }) {
                                 </dl>
                             </CardContent>
                         </Card>
+
+                        {plan && <PlanCard plan={plan} />}
 
                         <Card>
                             <CardHeader className="border-b">

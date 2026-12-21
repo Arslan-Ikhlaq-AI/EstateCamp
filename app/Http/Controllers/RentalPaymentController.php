@@ -57,7 +57,7 @@ class RentalPaymentController extends Controller
             ],
             'summary' => $this->summary($company, $period),
             'payments' => $this->filteredQuery($company, $filters, $period)
-                ->with(['rental:id,rental_number,client_id,property_id', 'rental.client:id,name', 'rental.rooms' => fn ($rooms) => $rooms->withTrashed()->select(['rooms.id', 'room_number'])->orderBy('room_number'), 'rental.property:id,name'])
+                ->with(['rental' => fn ($rental) => $rental->select(['id', 'rental_number', 'client_id', 'property_id'])->with(['client:id,name', 'property:id,name', ...RoomRentalController::unitRelations()])])
                 ->orderByDesc('paid_on')
                 ->orderByDesc('id')
                 ->paginate($filters['perPage'])
@@ -222,7 +222,7 @@ class RentalPaymentController extends Controller
                 'id' => $rental->id,
                 'number' => $rental->rental_number,
                 'tenant' => $rental->relationLoaded('client') ? $rental->client?->only(['id', 'name']) : null,
-                'rooms' => $rental->relationLoaded('rooms') ? $rental->rooms->pluck('room_number')->all() : [],
+                ...($rental->relationLoaded('rooms') ? RoomRentalController::unitsOf($rental) : []),
                 'property' => $rental->relationLoaded('property') ? $rental->property?->name : null,
             ] : null,
         ];

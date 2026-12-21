@@ -1,6 +1,7 @@
 import FlashMessages from '@/Components/FlashMessages';
 import { ListSearch } from '@/Components/ListToolbar';
 import PageHeader from '@/Components/PageHeader';
+import PlanAllowance from '@/Components/PlanAllowance';
 import { ListEmpty } from '@/Components/RecordList';
 import { StaffAvatar } from '@/Components/StaffBadges';
 import StatCard from '@/Components/StatCard';
@@ -133,7 +134,7 @@ function UserRow({ user, available }) {
  * with boxes to switch them off (asking first) or back on, and the way to
  * add a user. Adding a user and each user's page open on their own.
  */
-export default function Users({ users, available }) {
+export default function Users({ users, available, userAllowance }) {
     const { t, formatNumber } = useTranslation();
     const [search, setSearch] = useState('');
     const [filter, setFilter] = useState('all');
@@ -172,6 +173,7 @@ export default function Users({ users, available }) {
             <PageHeader breadcrumbs={[{ label: t('nav.configuration') }, { label: title }]} title={title} count={users.length} description={t('permissions.users.description')} actions={addButton} />
 
             <FlashMessages />
+            <PlanAllowance kind="users" allowance={userAllowance} />
 
             <section aria-label={t('permissions.users.analysis.title')} className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
                 <StatCard

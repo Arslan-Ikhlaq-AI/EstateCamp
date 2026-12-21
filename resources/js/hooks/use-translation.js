@@ -1,5 +1,5 @@
 import { translations } from '@/lib/translations';
-import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 
 // Keep in sync with the inline script in resources/views/app.blade.php.
 const STORAGE_KEY = 'estatecamp.locale';
@@ -57,26 +57,28 @@ const lookup = (dictionary, key) =>
 const parseDay = (day) => new Date(`${day}T00:00:00`);
 
 // Amounts from a million up are shown as millions or billions (AED 1.25M).
-const isLargeAmount = (value) => Math.abs(Number(value)) >= 1_000_000;
+export const isLargeAmount = (value) => Math.abs(Number(value)) >= 1_000_000;
+
+// Building a formatter is slow next to using one, so each is built once per language and currency.
+const currencyFormatters = new Map();
+
+const currencyFormatter = (intl, currency, style, options) => {
+    const key = `${intl}:${currency}:${style}`;
+
+    if (!currencyFormatters.has(key)) {
+        currencyFormatters.set(key, new Intl.NumberFormat(intl, { style: 'currency', currency, numberingSystem: 'latn', ...options }));
+    }
+
+    return currencyFormatters.get(key);
+};
 
 const formatLargeAmount = (intl, value, currency) =>
-    new Intl.NumberFormat(intl, {
-        style: 'currency',
-        currency,
-        notation: 'compact',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-        numberingSystem: 'latn',
-    }).format(value);
+    currencyFormatter(intl, currency, 'large', { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(value);
+
+const formatWholeAmount = (intl, value, currency) => currencyFormatter(intl, currency, 'whole', { maximumFractionDigits: 0 }).format(value);
 
 const formatExactMoney = (intl, value, currency) =>
-    new Intl.NumberFormat(intl, {
-        style: 'currency',
-        currency,
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-        numberingSystem: 'latn',
-    }).format(value);
+    currencyFormatter(intl, currency, 'exact', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
 function createTranslator(locale) {
     const { dir, intl } = LOCALES[locale];
@@ -132,15 +134,7 @@ function createTranslator(locale) {
         formatNumber: (value) => numberFormat.format(value),
         formatPercent: (value) => percentFormat.format(value / 100),
         /** Whole currency; a million or more is shortened (AED 1.25M, AED 2.5B). */
-        formatCurrency: (value, currency) =>
-            isLargeAmount(value)
-                ? formatLargeAmount(intl, value, currency)
-                : new Intl.NumberFormat(intl, {
-                      style: 'currency',
-                      currency,
-                      maximumFractionDigits: 0,
-                      numberingSystem: 'latn',
-                  }).format(value),
+        formatCurrency: (value, currency) => (isLargeAmount(value) ? formatLargeAmount(intl, value, currency) : formatWholeAmount(intl, value, currency)),
         /** Currency with fils for payments and balances; a million or more is shortened (AED 1.25M). */
         formatMoney: (value, currency) => (isLargeAmount(value) ? formatLargeAmount(intl, value, currency) : formatExactMoney(intl, value, currency)),
         /** Currency with fils, never shortened: for invoices, receipts and vouchers, where every digit must show. */
@@ -150,10 +144,21 @@ function createTranslator(locale) {
     };
 }
 
+// One translator per language, shared by every component on the page.
+const translators = new Map();
+
+function translatorFor(locale) {
+    if (!translators.has(locale)) {
+        translators.set(locale, createTranslator(locale));
+    }
+
+    return translators.get(locale);
+}
+
 export function useTranslation() {
     const locale = useSyncExternalStore(subscribe, () => currentLocale);
 
-    return useMemo(() => createTranslator(locale), [locale]);
+    return translatorFor(locale);
 }
 
 /**

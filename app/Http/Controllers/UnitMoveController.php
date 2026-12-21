@@ -51,12 +51,6 @@ class UnitMoveController extends Controller
 
     private function moveHolder(Contract|RoomRental $holder, Room|Shop|Apartment $from, Room|Shop|Apartment $to): void
     {
-        if ($holder instanceof Contract) {
-            $holder->moveUnit($from, $to);
-
-            return;
-        }
-
-        $holder->moveRoom($from, $to);
+        $holder->moveUnit($from, $to);
     }
 }

@@ -74,6 +74,8 @@ test('sends every account to the verified company email, and each user their own
 
     // The people signing in need no code of their own.
     $this->post(route('onboarding.store'), [
+        'plan' => 'basic',
+        'billing_cycle' => 'yearly',
         'name' => 'Atlas Living',
         'logo' => UploadedFile::fake()->image('logo.png', 256, 256),
         'email' => 'Hello@AtlasLiving.test',

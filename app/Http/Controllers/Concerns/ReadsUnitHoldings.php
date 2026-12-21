@@ -51,10 +51,16 @@ trait ReadsUnitHoldings
             ->get()
             ->filter(fn (ContractLine $line) => ($lastDay = $this->lastDay($line)) !== null && $lastDay->gte($from) && $lastDay->gte($line->start_date));
 
+        $holdings = $lines->toBase()
+            ->map(fn (ContractLine $line) => ['unit' => "{$line->unit_type}s:".$line->{"{$line->unit_type}_id"}, 'holding' => $this->contractHolding($line)])
+            ->concat($this->rentalHoldingsHere($property, $from, $to))
+            ->groupBy('unit')
+            ->map(fn (Collection $here) => $here->pluck('holding'));
+
         return [
-            'rooms' => $this->roomRows($property, $lines, $from, $to),
-            'shops' => $this->shopRows($property, $lines, $to),
-            'apartments' => $this->apartmentRows($property, $lines, $to),
+            'rooms' => $this->roomRows($property, $holdings, $to),
+            'shops' => $this->shopRows($property, $holdings, $to),
+            'apartments' => $this->apartmentRows($property, $holdings, $to),
         ];
     }
 
@@ -209,38 +215,44 @@ trait ReadsUnitHoldings
     }
 
     /**
-     * Each room with whoever holds it in the period: contract lines for the
-     * room and short-term rentals holding it. A rental's monthly rent is
-     * shared equally between its rooms.
+     * The units short-term rentals hold here in the period, as "rooms:12",
+     * each with its share of its rental's monthly rent.
      *
-     * @param  Collection<int, ContractLine>  $lines
-     * @return list<array<string, mixed>>
+     * @return Collection<int, array{unit: string, holding: array<string, mixed>}>
      */
-    private function roomRows(Property $property, Collection $lines, CarbonImmutable $from, CarbonImmutable $to): array
+    private function rentalHoldingsHere(Property $property, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
-        $holdings = $lines
-            ->where('unit_type', 'room')
-            ->map(fn (ContractLine $line) => [$line->room_id, $this->contractHolding($line)])
-            ->values();
-
-        RoomRental::query()
+        return RoomRental::query()
             ->where('property_id', $property->id)
             ->whereDate('start_date', '<=', $to)
-            ->with(['client:id,name', 'rooms:rooms.id'])
+            ->with(['client:id,name', 'rooms:rooms.id,monthly_rent', 'apartments:apartments.id,monthly_rent', 'shops:shops.id,monthly_rent'])
             ->get()
+            ->toBase()
             ->reject(fn (RoomRental $rental) => $rental->lastDay()?->lt($from) ?? false)
-            ->each(fn (RoomRental $rental) => $rental->rooms->each(fn (Room $room) => $holdings->push([$room->id, [
-                'category' => 'short_term',
-                'client' => $rental->client->only(['id', 'name']),
-                'reference' => ['kind' => 'rental', 'id' => $rental->id, 'number' => $rental->rental_number, 'status' => $rental->status],
-                'startsOn' => $rental->start_date->toDateString(),
-                'endsOn' => $rental->lastDay()?->toDateString(),
-                'monthly' => round((float) $rental->monthly_rent / max(1, $rental->rooms->count()), 2),
-                'isMovable' => $rental->status === 'active',
-            ]])));
+            ->flatMap(function (RoomRental $rental) {
+                $units = $rental->units();
+                $shares = $rental->unitShares($units);
 
-        $byRoom = $holdings->groupBy(0, preserveKeys: false);
+                return $units->map(fn (Room|Shop|Apartment $unit, int $index) => ['unit' => "{$unit->getTable()}:{$unit->id}", 'holding' => [
+                    'category' => 'short_term',
+                    'client' => $rental->client->only(['id', 'name']),
+                    'reference' => ['kind' => 'rental', 'id' => $rental->id, 'number' => $rental->rental_number, 'status' => $rental->status],
+                    'startsOn' => $rental->start_date->toDateString(),
+                    'endsOn' => $rental->lastDay()?->toDateString(),
+                    'monthly' => $shares[$index],
+                    'isMovable' => $rental->status === 'active',
+                ]]);
+            });
+    }
 
+    /**
+     * Each room with whoever holds it in the period.
+     *
+     * @param  Collection<string, Collection<int, array<string, mixed>>>  $holdings  by unit, such as "rooms:12"
+     * @return list<array<string, mixed>>
+     */
+    private function roomRows(Property $property, Collection $holdings, CarbonImmutable $to): array
+    {
         $rooms = $property->rooms()
             ->with('roomType:id,name,slug')
             ->get();
@@ -248,7 +260,7 @@ trait ReadsUnitHoldings
         return $this->sortedRows($rooms->map(fn (Room $room) => $this->row(
             $room,
             $room->room_number,
-            $byRoom->get($room->id, collect())->pluck(1),
+            $holdings->get("rooms:{$room->id}", collect()),
             $room->monthly_rent === null ? null : (float) $room->monthly_rent,
             $to,
             ['type' => $room->roomType ? ['name' => $room->roomType->name, 'slug' => $room->roomType->slug] : null, 'capacity' => (int) $room->capacity],
@@ -256,19 +268,17 @@ trait ReadsUnitHoldings
     }
 
     /**
-     * Each shop with the contracts that rent it in the period.
+     * Each shop with whoever holds it in the period.
      *
-     * @param  Collection<int, ContractLine>  $lines
+     * @param  Collection<string, Collection<int, array<string, mixed>>>  $holdings  by unit, such as "shops:12"
      * @return list<array<string, mixed>>
      */
-    private function shopRows(Property $property, Collection $lines, CarbonImmutable $to): array
+    private function shopRows(Property $property, Collection $holdings, CarbonImmutable $to): array
     {
-        $byShop = $lines->where('unit_type', 'shop')->groupBy('shop_id');
-
         return $this->sortedRows($property->shops()->get()->map(fn (Shop $shop) => $this->row(
             $shop,
             $shop->shop_number,
-            $byShop->get($shop->id, collect())->map(fn (ContractLine $line) => $this->contractHolding($line)),
+            $holdings->get("shops:{$shop->id}", collect()),
             $shop->monthly_rent === null ? null : (float) $shop->monthly_rent,
             $to,
             ['type' => $shop->shop_type],
@@ -276,19 +286,17 @@ trait ReadsUnitHoldings
     }
 
     /**
-     * Each apartment with the contracts that rent it in the period.
+     * Each apartment with whoever holds it in the period.
      *
-     * @param  Collection<int, ContractLine>  $lines
+     * @param  Collection<string, Collection<int, array<string, mixed>>>  $holdings  by unit, such as "shops:12"
      * @return list<array<string, mixed>>
      */
-    private function apartmentRows(Property $property, Collection $lines, CarbonImmutable $to): array
+    private function apartmentRows(Property $property, Collection $holdings, CarbonImmutable $to): array
     {
-        $byApartment = $lines->where('unit_type', 'apartment')->groupBy('apartment_id');
-
         return $this->sortedRows($property->apartments()->get()->map(fn (Apartment $apartment) => $this->row(
             $apartment,
             $apartment->apartment_number,
-            $byApartment->get($apartment->id, collect())->map(fn (ContractLine $line) => $this->contractHolding($line)),
+            $holdings->get("apartments:{$apartment->id}", collect()),
             $apartment->monthly_rent === null ? null : (float) $apartment->monthly_rent,
             $to,
             ['bedrooms' => $apartment->bedrooms, 'bathrooms' => $apartment->bathrooms],

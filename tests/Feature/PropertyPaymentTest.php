@@ -697,7 +697,7 @@ test('a bank transfer the camp boss records counts only once an admin approves i
     expect($rental->recordPayment(['paid_on' => '2026-10-17', 'amount' => 100, 'purpose' => 'rent', 'method' => 'bank_transfer'], $admin)->awaitsVerification())->toBeTrue();
 });
 
-test('each section of the page has its own permission: a camp boss works only in unpaid amounts & cash unless given more', function () {
+test('each section of the page has its own permission: a camp boss only sees them unless given more', function () {
     $boss = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
     $boss->properties()->sync([$this->property->id]);
     $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
@@ -705,7 +705,7 @@ test('each section of the page has its own permission: a camp boss works only in
         ->only(['manageContractCheques', 'verifyBank', 'workUnpaidCash'])
         ->all();
 
-    expect($sections($boss))->toEqual(['manageContractCheques' => false, 'verifyBank' => false, 'workUnpaidCash' => true])
+    expect($sections($boss))->toEqual(['manageContractCheques' => false, 'verifyBank' => false, 'workUnpaidCash' => false])
         ->and($sections($admin))->toEqual(['manageContractCheques' => true, 'verifyBank' => true, 'workUnpaidCash' => true]);
 
     $boss->forceFill(['permissions' => ['properties.view', 'property_payments.view', 'property_payments.contract_cheques', 'property_payments.short_term_bank', 'cheques.status', 'rent_collections.create']])->save();

@@ -7,7 +7,6 @@ use Carbon\CarbonInterface;
 use Database\Factories\ContractLineFactory;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -129,26 +128,6 @@ class ContractLine extends Model
             'apartment' => "Apartment {$this->apartment->apartment_number} at {$property}",
             'shop' => "Shop {$this->shop->shop_number} at {$property}",
         };
-    }
-
-    /**
-     * Whether another live contract also rents this line's room, apartment or shop.
-     */
-    public function unitHeldByAnotherContract(): bool
-    {
-        $column = match ($this->unit_type) {
-            'apartment' => 'apartment_id',
-            'shop' => 'shop_id',
-            'room' => 'room_id',
-        };
-
-        return self::query()
-            ->where('unit_type', $this->unit_type)
-            ->where($column, $this->{$column})
-            ->whereNot('contract_id', $this->contract_id)
-            ->whereDate('end_date', '>=', today())
-            ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('status', ['draft', 'active']))
-            ->exists();
     }
 
     /**

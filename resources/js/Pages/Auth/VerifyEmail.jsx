@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { CircleCheckIcon, LogOutIcon, MailIcon } from 'lucide-react';
+import { CircleCheckIcon, LogOutIcon, MailCheckIcon, MailIcon } from 'lucide-react';
 
 export default function VerifyEmail({ status }) {
     const { post, processing } = useForm({});
@@ -19,8 +19,9 @@ export default function VerifyEmail({ status }) {
         <AuthLayout>
             <Head title="Verify your email" />
 
-            <form onSubmit={submit} aria-busy={processing} className="flex flex-col gap-8">
+            <form onSubmit={submit} aria-busy={processing} className="flex flex-col gap-6">
                 <AuthHeader
+                    icon={MailCheckIcon}
                     title="Check your"
                     highlight="inbox"
                     description="Thanks for signing up! Before getting started, verify your email address with the link we just sent you. If it hasn't arrived, we'll gladly send another."
@@ -36,14 +37,14 @@ export default function VerifyEmail({ status }) {
                 )}
 
                 <div className="flex flex-col gap-3">
-                    <Button type="submit" variant="brand" size="lg" className="h-11 w-full" disabled={processing}>
+                    <Button type="submit" variant="brand" size="lg" className="h-12 w-full" disabled={processing}>
                         {processing ? <Spinner data-icon="inline-start" /> : <MailIcon data-icon="inline-start" />}
                         {processing ? 'Sending…' : 'Resend verification email'}
                     </Button>
                     <Button
                         variant="ghost"
                         size="lg"
-                        className="h-11 w-full text-muted-foreground"
+                        className="h-12 w-full text-muted-foreground"
                         nativeButton
                         render={<Link href={route('logout')} method="post" as="button" />}
                     >

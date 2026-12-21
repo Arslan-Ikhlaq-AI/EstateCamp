@@ -73,9 +73,28 @@ class CompanyOnboardingController extends Controller
             'roles' => collect(UserRole::BUILT_IN)->map(fn (array $role, string $value) => ['value' => $value, ...$role])->values(),
             'countries' => self::countries(),
             'maxTeam' => CompanyOnboardingRequest::MAX_TEAM,
+            'plans' => Company::plans(),
+            'offer' => Company::planOffer(),
+            // Chosen on the website's pricing page, and free to change here.
+            'chosen' => [
+                'plan' => $this->chosen($request, 'plan', array_keys(config('plans.plans')), config('plans.default')),
+                'billing_cycle' => $this->chosen($request, 'billing', Company::BILLING_CYCLES, 'yearly'),
+            ],
             'termsVersion' => Company::TERMS_VERSION,
             'requiresEmailCode' => config('onboarding.require_email_code'),
         ]);
+    }
+
+    /**
+     * What the address asks for under `$key` when it is one of `$options`, else `$default`.
+     *
+     * @param  list<string>  $options
+     */
+    private function chosen(Request $request, string $key, array $options, string $default): string
+    {
+        $value = $request->query($key);
+
+        return is_string($value) && in_array($value, $options, true) ? $value : $default;
     }
 
     /**
@@ -149,6 +168,8 @@ class CompanyOnboardingController extends Controller
                 'contact_person_email' => $details['admin_email'],
             ]);
 
+            $company->startPlan($details['plan'], $details['billing_cycle']);
+
             // Stored where the company profile keeps it, which needs the company's id first.
             $company->update(['logo_url' => '/storage/'.$request->file('logo')->store("companies/{$company->id}", 'public')]);
 
@@ -177,6 +198,7 @@ class CompanyOnboardingController extends Controller
 
         return to_route('onboarding.create')->with('onboarding', [
             'company' => $company->name,
+            'plan' => $company->planName(),
             'logoUrl' => $company->logo_url,
             'workspaceUrl' => $company->workspaceUrl(),
             'companyEmail' => $company->email,

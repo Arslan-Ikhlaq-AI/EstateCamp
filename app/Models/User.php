@@ -102,14 +102,24 @@ class User extends Authenticatable
 
     /**
      * Whether the user may open the team chat: everyone in their own
-     * company. The parent super admin working inside another company (see
+     * company, when its plan has the chat. The parent super admin working inside another company (see
      * ActAsChosenCompany) may not, since what its people write to each
      * other is theirs alone.
      */
     public function canChat(): bool
     {
         return $this->company_id !== null
+            && (bool) $this->company?->has_team_chat
             && (! $this->is_admin || (int) self::query()->whereKey($this->id)->value('company_id') === $this->company_id);
+    }
+
+    /**
+     * Whether the user is kept out because their company's plan is over. A
+     * platform admin never is.
+     */
+    public function planHasExpired(): bool
+    {
+        return ! $this->is_admin && (bool) $this->company?->planHasExpired();
     }
 
     /**

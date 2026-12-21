@@ -24,8 +24,8 @@ test('shows this month’s rent, who rents here and the landlord rent it has to 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Properties/Show')
-            ->where('rent.expected', 26400)
-            ->where('rent.contracts', 24900)
+            ->where('rent.standard', 26680)
+            ->where('rent.contracts', 25180)
             ->where('rent.shortTerm', 1500)
             ->where('rent.landlord', 65000)
             ->where('tenancy.clients', 6)
@@ -160,7 +160,7 @@ test('leaves out the money, cheques, rentals and upkeep of pages the user may no
         ->get(route('properties.show', $this->jebelAli))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('rent.expected', 26400)
+            ->where('rent.standard', 26680)
             ->where('tenancy.clients', 6)
             ->where('leases.0.number', 'HL-2026-0001')
             ->where('leases.0.cheques', null)

@@ -59,6 +59,13 @@ describe('for the seeded demo company', function () {
                     'outOfService' => 1,
                     'occupancyRate' => 44.4,
                 ])
+                ->where('summary.unitOccupancy', [
+                    'total' => 23,
+                    'occupied' => 10,
+                    'available' => 10,
+                    'outOfService' => 3,
+                    'occupancyRate' => 50,
+                ])
                 ->where('summary.rentRoll', 11100)
                 ->where('summary.potentialRent', 21100)
                 ->where('summary.documents', ['total' => 6, 'expiring' => 1, 'expired' => 0])
@@ -147,6 +154,7 @@ test('adds up this month\'s rent of every property, without one paid ahead cover
     $rentalAt = fn (float $rent) => RoomRental::factory()->create([
         'property_id' => Property::factory()->create(['company_id' => $company->id])->id,
         'monthly_rent' => $rent,
+        'start_date' => '2026-11-01',
     ]);
 
     $rentalAt(1000)->recordPayment(['paid_on' => '2026-11-02', 'amount' => 2500, 'purpose' => 'rent', 'method' => 'cash']);
@@ -157,7 +165,7 @@ test('adds up this month\'s rent of every property, without one paid ahead cover
         ->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('rent', ['expected' => 2000, 'received' => 2700, 'pending' => 800, 'propertiesPending' => 2])
+            ->where('rent', ['estimated' => 2000, 'received' => 1200, 'pending' => 800, 'standard' => 2000, 'standardPaid' => 1200, 'propertiesPending' => 2])
         );
 });
 

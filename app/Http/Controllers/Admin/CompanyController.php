@@ -13,7 +13,8 @@ use Inertia\Response;
 
 /**
  * Company permissions: which pages each company on the platform may use,
- * and whether its extra payments count as revenue. A page switched off here
+ * whether its extra payments count as revenue, and the plan and limits it
+ * is on. A page switched off here
  * is gone for everyone in the company, whatever their own permissions say. The parent super admin can also open any
  * company and work inside it (see ActAsChosenCompany).
  */
@@ -28,7 +29,7 @@ class CompanyController extends Controller
 
         return Inertia::render('Admin/Companies', [
             'companies' => Company::query()
-                ->withCount('users')
+                ->withCount(['users', 'rooms', 'shops', 'apartments'])
                 ->orderBy('name')
                 ->get()
                 ->map(fn (Company $company) => [
@@ -36,13 +37,19 @@ class CompanyController extends Controller
                     'users' => $company->users_count,
                     'disabled' => count($company->disabled_features ?? []),
                     'pages' => $pageCount,
+                    'plan' => $company->planName(),
+                    'units' => $company->rooms_count + $company->shops_count + $company->apartments_count,
+                    'unitLimit' => $company->unit_limit,
+                    'planEndsOn' => $company->plan_ends_on?->toDateString(),
+                    'planHasExpired' => $company->planHasExpired(),
                 ]),
         ]);
     }
 
     /**
      * Show a company's pages, under each top menu, with which are on, and
-     * whether its extra payments count as revenue.
+     * whether its extra payments count as revenue, and its plan with its
+     * limits and how much of them it uses.
      */
     public function edit(Company $company): Response
     {
@@ -59,12 +66,20 @@ class CompanyController extends Controller
             ])->values(),
             'disabled' => $company->disabled_features ?? [],
             'extraPaymentsInRevenue' => $company->countsExtraPaymentsAsRevenue(),
+            'plans' => Company::plans(),
+            'plan' => [
+                ...$company->only(['plan', 'billing_cycle', 'plan_price', 'unit_limit', 'user_limit', 'assistant_daily_questions', 'has_team_chat']),
+                'plan_ends_on' => $company->plan_ends_on?->toDateString(),
+                'hasExpired' => $company->planHasExpired(),
+            ],
+            'renewals' => $company->planRenewals(),
+            'used' => ['units' => $company->unitCount(), 'users' => $company->managerCount()],
         ]);
     }
 
     /**
-     * Save which of a company's pages are off, and whether its extra
-     * payments count as revenue.
+     * Save which of a company's pages are off, whether its extra payments
+     * count as revenue, and its plan with its limits.
      */
     public function update(CompanyFeaturesRequest $request, Company $company): RedirectResponse
     {
@@ -73,7 +88,15 @@ class CompanyController extends Controller
         $company->forceFill([
             'disabled_features' => $disabled === [] ? null : array_values($disabled),
             'extra_payments_in_revenue' => $request->has('extra_payments_in_revenue') ? $request->boolean('extra_payments_in_revenue') : $company->extra_payments_in_revenue,
-        ])->save();
+            ...$request->safe()->only(['plan', 'billing_cycle', 'plan_price', 'plan_ends_on', 'unit_limit', 'user_limit', 'assistant_daily_questions', 'has_team_chat']),
+        ]);
+
+        // The month's questions follow the day's, unless they were set apart on the AI settings page.
+        if ($company->isDirty('assistant_daily_questions')) {
+            $company->assistant_monthly_questions = Company::monthlyQuestions($company->assistant_daily_questions);
+        }
+
+        $company->save();
 
         return back()->with('success', "{$company->name}’s permissions were saved.");
     }

@@ -1,10 +1,10 @@
 import AuthBackdrop from '@/Components/AuthBackdrop';
-import BrandLogo from '@/Components/BrandLogo';
+import BrandPanel, { PanelLogo } from '@/Components/BrandPanel';
 import DrawnUnderline from '@/Components/DrawnUnderline';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { browserTimeZone, fieldId, focusFirstError, readLogo, stepWithError, STEPS } from '@/lib/onboarding';
+import { browserTimeZone, fieldId, focusFirstError, readLogo, stepIndex, stepWithError, STEPS } from '@/lib/onboarding';
 import { cn } from '@/lib/utils';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeftIcon, ArrowRightIcon, CircleAlertIcon, RocketIcon } from 'lucide-react';
@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import CompanyStep from './Partials/CompanyStep';
 import OnboardingAside from './Partials/OnboardingAside';
 import OnboardingComplete from './Partials/OnboardingComplete';
+import PlanStep, { planPrice } from './Partials/PlanStep';
 import ReviewStep from './Partials/ReviewStep';
 import TeamStep from './Partials/TeamStep';
 
@@ -78,17 +79,17 @@ const readPath = (data, name) => name.split('.').reduce((value, key) => value?.[
  */
 function MobileProgress({ step }) {
     return (
-        <div className="flex flex-col gap-2.5 lg:hidden">
-            <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="text-brand-ink">
+        <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between text-sm font-semibold">
+                <span>
                     Step {step + 1} of {STEPS.length}
                 </span>
-                <span className="text-muted-foreground">{STEPS[step].label}</span>
+                <span className="text-white/80">{STEPS[step].label}</span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5" aria-hidden="true">
+            <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
                 {STEPS.map(({ key }, index) => (
-                    <span key={key} className="h-1.5 overflow-hidden rounded-full bg-muted">
-                        <span className={cn('block h-full rounded-full bg-brand-gradient transition-[width] duration-500', index <= step ? 'w-full' : 'w-0')} />
+                    <span key={key} className="h-1.5 overflow-hidden rounded-full bg-white/20">
+                        <span className={cn('block h-full rounded-full bg-linear-to-r from-brand-cyan to-white transition-[width] duration-500', index <= step ? 'w-full' : 'w-0')} />
                     </span>
                 ))}
             </div>
@@ -97,18 +98,23 @@ function MobileProgress({ step }) {
 }
 
 /**
- * Signing a company up, from the marketing site: its details, its team,
+ * Signing a company up, from the marketing site: its plan, its details, its team,
  * then a review before it goes live. Each step is checked against the
  * server's rules before the next one opens.
  */
-export default function Start({ completed, roles, countries, maxTeam, termsVersion, requiresEmailCode }) {
+export default function Start({ completed, roles, countries, maxTeam, plans, offer, chosen, termsVersion, requiresEmailCode }) {
     // The terms version shown here goes back with the sign-up, so the server records what was actually read.
     const form = useForm('post', route('onboarding.store'), () => ({
         ...INITIAL_DATA,
         ...guessRegion(countries),
+        // As chosen on the website's pricing page, if they came from there.
+        ...chosen,
         terms_version: termsVersion,
     }));
     const { data } = form;
+    const plan = plans.find(({ key }) => key === data.plan);
+    // The super admin is one of the plan's users.
+    const teamPlaces = plan.users === null ? maxTeam : Math.min(maxTeam, plan.users - 1);
 
     const [step, setStep] = useState(0);
     const [furthest, setFurthest] = useState(0);
@@ -209,7 +215,7 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
     const addMember = () => {
         const index = data.team.length;
 
-        if (index >= maxTeam) {
+        if (index >= teamPlaces) {
             return;
         }
 
@@ -254,7 +260,7 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
 
         const isLastStep = step === STEPS.length - 1;
         // The logo is checked here rather than through Precognition, which would upload it with every check.
-        const isLogoMissing = (step === 0 || isLastStep) && !data.logo;
+        const isLogoMissing = (step === stepIndex('company') || isLastStep) && !data.logo;
         let isAnswered = false;
 
         setIsChecking(true);
@@ -271,8 +277,8 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                 isAnswered = true;
 
                 if (isLogoMissing) {
-                    if (step !== 0) {
-                        goTo(0);
+                    if (step !== stepIndex('company')) {
+                        goTo(stepIndex('company'));
                     }
 
                     requestAnimationFrame(() => focusFirstError({ logo: LOGO_REQUIRED }));
@@ -302,11 +308,12 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
     };
 
     const current = STEPS[step];
+    const { icon: StepIcon } = current;
     const isLastStep = step === STEPS.length - 1;
     const isBusy = isChecking || form.processing;
 
     return (
-        <div className="auth-theme grid min-h-svh bg-background font-display text-foreground lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="auth-theme grid min-h-svh grid-rows-1 bg-canvas font-display text-foreground lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] 2xl:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
             <Head title={completed ? 'Workspace ready' : 'Set up your company'} />
 
             <OnboardingAside
@@ -315,47 +322,55 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                 completed={completed}
                 onStepClick={goTo}
                 data={data}
+                planName={plan.name}
                 isEmailVerified={emailCode.verified.includes(data.email.trim().toLowerCase())}
                 requiresEmailCode={requiresEmailCode}
                 logoPreview={logoPreview}
             />
 
-
-            <main className="relative isolate flex min-w-0 flex-col overflow-clip px-5 pt-6 pb-10 sm:px-10 lg:px-14 lg:pt-10 xl:px-20">
+            <main className="relative isolate flex min-w-0 flex-col overflow-x-clip px-4 pb-6 sm:px-10 lg:px-12 lg:pt-7 xl:px-16">
                 <AuthBackdrop />
 
-                <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-8">
+                <BrandPanel as="div" className="-mx-4 flex flex-col gap-5 px-5 pt-5 pb-6 sm:-mx-10 sm:px-10 lg:hidden">
                     <div className="flex items-center justify-between gap-4">
-                        <BrandLogo className="lg:hidden" />
+                        <PanelLogo tagline={false} />
                         {!completed && (
-                            <p className="ms-auto text-sm text-muted-foreground">
-                                <span className="hidden sm:inline">Already on EstateCamp? </span>
-                                <Link href={route('login')} className="rounded-sm font-semibold text-brand-royal underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
-                                    Sign in
-                                </Link>
-                            </p>
+                            <Link href={route('login')} className="rounded-full px-3.5 py-2 text-sm font-semibold ring-1 ring-white/35 outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-sidebar-ring">
+                                Sign in
+                            </Link>
                         )}
                     </div>
+                    {!completed && <MobileProgress step={step} />}
+                </BrandPanel>
+
+                <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-7 max-lg:pt-7">
+                    {!completed && (
+                        <p className="hidden items-center justify-end gap-3 text-sm text-slate-600 lg:flex">
+                            Already on EstateCamp?
+                            <Button variant="outline" className="text-brand-royal" nativeButton={false} render={<Link href={route('login')} />}>
+                                Sign in
+                            </Button>
+                        </p>
+                    )}
 
                     {completed ? (
                         <OnboardingComplete completed={completed} />
                     ) : (
-                        <form onSubmit={submit} noValidate aria-busy={isBusy} className="flex flex-1 flex-col gap-8">
-                            <MobileProgress step={step} />
-
-                            <header className="flex flex-col gap-3">
-                                <p className="hidden items-center gap-3 text-xs font-bold tracking-[0.16em] text-brand-ink uppercase lg:flex">
-                                    <span aria-hidden="true" className="h-px w-8 bg-linear-to-r from-gold to-gold/0 rtl:bg-linear-to-l" />
-                                    Step {step + 1} of {STEPS.length} · {current.label}
-                                </p>
-                                <h1 ref={headingRef} tabIndex={-1} className="text-[1.9rem] leading-tight font-extrabold tracking-[-0.03em] text-brand-navy outline-none sm:text-[2.4rem]">
-                                    {current.title}{' '}
-                                    <span key={current.key} className="relative inline-block font-serif text-[1.12em] font-normal tracking-normal text-brand-royal italic">
-                                        {current.highlight}
-                                        <DrawnUnderline delay={250} className="-bottom-[0.12em] left-[2%] h-[0.28em] w-[96%]" />
-                                    </span>
-                                </h1>
-                                <p className="max-w-xl text-[0.9375rem] leading-relaxed text-muted-foreground">{current.description}</p>
+                        <form onSubmit={submit} noValidate aria-busy={isBusy} className="flex flex-1 flex-col gap-7 [&_:is(input,button)]:scroll-mb-28">
+                            <header className="flex items-start gap-4">
+                                <span aria-hidden="true" className="hidden size-14 shrink-0 items-center justify-center rounded-2xl bg-linear-to-br from-brand-cyan to-brand-royal text-white shadow-lg shadow-brand-royal/30 sm:flex">
+                                    <StepIcon className="size-6" />
+                                </span>
+                                <div className="flex min-w-0 flex-col gap-2">
+                                    <h1 ref={headingRef} tabIndex={-1} className="text-[1.9rem] leading-tight font-extrabold tracking-[-0.03em] text-heading outline-none sm:text-[2.25rem]">
+                                        {current.title}{' '}
+                                        <span key={current.key} className="relative inline-block font-serif text-[1.12em] font-normal tracking-normal text-brand-royal italic">
+                                            {current.highlight}
+                                            <DrawnUnderline delay={250} className="-bottom-[0.12em] left-[2%] h-[0.28em] w-[96%]" />
+                                        </span>
+                                    </h1>
+                                    <p className="max-w-2xl text-[0.9375rem] leading-relaxed text-slate-600">{current.description}</p>
+                                </div>
                             </header>
 
                             <div
@@ -365,7 +380,8 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                                     direction === 'forward' ? 'motion-safe:slide-in-from-right-6 rtl:motion-safe:slide-in-from-left-6' : 'motion-safe:slide-in-from-left-6 rtl:motion-safe:slide-in-from-right-6',
                                 )}
                             >
-                                {step === 0 && (
+                                {current.key === 'plan' && <PlanStep form={form} plans={plans} offer={offer} />}
+                                {current.key === 'company' && (
                                     <CompanyStep
                                         form={form}
                                         emailCode={emailCode}
@@ -378,8 +394,8 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                                         logo={{ preview: logoPreview, info: logoInfo, error: form.errors.logo, onChoose: chooseLogo, onRemove: removeLogo }}
                                     />
                                 )}
-                                {step === 1 && <TeamStep form={form} bind={bind} roles={roles} maxTeam={maxTeam} onAddMember={addMember} onRemoveMember={removeMember} />}
-                                {step === 2 && <ReviewStep form={form} roles={roles} logoPreview={logoPreview} termsVersion={termsVersion} onEdit={goTo} />}
+                                {current.key === 'team' && <TeamStep form={form} bind={bind} roles={roles} maxTeam={teamPlaces} plan={plan} onAddMember={addMember} onRemoveMember={removeMember} />}
+                                {current.key === 'review' && <ReviewStep form={form} plan={plan} roles={roles} logoPreview={logoPreview} termsVersion={termsVersion} onEdit={goTo} />}
                             </div>
 
                             {/* Left empty by people; bots that fill every field are turned away. */}
@@ -397,13 +413,19 @@ export default function Start({ completed, roles, countries, maxTeam, termsVersi
                                 </Alert>
                             )}
 
-                            <footer className="sticky bottom-0 z-10 -mx-5 mt-auto flex items-center gap-3 border-t bg-white/90 px-5 py-4 backdrop-blur-md sm:-mx-10 sm:px-10 lg:static lg:mx-0 lg:border-t lg:bg-transparent lg:px-0 lg:pt-6 lg:pb-0">
+                            <footer className="sticky bottom-3 z-10 mt-auto flex items-center gap-3 rounded-full bg-white/95 p-2 shadow-(--overlay-shadow) ring-1 ring-slate-900/[0.07] backdrop-blur-md sm:bottom-5">
+                                {step === 0 && (
+                                    <p className="flex min-w-0 flex-col ps-4 leading-tight max-sm:hidden">
+                                        <span className="truncate text-sm font-bold text-heading">{plan.name} plan</span>
+                                        <span className="truncate text-[0.8125rem] text-slate-600 tabular-nums">{planPrice(plan, data.billing_cycle)}</span>
+                                    </p>
+                                )}
                                 {step > 0 && (
                                     <Button type="button" variant="ghost" size="lg" className="h-12 rounded-full" onClick={() => goTo(step - 1)} disabled={isBusy}>
                                         <ArrowLeftIcon data-icon="inline-start" className="rtl:rotate-180" /> Back
                                     </Button>
                                 )}
-                                <Button type="submit" variant="brand" size="lg" className="ms-auto h-12 min-w-40 rounded-full px-7 text-[0.95rem] shadow-xl ring-4 shadow-brand-blue/25 ring-brand-blue/10 hover:shadow-brand-blue/35" disabled={isBusy}>
+                                <Button type="submit" variant="brand" size="lg" className="ms-auto h-12 min-w-40 max-sm:flex-1 px-7 text-[0.95rem] shadow-lg shadow-brand-blue/30" disabled={isBusy}>
                                     {isBusy && <Spinner data-icon="inline-start" />}
                                     {isLastStep ? (form.processing ? 'Launching…' : 'Launch workspace') : isChecking ? 'Checking…' : `Continue to ${STEPS[step + 1].label.toLowerCase()}`}
                                     {!isBusy && (isLastStep ? <RocketIcon data-icon="inline-end" /> : <ArrowRightIcon data-icon="inline-end" className="transition-transform group-hover/button:translate-x-0.5 rtl:rotate-180" />)}

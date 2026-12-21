@@ -205,7 +205,7 @@ function RentalStatement({ rentals, currency }) {
                     <dl className="flex flex-col">
                         <StatementLine label={t('propertyTenantContracts.rentals.summary.running')} value={formatNumber(running.length)} swatch="bg-success" />
                         <StatementLine label={t('propertyTenantContracts.rentals.summary.ended')} value={formatNumber(rentals.length - running.length)} swatch="bg-chart-1" />
-                        <StatementLine label={t('propertyTenantContracts.rentals.summary.rooms')} value={formatNumber(running.reduce((sum, rental) => sum + rental.rooms.length, 0))} />
+                        <StatementLine label={t('propertyTenantContracts.rentals.summary.units')} value={formatNumber(running.reduce((sum, rental) => sum + rental.rooms.length + rental.apartments.length + rental.shops.length, 0))} />
                     </dl>
                     <dl className="flex flex-col">
                         <StatementLine label={t('propertyTenantContracts.rentals.summary.people')} value={formatNumber(running.reduce((sum, rental) => sum + rental.people, 0))} />

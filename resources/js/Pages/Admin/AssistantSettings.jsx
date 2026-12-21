@@ -20,6 +20,12 @@ import CompanyMark from './Partials/CompanyMark';
 // Stands for "no backup" in the list, which needs a value for every choice.
 const NONE = 'none';
 
+// The limits on questions: everyone's field, a company's own, and their labels.
+const LIMITS = [
+    { everyone: 'daily_questions', everyoneLabel: 'assistant.settings.everyoneDaily', own: 'daily_limit', label: 'assistant.settings.daily', ownLabel: 'assistant.settings.ownDailyLimit' },
+    { everyone: 'monthly_questions', everyoneLabel: 'assistant.settings.everyoneMonthly', own: 'limit', label: 'assistant.settings.monthly', ownLabel: 'assistant.settings.ownLimit' },
+];
+
 function Panel({ title, description, children }) {
     return (
         <Card className="gap-0 py-0">
@@ -60,12 +66,12 @@ function ProviderChoice({ provider, isChosen, onChoose }) {
 
 /**
  * Which AI ECScout runs on and its backup, how many questions a company may
- * ask a month (or a limit of its own), and what was used this month. Only
+ * ask a day and a month (or limits of its own), and what was used this month. Only
  * the platform admin sees it. The AIs' keys are in .env, never here.
  */
 export default function AssistantSettings({ settings, providers, usage, companies }) {
     const { t, formatNumber } = useTranslation();
-    const form = useForm({ ...settings, companies: companies.map(({ id, limit }) => ({ id, limit: limit ?? '' })) });
+    const form = useForm({ ...settings, companies: companies.map(({ id, daily_limit, limit }) => ({ id, daily_limit: daily_limit ?? '', limit: limit ?? '' })) });
     const { data, setData, errors, processing, isDirty } = form;
     const chosen = providers.find((provider) => provider.key === data.provider);
     const backups = providers.filter((provider) => provider.hasKey && provider.key !== data.provider);
@@ -78,7 +84,7 @@ export default function AssistantSettings({ settings, providers, usage, companie
             backup_provider: current.backup_provider === provider.key ? null : current.backup_provider,
         }));
 
-    const setLimit = (id, limit) => setData('companies', data.companies.map((company) => (company.id === id ? { id, limit } : company)));
+    const setLimit = (id, field, limit) => setData('companies', data.companies.map((company) => (company.id === id ? { ...company, [field]: limit } : company)));
 
     const submit = (event) => {
         event.preventDefault();
@@ -133,44 +139,58 @@ export default function AssistantSettings({ settings, providers, usage, companie
                 </Panel>
 
                 <Panel title={t('assistant.settings.limits.title')} description={t('assistant.settings.limits.description')}>
-                    <TextField
-                        id="monthly_questions"
-                        type="number"
-                        inputMode="numeric"
-                        min={0}
-                        label={t('assistant.settings.everyone')}
-                        value={data.monthly_questions}
-                        onChange={(value) => setData('monthly_questions', value)}
-                        error={errors.monthly_questions}
-                        className="sm:max-w-xs"
-                    />
+                    <div className="grid gap-4 sm:max-w-xl sm:grid-cols-2">
+                        {LIMITS.map(({ everyone, everyoneLabel }) => (
+                            <TextField
+                                key={everyone}
+                                id={everyone}
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                label={t(everyoneLabel)}
+                                value={data[everyone]}
+                                onChange={(value) => setData(everyone, value)}
+                                error={errors[everyone]}
+                            />
+                        ))}
+                    </div>
                     <ul className="flex flex-col divide-y rounded-xl border">
                         {companies.map((company, index) => (
-                            <li key={company.id} className="flex items-center gap-3 p-3 sm:px-4">
+                            <li key={company.id} className="flex flex-wrap items-center gap-3 p-3 sm:flex-nowrap sm:px-4">
                                 <CompanyMark company={company} />
-                                <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="flex min-w-0 flex-1 basis-48 flex-col">
                                     <span dir="auto" className="truncate text-sm font-medium">
                                         {company.name}
                                     </span>
                                     <span className="text-xs text-muted-foreground tabular-nums">
                                         {company.hasAssistant
-                                            ? t('assistant.settings.asked', { asked: formatNumber(company.asked), allowed: formatNumber(company.allowed) })
+                                            ? t('assistant.settings.asked', {
+                                                  askedToday: formatNumber(company.askedToday),
+                                                  allowedToday: formatNumber(company.allowedToday),
+                                                  asked: formatNumber(company.asked),
+                                                  allowed: formatNumber(company.allowed),
+                                              })
                                             : t('assistant.settings.off')}
                                     </span>
                                 </span>
-                                <span className="flex w-28 shrink-0 flex-col gap-1">
-                                    <Input
-                                        type="number"
-                                        inputMode="numeric"
-                                        min={0}
-                                        aria-label={t('assistant.settings.ownLimit', { name: company.name })}
-                                        aria-invalid={Boolean(errors[`companies.${index}.limit`])}
-                                        placeholder={String(data.monthly_questions)}
-                                        value={data.companies[index].limit}
-                                        onChange={(event) => setLimit(company.id, event.target.value)}
-                                    />
-                                    <FieldError>{errors[`companies.${index}.limit`]}</FieldError>
-                                </span>
+                                {LIMITS.map(({ everyone, own, label, ownLabel }) => (
+                                    <span key={own} className="flex flex-1 shrink-0 flex-col gap-1 sm:w-28 sm:flex-none">
+                                        <span aria-hidden="true" className="text-xs text-muted-foreground">
+                                            {t(label)}
+                                        </span>
+                                        <Input
+                                            type="number"
+                                            inputMode="numeric"
+                                            min={0}
+                                            aria-label={t(ownLabel, { name: company.name })}
+                                            aria-invalid={Boolean(errors[`companies.${index}.${own}`])}
+                                            placeholder={String(data[everyone])}
+                                            value={data.companies[index][own]}
+                                            onChange={(event) => setLimit(company.id, own, event.target.value)}
+                                        />
+                                        <FieldError>{errors[`companies.${index}.${own}`]}</FieldError>
+                                    </span>
+                                ))}
                             </li>
                         ))}
                     </ul>

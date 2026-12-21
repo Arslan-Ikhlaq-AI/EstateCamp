@@ -1,6 +1,7 @@
 import { FormSection } from '@/Components/FormFields';
 import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
+import PlanAllowance from '@/Components/PlanAllowance';
 import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -189,7 +190,7 @@ function PhotoPicker({ existing, keepIds, files, onKeepChange, onFilesChange, er
     );
 }
 
-export default function Form({ room, propertyId, currency, properties, layouts, statuses, amenities }) {
+export default function Form({ room, propertyId, currency, unitAllowance, properties, layouts, statuses, amenities }) {
     const { t } = useTranslation();
     const isEditing = room !== null;
     const form = useForm(initialData(room, propertyId));
@@ -267,6 +268,8 @@ export default function Form({ room, propertyId, currency, properties, layouts, 
                     actions={actions}
                     actionsClassName="max-sm:hidden"
                 />
+
+                {!isEditing && <PlanAllowance kind="units" allowance={unitAllowance} />}
 
                 <div className="grid items-start gap-6 xl:grid-cols-3">
                     <div className="flex flex-col gap-6 xl:col-span-2">

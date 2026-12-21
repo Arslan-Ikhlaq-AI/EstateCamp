@@ -3,6 +3,7 @@ import { MoneyField, TextareaField, TextField } from '@/Components/FormFields';
 import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import LeaseDepositFields, { depositPaymentValues } from '@/Components/LeaseDepositFields';
 import PageHeader from '@/Components/PageHeader';
+import PlanAllowance from '@/Components/PlanAllowance';
 import RentFreeFields from '@/Components/RentFreeFields';
 import { YearlyVatFields } from '@/Components/VatFields';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -281,6 +282,7 @@ export default function Form({
     paymentsPerYear,
     maxRentFreeMonths,
     currency,
+    unitAllowance,
     banks,
     unitSummary,
     existingUnits,
@@ -404,6 +406,8 @@ export default function Form({
                     actions={actions}
                     actionsClassName="max-sm:hidden"
                 />
+
+                <PlanAllowance kind="units" allowance={unitAllowance} />
 
                 <StepBar steps={steps} states={states} current={current} />
 

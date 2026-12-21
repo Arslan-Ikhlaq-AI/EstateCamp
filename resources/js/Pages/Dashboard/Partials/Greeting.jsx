@@ -3,7 +3,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useCanOpen } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { Link, usePage } from '@inertiajs/react';
-import { BellRingIcon, Building2Icon, LayoutGridIcon, PercentIcon, WalletCardsIcon } from 'lucide-react';
+import { BellRingIcon, Building2Icon, HandCoinsIcon, LayoutGridIcon, PercentIcon, WalletCardsIcon } from 'lucide-react';
 import AskScout from './AskScout';
 
 function greetingKey(hour) {
@@ -15,8 +15,8 @@ function greetingKey(hour) {
 }
 
 /**
- * The pages opened most from the dashboard, named as in the side menu, each
- * with its icon in a colour of its own.
+ * The pages opened most from the dashboard, named as in the side menu, and
+ * the all payments report, each with its icon in a colour of its own.
  */
 const SHORTCUTS = [
     { title: 'nav.allProperties', icon: Building2Icon, routeName: 'properties.index', permission: 'properties.view', tone: 'text-brand-royal dark:text-brand-cyan' },
@@ -28,6 +28,7 @@ const SHORTCUTS = [
         permission: 'property_payments.view',
         tone: 'text-emerald-600 dark:text-emerald-300',
     },
+    { title: 'dashboard.paymentsReport', icon: HandCoinsIcon, routeName: 'reports.payments', permission: 'report_payments.view', tone: 'text-amber-600 dark:text-amber-300' },
 ];
 
 /** A fact's icon on a small tile in its colour. */
@@ -53,13 +54,13 @@ export default function Greeting({ summary, attentionCount, children }) {
     const shortcuts = SHORTCUTS.filter(canOpenLink);
     const now = new Date();
     const firstName = auth.user.name.split(/\s+/)[0];
-    const occupancy = summary.roomOccupancy;
+    const occupancy = summary.unitOccupancy;
 
     // The first name is set apart; a placeholder marks where it goes in each language.
     const [before, after] = t(greetingKey(now.getHours()), { name: '\u0000' }).split('\u0000');
 
     return (
-        <section className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+        <section className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between xl:gap-8">
             <div className="flex min-w-0 flex-col gap-1.5">
                 <p className="text-xs font-bold tracking-[0.14em] text-brand-blue uppercase rtl:tracking-normal dark:text-brand-cyan">{formatLongDate(now)}</p>
                 <h1 className="font-display text-[1.75rem] leading-tight font-extrabold tracking-[-0.03em] text-heading sm:text-[2rem]">
@@ -99,12 +100,12 @@ export default function Greeting({ summary, attentionCount, children }) {
                 {children}
             </div>
 
-            <div className="flex min-w-0 flex-col gap-5 sm:w-fit lg:shrink-0">
+            <div className="flex min-w-0 flex-col gap-5 sm:w-fit xl:shrink-0">
                 {/* Adds nothing to the width itself, so the shortcuts decide it. */}
                 {can('assistant.view') && <AskScout className={shortcuts.length > 1 ? 'sm:w-0 sm:min-w-full' : 'sm:w-96'} />}
 
                 {shortcuts.length > 0 && (
-                    <nav aria-label={t('dashboard.shortcuts')} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    <nav aria-label={t('dashboard.shortcuts')} className="flex flex-wrap items-center gap-2">
                         {shortcuts.map(({ title, icon: Icon, routeName, tone }) => (
                             <Link
                                 key={routeName}

@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Http\Requests\RoomRentalEndRequest;
 use App\Http\Requests\RoomRentalRequest;
+use App\Models\Apartment;
 use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Deposit;
 use App\Models\Invoice;
+use App\Models\Property;
 use App\Models\RentalPayment;
 use App\Models\Room;
 use App\Models\RoomRental;
+use App\Models\Shop;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +28,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Short-term rentals: whole rooms rented to companies or people for a few
+ * Short-term rentals: whole rooms, apartments and shops rented to companies or people for a few
  * months without a contract, with where each tenant's rent stands, their
  * receipts and cheques, and moving them out.
  */
@@ -88,16 +91,17 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * Show the form for renting rooms short-term to a company or a person.
-     * `?room=` opens it on a room, `?property=` on a property, `?client=` on
+     * Show the form for renting units short-term to a company or a person.
+     * `?room=`, `?apartment=` or `?shop=` opens it on a unit, `?property=` on a property, `?client=` on
      * a renter on file and `?type=individual` on a person.
      */
     public function create(Request $request): Response
     {
         $company = $this->currentCompany($request);
-        $rooms = RoomRental::roomsToRent($company);
-        $room = $rooms->firstWhere('id', $request->integer('room'));
-        $propertyId = $room?->property_id ?? $rooms->firstWhere('property_id', $request->integer('property'))?->property_id;
+        $units = collect(RoomRental::unitsToRent($company));
+        $chosen = $units->map(fn (Collection $units, string $kind) => $units->where('id', $request->integer(Str::singular($kind)))->values());
+        $properties = $units->flatten(1)->pluck('property')->unique('id')->sortBy('name')->values();
+        $propertyId = $chosen->flatten(1)->first()?->property_id ?? $properties->firstWhere('id', $request->integer('property'))?->id;
         $clients = $company->clients()->where('status', 'active')->orderBy('name')->get(['id', 'name', 'phone', 'client_type', 'id_number']);
         $client = $clients->firstWhere('id', $request->integer('client'));
 
@@ -108,7 +112,7 @@ class RoomRentalController extends Controller
                 'client_type' => $client?->client_type ?? ($request->query('type') === 'individual' ? 'individual' : 'company'),
                 'client_id' => $client?->id,
                 'property_id' => $propertyId,
-                'room_ids' => $room ? [$room->id] : [],
+                ...$chosen->mapWithKeys(fn (Collection $units, string $kind) => [Str::singular($kind).'_ids' => $units->pluck('id')])->all(),
             ],
             'clients' => $clients->map(fn (Client $client) => [
                 'id' => $client->id,
@@ -118,25 +122,21 @@ class RoomRentalController extends Controller
                 'idNumber' => $client->id_number,
             ]),
             'idTypes' => Client::ID_TYPES,
-            'properties' => $rooms->groupBy('property_id')->map(fn (Collection $rooms) => [
-                ...$rooms->first()->property->only(['id', 'name', 'code']),
-                'rooms' => $rooms->map(fn (Room $room) => [
-                    'id' => $room->id,
-                    'number' => $room->room_number,
-                    'block' => $room->block,
-                    'floor' => $room->floor_number,
-                    'capacity' => $room->capacity,
-                    'rent' => $room->monthly_rent === null ? null : (float) $room->monthly_rent,
-                ])->values(),
-            ])->values(),
+            'properties' => $properties->map(fn (Property $property) => [
+                ...$property->only(['id', 'name', 'code']),
+                ...$units->map(fn (Collection $units) => $units->where('property_id', $property->id)->map(fn (Room|Apartment|Shop $unit) => [
+                    ...self::unitDetails($unit),
+                    'rent' => $unit->monthly_rent === null ? null : (float) $unit->monthly_rent,
+                ])->values())->all(),
+            ]),
             'paymentMethods' => RoomRental::FIRST_PAYMENT_METHODS,
             'banks' => ChequeController::knownBanks($company),
         ]);
     }
 
     /**
-     * Rent the rooms to the company or person; a new one is added as a
-     * client. Each room takes an equal share of the monthly rent. Unless the first payment is left for later, the first month's
+     * Rent the units to the company or person; a new one is added as a
+     * client. Each unit takes its share of the monthly rent. Unless the first payment is left for later, the first month's
      * rent is recorded as paid today in cash or by transfer, or its cheque goes
      * to the cheque register. Any commission and deposit are kept apart.
      */
@@ -158,9 +158,13 @@ class RoomRentalController extends Controller
                 'status' => 'active',
                 'created_by' => $request->user()->id,
             ])->save();
-            $rental->rooms()->attach($request->validated('room_ids'), ['company_id' => $company->id]);
-            $rental->recountRooms();
-            $rental->priceRooms();
+
+            foreach ($request->unitIds() as $kind => $ids) {
+                $rental->{$kind}()->attach($ids, ['company_id' => $company->id]);
+            }
+
+            $rental->recountUnits();
+            $rental->priceUnits();
 
             if ($request->validated('first_payment') === 'now') {
                 $this->recordFirstPayment($rental, $request);
@@ -175,7 +179,6 @@ class RoomRentalController extends Controller
             return $rental;
         });
 
-        $rooms = $rental->rooms()->orderBy('room_number')->pluck('room_number');
         $paid = match (true) {
             $request->validated('first_payment') !== 'now' => ' Record their first payment.',
             $request->validated('payment_method') === 'cheque' => ' The cheque for the first month’s rent was submitted; an admin approves it on the property’s payments page.',
@@ -183,7 +186,7 @@ class RoomRentalController extends Controller
         };
 
         return to_route('rentals.show', $rental)
-            ->with('success', "{$rental->rental_number} was created: {$rental->client->name} rents ".Str::plural('room', $rooms->count()).' '.$rooms->join(', ')." from {$rental->start_date->format('j M Y')} until the rental is ended.{$paid}");
+            ->with('success', "{$rental->rental_number} was created: {$rental->client->name} rents {$rental->unitsLabel()} from {$rental->start_date->format('j M Y')} until the rental is ended.{$paid}");
     }
 
     /**
@@ -195,8 +198,9 @@ class RoomRentalController extends Controller
         $this->ensureSameCompany($request, $roomRental);
 
         $roomRental->load([
-            ...self::listRelations(),
+            // Before the list's own `client`: Laravel keeps the first choice of columns.
             'client:id,name,client_type,contact_person_name,phone,email,id_type,id_number,nationality',
+            ...self::listRelations(),
             'createdBy:id,name',
             'payments' => fn (HasMany $payments) => $payments->with('receivedBy:id,name')->orderByDesc('paid_on')->orderByDesc('id'),
         ]);
@@ -274,7 +278,7 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * Save a rental's new terms; a running rental's rooms take their new
+     * Save a rental's new terms; a running rental's units take their new
      * share of the rent. Once rent has been paid its amount and start date
      * stay as they are, so receipts keep meaning what they said.
      *
@@ -291,10 +295,10 @@ class RoomRentalController extends Controller
 
         DB::transaction(function () use ($request, $roomRental, $terms) {
             $roomRental->fill($terms)->save();
-            $roomRental->recountRooms();
+            $roomRental->recountUnits();
 
             if ($roomRental->isActive()) {
-                $roomRental->priceRooms();
+                $roomRental->priceUnits();
             }
             $roomRental->syncCommission($request->commissionTerms(), $request->user());
             $roomRental->syncDeposit($request->depositTerms(), $request->user());
@@ -327,8 +331,7 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * The relations listDetails() reads, for eager loading. Rooms are
-     * loaded even once removed, so old rentals still say where they were.
+     * The relations listDetails() reads, for eager loading.
      *
      * @return array<string, mixed>
      */
@@ -337,7 +340,56 @@ class RoomRentalController extends Controller
         return [
             'client:id,name,phone,client_type',
             'property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code']),
-            'rooms' => fn ($query) => $query->withTrashed()->select(['rooms.id', 'room_number', 'capacity', 'block', 'floor_number'])->orderBy('room_number'),
+            ...self::unitRelations(),
+        ];
+    }
+
+    /**
+     * The relations unitsOf() reads. Units are loaded even once removed, so
+     * old rentals still say where they were.
+     *
+     * @return array<string, mixed>
+     */
+    public static function unitRelations(): array
+    {
+        $sizes = ['rooms' => ['capacity'], 'apartments' => ['max_occupants'], 'shops' => []];
+
+        return collect($sizes)->map(fn (array $size, string $kind) => fn ($query) => $query
+            ->withTrashed()
+            ->select(["{$kind}.id", Property::UNIT_NUMBER_COLUMNS[$kind], 'block', 'floor_number', ...$size])
+            ->orderBy(Property::UNIT_NUMBER_COLUMNS[$kind]))->all();
+    }
+
+    /**
+     * The rooms, apartments and shops a rental holds, as the pages show them.
+     *
+     * @return array{rooms: list<array<string, mixed>>, apartments: list<array<string, mixed>>, shops: list<array<string, mixed>>}
+     */
+    public static function unitsOf(RoomRental $rental): array
+    {
+        return collect(RoomRental::UNIT_KINDS)
+            ->mapWithKeys(fn (string $kind) => [$kind => $rental->{$kind}->toBase()->map(self::unitDetails(...))->values()->all()])
+            ->all();
+    }
+
+    /**
+     * One unit: its number, how many it sleeps (null for a shop, or an
+     * apartment without a limit) and where it is in the property.
+     *
+     * @return array{id: int, number: string, capacity: ?int, block: ?string, floor: ?int}
+     */
+    private static function unitDetails(Room|Apartment|Shop $unit): array
+    {
+        return [
+            'id' => $unit->id,
+            'number' => $unit->{Property::UNIT_NUMBER_COLUMNS[$unit->getTable()]},
+            'capacity' => match (true) {
+                $unit instanceof Room => $unit->capacity,
+                $unit instanceof Apartment => $unit->max_occupants,
+                default => null,
+            },
+            'block' => $unit->block,
+            'floor' => $unit->floor_number,
         ];
     }
 
@@ -355,7 +407,7 @@ class RoomRentalController extends Controller
             'status' => $rental->status,
             'tenant' => $rental->client ? [...$rental->client->only(['id', 'name', 'phone']), 'type' => $rental->client->client_type] : null,
             'property' => $rental->property?->only(['id', 'name', 'code']),
-            'rooms' => $rental->rooms->map(fn (Room $room) => ['id' => $room->id, 'number' => $room->room_number, 'capacity' => $room->capacity, 'block' => $room->block, 'floor' => $room->floor_number])->values()->all(),
+            ...self::unitsOf($rental),
             'monthlyRent' => (float) $rental->monthly_rent,
             'vatRate' => (float) $rental->vat_rate,
             'people' => $rental->people_count,
@@ -410,7 +462,7 @@ class RoomRentalController extends Controller
     }
 
     /**
-     * Headline figures: rentals running and the rooms they hold, their
+     * Headline figures: rentals running and the units they hold, their
      * monthly rent, rent owed and overdue, deposits still held and what was
      * collected this month.
      *
@@ -431,7 +483,7 @@ class RoomRentalController extends Controller
 
         return [
             'active' => $active()->count(),
-            'rooms' => DB::table('room_rental_rooms')->whereIn('room_rental_id', $active()->select('room_rentals.id'))->count(),
+            'units' => collect(RoomRental::UNIT_KINDS)->sum(fn (string $kind) => DB::table("room_rental_{$kind}")->whereIn('room_rental_id', $active()->select('room_rentals.id'))->count()),
             'monthlyRent' => round((float) $active()->sum('monthly_rent'), 2),
             'arrears' => ['count' => $owed->count(), 'amount' => round($owed->sum('arrears'), 2), 'overdue' => $owed->where('standing', 'overdue')->count()],
             'depositsHeld' => round((float) $depositsHeld, 2),
@@ -458,7 +510,9 @@ class RoomRentalController extends Controller
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereLike('rental_number', "%{$search}%")
                 ->orWhereHas('client', fn (Builder $clients) => $clients->whereLike('name', "%{$search}%")->orWhereLike('phone', "%{$search}%")->orWhereLike('id_number', "%{$search}%"))
-                ->orWhereHas('rooms', fn (Builder $rooms) => $rooms->whereLike('room_number', "%{$search}%"))))
+                ->orWhereHas('rooms', fn (Builder $rooms) => $rooms->whereLike('room_number', "%{$search}%"))
+                ->orWhereHas('apartments', fn (Builder $apartments) => $apartments->whereLike('apartment_number', "%{$search}%"))
+                ->orWhereHas('shops', fn (Builder $shops) => $shops->whereLike('shop_number', "%{$search}%"))))
             ->when($except !== 'types' && $filters['types'] !== [], fn (Builder $query) => $query->whereHas('client', fn (Builder $clients) => $clients->withTrashed()->whereIn('client_type', $filters['types'])))
             ->when($except !== 'status' && $filters['status'] !== [], fn (Builder $query) => $query->whereIn('status', $filters['status']))
             ->when($except !== 'properties' && $filters['properties'] !== [], fn (Builder $query) => $query->whereIn('property_id', $propertyIds))

@@ -796,7 +796,6 @@ trait ReadsPropertyPayments
             ->with([
                 'rental:id,rental_number,client_id,property_id',
                 'rental.client:id,name',
-                'rental.rooms:rooms.id,rooms.room_number',
                 'receivedBy:id,name',
                 'handedOverTo:id,name',
                 'verifiedBy:id,name',

@@ -24,7 +24,7 @@ export default function ConfirmPassword() {
         <AuthLayout>
             <Head title="Confirm password" />
 
-            <form onSubmit={submit} noValidate aria-busy={processing} className="flex flex-col gap-8">
+            <form onSubmit={submit} noValidate aria-busy={processing} className="flex flex-col gap-6">
                 <AuthHeader
                     title="Confirm it's"
                     highlight="you"
@@ -38,7 +38,7 @@ export default function ConfirmPassword() {
                             id="password"
                             name="password"
                             icon={LockKeyholeIcon}
-                            groupClassName="h-11"
+                            groupClassName="h-12"
                             autoComplete="current-password"
                             autoFocus
                             value={data.password}
@@ -53,7 +53,7 @@ export default function ConfirmPassword() {
                     </Field>
 
                     <Field>
-                        <Button type="submit" variant="brand" size="lg" className="h-11 w-full" disabled={processing}>
+                        <Button type="submit" variant="brand" size="lg" className="h-12 w-full" disabled={processing}>
                             {processing && <Spinner data-icon="inline-start" />}
                             {processing ? 'Confirming…' : 'Confirm'}
                         </Button>

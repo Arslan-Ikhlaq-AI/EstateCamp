@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Apartment;
 use App\Models\Cheque;
 use App\Models\ChequeStatus;
 use App\Models\Client;
@@ -11,6 +12,7 @@ use App\Models\Occupant;
 use App\Models\RentalPayment;
 use App\Models\Room;
 use App\Models\RoomRental;
+use App\Models\Shop;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\PortfolioSeeder;
@@ -56,11 +58,11 @@ function rentalInput(array $overrides = []): array
 }
 
 /**
- * A company renting `$rooms` short-term, with a rent receipt for `$paid` and a deposit of `$depositPaid` received.
+ * A company renting `$rooms` (or other units) short-term, with a rent receipt for `$paid` and a deposit of `$depositPaid` received.
  *
- * @param  Room|list<Room>  $rooms
+ * @param  Room|Apartment|Shop|list<Room|Apartment|Shop>  $rooms
  */
-function rentedRooms(Room|array $rooms, array $attributes = [], float $paid = 0, float $depositPaid = 0): RoomRental
+function rentedRooms(Room|Apartment|Shop|array $rooms, array $attributes = [], float $paid = 0, float $depositPaid = 0): RoomRental
 {
     $rental = RoomRental::factory()->forRooms(...(is_array($rooms) ? $rooms : [$rooms]))->create($attributes);
 
@@ -350,6 +352,101 @@ describe('renting rooms short-term', function () {
     });
 });
 
+describe('renting apartments and shops short-term', function () {
+    beforeEach(function () {
+        $this->apartment = Apartment::factory()->create(['property_id' => $this->privateRoom->property_id, 'apartment_number' => 'Z-1', 'status' => 'vacant', 'max_occupants' => 4, 'monthly_rent' => 2000]);
+        $this->shop = Shop::factory()->create(['property_id' => $this->privateRoom->property_id, 'shop_number' => 'Z-9', 'status' => 'vacant', 'monthly_rent' => 6000]);
+        $this->privateRoom->update(['monthly_rent' => 1000]);
+        $this->unitsInput = fn (array $overrides = []) => rentalInput(['room_ids' => [$this->privateRoom->id], 'apartment_ids' => [$this->apartment->id], 'shop_ids' => [$this->shop->id], 'monthly_rent' => 4500, ...$overrides]);
+    });
+
+    test('rents a room, an apartment and a shop together, each let at its share by its own rent, and frees them once ended', function () {
+        $this->actingAs($this->admin)
+            ->post(route('rentals.store'), ($this->unitsInput)())
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', fn (string $message) => str_contains($message, 'rents room 102, apartment Z-1 and shop Z-9 from'));
+
+        $rental = RoomRental::sole();
+        $rental->client->update(['email' => 'renter@example.test']);
+
+        expect($rental->units())->toHaveCount(3)
+            ->and($this->apartment->fresh()->only(['status', 'monthly_rent']))->toBe(['status' => 'occupied', 'monthly_rent' => '1000.00'])
+            ->and($this->shop->fresh()->only(['status', 'monthly_rent']))->toBe(['status' => 'occupied', 'monthly_rent' => '3000.00'])
+            ->and($this->privateRoom->fresh()->is_occupied)->toBeTrue()
+            ->and((float) $this->privateRoom->fresh()->monthly_rent)->toBe(500.0)
+            ->and($rental->invoices()->sole()->items()->sole()->description)->toContain('Room 102, apartment Z-1 and shop Z-9 at');
+
+        $this->get(route('rentals.show', $rental))->assertInertia(fn (Assert $page) => $page
+            ->where('rental.client.email', $rental->client->email)
+            ->where('rental.apartments.0.number', 'Z-1')
+            ->where('rental.shops.0.number', 'Z-9'));
+
+        $rental->end(today());
+
+        expect($this->apartment->fresh()->status)->toBe('vacant')
+            ->and($this->shop->fresh()->status)->toBe('vacant');
+    });
+
+    test('rents a shop alone, reserved until the rental starts, and opens the form on it', function () {
+        $this->actingAs($this->admin)
+            ->get(route('rentals.create', ['shop' => $this->shop->id]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('defaults.property_id', $this->shop->property_id)
+                ->where('defaults.shop_ids', [$this->shop->id])
+                ->where('defaults.room_ids', []));
+
+        $this->post(route('rentals.store'), ($this->unitsInput)(['room_ids' => [], 'apartment_ids' => [], 'start_date' => '2026-11-01']))->assertSessionHasNoErrors();
+
+        expect($this->shop->fresh()->status)->toBe('reserved');
+
+        $this->travelTo('2026-11-01 09:00');
+        $this->artisan('leasing:refresh');
+
+        expect($this->shop->fresh()->status)->toBe('occupied');
+    });
+
+    test('refuses units already taken or out of service, and a rental of nothing', function () {
+        $rental = rentedRooms([$this->apartment, $this->shop], ['start_date' => '2026-10-01']);
+        $broken = Shop::factory()->create(['property_id' => $this->shop->property_id, 'shop_number' => 'Z-10', 'status' => 'under_maintenance']);
+
+        $this->actingAs($this->admin)
+            ->post(route('rentals.store'), ($this->unitsInput)(['shop_ids' => [$broken->id]]))
+            ->assertSessionHasErrors(['apartment_ids' => 'Apartment Z-1 is no longer free. Choose another.', 'shop_ids' => 'Shop Z-10 is no longer free. Choose another.']);
+
+        $this->post(route('rentals.store'), ($this->unitsInput)(['room_ids' => [], 'apartment_ids' => [], 'shop_ids' => []]))
+            ->assertSessionHasErrors(['room_ids' => 'Choose at least one room, apartment or shop.']);
+
+        $this->post(route('contracts.store'), [
+            'client_id' => $rental->client_id, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'payments_per_year' => 12, 'payment_terms_days' => 7, 'monthly_rent' => 3000, 'people_count' => 1,
+            'lines' => [['unit_type' => 'shop', 'property_id' => $this->shop->property_id, 'shop_id' => $this->shop->id]],
+        ])->assertSessionHasErrors(['lines.0.shop_id' => "Rented short-term under {$rental->rental_number}."]);
+
+        expect(RoomRental::count())->toBe(1);
+    });
+
+    test('keeps a unit let short-term occupied when an older contract on it is refreshed', function () {
+        $contract = Contract::factory()->create(['client_id' => Client::factory()->create(['company_id' => $this->company->id])->id, 'start_date' => '2025-10-01', 'end_date' => '2026-09-30', 'status' => 'ended']);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $this->shop->property_id, 'unit_type' => 'shop', 'room_id' => null, 'shop_id' => $this->shop->id, 'start_date' => '2025-10-01', 'end_date' => '2026-09-30']);
+        rentedRooms($this->shop, ['start_date' => '2026-10-01'])->recountUnits();
+
+        $contract->syncUnitStatuses();
+
+        expect($this->shop->fresh()->status)->toBe('occupied');
+    });
+
+    test('shows the renter on the property’s allocation page and the occupancy report', function () {
+        $rental = rentedRooms([$this->apartment, $this->shop], ['start_date' => '2026-10-01', 'monthly_rent' => 5000]);
+        $rental->recountUnits();
+        $shopRow = fn ($rows) => collect($rows)->firstWhere('number', 'Z-9');
+
+        $this->actingAs($this->admin)
+            ->get(route('properties.allocation', $rental->property_id))
+            ->assertInertia(fn (Assert $page) => $page->where('shops', fn ($rows) => $shopRow($rows)['allocation'] === 'short_term' && (float) $shopRow($rows)['monthly'] === 3750.0));
+
+        $this->get(route('reports.occupancy'))->assertOk();
+    });
+});
+
 describe('rent', function () {
     test('works out what is owed, paid to date and overdue once the grace days pass', function () {
         $rental = rentedRooms($this->dormRoom, ['start_date' => '2026-08-01', 'monthly_rent' => 1000], paid: 1000);
@@ -498,7 +595,7 @@ describe('a running rental', function () {
             ->and($rental->moved_out_on->toDateString())->toBe('2026-10-17')
             ->and((float) $rental->deposit()->sole()->settlements()->sole()->amount)->toBe(600.0)
             ->and($rental->depositStanding()['held'])->toBe(300.0)
-            ->and(RoomRental::heldRoomIds($this->company->id))->toBe([])
+            ->and(RoomRental::heldUnitIds('rooms', $this->company->id))->toBe([])
             ->and($this->dormRoom->refresh()->is_occupied)->toBeFalse();
     });
 
@@ -571,7 +668,7 @@ describe('a running rental', function () {
                 ->where('rentals.data.0.number', $overdue->rental_number)
                 ->where('rentals.data.0.rooms.0.number', '103')
                 ->where('summary.active', 2)
-                ->where('summary.rooms', 3)
+                ->where('summary.units', 3)
                 ->where('summary.arrears', ['count' => 1, 'amount' => 900, 'overdue' => 1])
                 ->where('facets.standing', [['value' => 'paid_up', 'count' => 1], ['value' => 'due', 'count' => 0], ['value' => 'overdue', 'count' => 1]])
             );

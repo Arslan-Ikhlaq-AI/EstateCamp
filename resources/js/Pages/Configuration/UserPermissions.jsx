@@ -200,7 +200,7 @@ export default function UserPermissions({ user, modules, roles, givable, company
 
     // A super admin made something else here is narrowed from then on.
     const isFull = user.kind === 'platform_admin' || data.role === 'super_admin';
-    const defaults = data.role === (user.role?.slug ?? null) ? user.defaults : role ? [...new Set([...role.permissions, ...user.staffPages])] : user.staffDefaults;
+    const defaults = data.role === (user.role?.slug ?? null) ? user.defaults : role ? [...new Set([...role.permissions, ...(isCampRole ? [] : user.staffPages)])] : user.staffDefaults;
     const shown = useMemo(() => new Set(isFull ? allKeys : data.custom ? data.permissions : defaults), [isFull, allKeys, data.custom, data.permissions, defaults]);
     const isEditable = user.canEdit && !isFull;
     const mayChange = (page, key) => isEditable && page.enabled && givableSet.has(key);
@@ -262,7 +262,7 @@ export default function UserPermissions({ user, modules, roles, givable, company
                     actionsClassName="max-sm:hidden"
                 />
 
-                <FlashMessages errorKeys={['permissions', 'custom', 'is_active', 'is_staff']} />
+                <FlashMessages errorKeys={['permissions', 'custom', 'is_active', 'is_staff', 'user_limit']} />
 
                 {!user.canEdit && (
                     <Alert>

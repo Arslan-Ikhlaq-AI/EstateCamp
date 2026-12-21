@@ -1,3 +1,4 @@
+import Money from '@/Components/Money';
 import PageHeader from '@/Components/PageHeader';
 import PeriodFilter, { usePeriodLabel } from '@/Components/PeriodFilter';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -104,9 +105,8 @@ const AMOUNT_CELL = 'flex items-center justify-end px-4 py-2.5 tabular-nums';
  * under it), and the total underneath with how far along it is.
  */
 function Sheet({ tone, icon: Icon, title, columns, lines, total, currency }) {
-    const { formatMoney } = useTranslation();
     const row = SHEET_ROWS[columns.length];
-    const amount = (value) => (value === null || value === undefined ? '—' : formatMoney(value, currency));
+    const amount = (value) => (value === null || value === undefined ? '—' : <Money value={value} currency={currency} />);
 
     return (
         <section
@@ -295,7 +295,7 @@ function MoneySheets({ totals, withLandlord, currency }) {
  * The whole box opens the property's payments page.
  */
 function PropertyBox({ card, period, currency }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const { property, figures } = card;
     const place = [property.area, property.city].filter(Boolean).join(', ');
 
@@ -330,15 +330,15 @@ function PropertyBox({ card, period, currency }) {
                 <dl className="grid grid-cols-3 gap-2 text-[0.8125rem]">
                     <div className="flex flex-col">
                         <dt className="text-muted-foreground">{t('propertyPayments.overall.estimated')}</dt>
-                        <dd className="text-[0.9375rem] font-semibold tabular-nums">{formatMoney(figures.in.estimated, currency)}</dd>
+                        <dd className="text-[0.9375rem] font-semibold tabular-nums"><Money value={figures.in.estimated} currency={currency} /></dd>
                     </div>
                     <div className="flex flex-col">
                         <dt className="text-muted-foreground">{t('propertyPayments.overall.received')}</dt>
-                        <dd className={cn('text-[0.9375rem] font-semibold tabular-nums', TONES.in.text)}>{formatMoney(figures.in.received, currency)}</dd>
+                        <dd className={cn('text-[0.9375rem] font-semibold tabular-nums', TONES.in.text)}><Money value={figures.in.received} currency={currency} /></dd>
                     </div>
                     <div className="flex flex-col">
                         <dt className="text-muted-foreground">{t('propertyPayments.overall.stillToReceive')}</dt>
-                        <dd className="text-[0.9375rem] font-semibold tabular-nums">{formatMoney(figures.in.toReceive, currency)}</dd>
+                        <dd className="text-[0.9375rem] font-semibold tabular-nums"><Money value={figures.in.toReceive} currency={currency} /></dd>
                     </div>
                 </dl>
                 <ProgressBar percent={percentOf(figures.in.received, figures.in.estimated)} tone="in" label={t('propertyPayments.overall.moneyIn')} />
@@ -347,11 +347,11 @@ function PropertyBox({ card, period, currency }) {
             <dl className="grid grid-cols-2 gap-3 px-1 text-[0.8125rem]">
                 <div className="flex flex-col">
                     <dt className="text-muted-foreground">{t('propertyPayments.overall.paidOut')}</dt>
-                    <dd className={cn('text-[0.9375rem] font-semibold tabular-nums', TONES.out.text)}>{formatMoney(figures.out.paid, currency)}</dd>
+                    <dd className={cn('text-[0.9375rem] font-semibold tabular-nums', TONES.out.text)}><Money value={figures.out.paid} currency={currency} /></dd>
                 </div>
                 <div className="flex flex-col">
                     <dt className="text-muted-foreground">{t('propertyPayments.overall.stillToPay')}</dt>
-                    <dd className="text-[0.9375rem] font-semibold tabular-nums">{formatMoney(figures.out.toPay, currency)}</dd>
+                    <dd className="text-[0.9375rem] font-semibold tabular-nums"><Money value={figures.out.toPay} currency={currency} /></dd>
                 </div>
             </dl>
         </Link>

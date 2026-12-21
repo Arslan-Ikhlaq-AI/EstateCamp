@@ -1,6 +1,7 @@
 import { SectionCard } from '@/Components/DetailCards';
 import { ChoiceField, FormSection, IbanField, MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import PlanAllowance from '@/Components/PlanAllowance';
 import { LEVEL_ICONS, StaffAvatar, useStaffNames, Workplace } from '@/Components/StaffBadges';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -195,6 +196,9 @@ export default function Form({ staff, defaults, roles, offices, properties, leve
                 onSubmit={submit}
                 aside={<Summary staff={staff} data={data} roles={roles} offices={offices} properties={properties} currency={currency} />}
             >
+                {/* Only says so when a sign-in given here would go past the plan. */}
+                <PlanAllowance kind="users" />
+
                 <FormSection title={t('staff.form.personal.title')} icon={UserRoundIcon} description={t('staff.form.personal.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField

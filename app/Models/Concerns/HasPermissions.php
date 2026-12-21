@@ -148,7 +148,12 @@ trait HasPermissions
         if ($this->role !== null) {
             $rolePermissions = self::expandPermissions(config("permissions.roles.{$this->role->slug}", []));
 
-            // A staff member given a role keeps the staff pages their access level opens.
+            // An area manager or camp boss gets what the role lists and nothing else.
+            if (array_key_exists($this->role->slug, UserRole::CAMP_ROLES)) {
+                return $rolePermissions;
+            }
+
+            // A staff member given another role keeps the staff pages their access level opens.
             return array_values(array_intersect(self::allPermissions(), [...$rolePermissions, ...$this->staffPermissions(withRestOfApp: false)]));
         }
 

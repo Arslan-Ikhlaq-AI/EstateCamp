@@ -2,15 +2,17 @@
 
 namespace Database\Factories;
 
+use App\Models\Apartment;
 use App\Models\Client;
 use App\Models\Property;
 use App\Models\Room;
 use App\Models\RoomRental;
+use App\Models\Shop;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * A company renting short-term for three months, without rooms. Use
- * forRooms() to give it the rooms it holds, as the rental form does.
+ * A company renting short-term for three months, without units. Use
+ * forRooms() to give it the rooms, apartments or shops it holds, as the rental form does.
  *
  * @extends Factory<RoomRental>
  */
@@ -38,12 +40,16 @@ class RoomRentalFactory extends Factory
     }
 
     /**
-     * Holding these rooms, all in the first room's property.
+     * Holding these units, all in the first one's property.
      */
-    public function forRooms(Room ...$rooms): static
+    public function forRooms(Room|Apartment|Shop ...$rooms): static
     {
         return $this
             ->state(['property_id' => $rooms[0]->property_id, 'company_id' => $rooms[0]->company_id])
-            ->afterCreating(fn (RoomRental $rental) => $rental->rooms()->attach(array_map(fn (Room $room) => $room->id, $rooms), ['company_id' => $rental->company_id]));
+            ->afterCreating(function (RoomRental $rental) use ($rooms): void {
+                foreach ($rooms as $unit) {
+                    $rental->{$unit->getTable()}()->attach($unit->id, ['company_id' => $rental->company_id]);
+                }
+            });
     }
 }

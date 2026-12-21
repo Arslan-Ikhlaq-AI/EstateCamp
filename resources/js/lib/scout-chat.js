@@ -24,7 +24,7 @@ const csrfToken = () => decodeURIComponent(document.cookie.match(/(?:^|;\s*)XSRF
  * Ask Scout, calling `onEvent` with each event as it arrives (see
  * AssistantController::ask). Resolves once the answer is finished. Throws
  * an error with a `reason` the page has words for, or a `told` message from
- * the server, such as no questions being left this month.
+ * the server, such as no questions being left today.
  */
 export async function askScout({ question, chat }, onEvent) {
     const response = await fetch(route('assistant.ask'), {

@@ -292,11 +292,11 @@ class Property extends Model
                 ->pluck('id')
                 ->all(),
             'shops' => $this->shops()
-                ->where(fn (Builder $shops) => $shops->has('contractLines')->orWhereIn('id', $maintained('shop_id')))
+                ->where(fn (Builder $shops) => $shops->has('contractLines')->orHas('roomRentals')->orWhereIn('id', $maintained('shop_id')))
                 ->pluck('id')
                 ->all(),
             'apartments' => $this->apartments()
-                ->where(fn (Builder $apartments) => $apartments->has('contractLines')->orWhereIn('id', $maintained('apartment_id')))
+                ->where(fn (Builder $apartments) => $apartments->has('contractLines')->orHas('roomRentals')->orWhereIn('id', $maintained('apartment_id')))
                 ->pluck('id')
                 ->all(),
         ];

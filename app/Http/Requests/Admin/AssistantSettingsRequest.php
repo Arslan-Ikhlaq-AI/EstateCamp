@@ -9,8 +9,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * The AI the platform admin chooses for ECScout, its backup, and how many
- * questions each company may ask a month. An AI whose key is not in .env
- * cannot be chosen.
+ * questions each company may ask a day and a month. An AI whose key is not
+ * in .env cannot be chosen.
  */
 class AssistantSettingsRequest extends FormRequest
 {
@@ -27,9 +27,11 @@ class AssistantSettingsRequest extends FormRequest
             'provider' => ['required', 'string', Rule::in($ready)],
             'model' => ['required', 'string', Rule::in(AssistantSetting::modelsOf((string) $this->input('provider')))],
             'backup_provider' => ['nullable', 'string', 'different:provider', Rule::in($ready)],
+            'daily_questions' => ['required', 'integer', 'between:0,1000000'],
             'monthly_questions' => ['required', 'integer', 'between:0,1000000'],
             'companies' => ['array'],
             'companies.*.id' => ['required', 'integer', 'distinct', Rule::exists('companies', 'id')],
+            'companies.*.daily_limit' => ['nullable', 'integer', 'between:0,1000000'],
             'companies.*.limit' => ['nullable', 'integer', 'between:0,1000000'],
         ];
     }

@@ -210,7 +210,7 @@ class ContractRequest extends CompanyScopedRequest
 
     /**
      * No other live contract may hold the same room, apartment or shop for
-     * overlapping days, nor a short-term rental the room.
+     * overlapping days, nor a short-term rental.
      *
      * @param  array<string, mixed>  $line
      */
@@ -234,11 +234,11 @@ class ContractRequest extends CompanyScopedRequest
             return false;
         }
 
-        $rental = $type === 'room' ? RoomRental::query()
+        $rental = RoomRental::query()
             ->active()
             ->whereDate('start_date', '<=', $line['end_date'])
-            ->whereHas('rooms', fn (Builder $rooms) => $rooms->whereKey($line['room_id']))
-            ->first() : null;
+            ->whereHas("{$type}s", fn (Builder $units) => $units->whereKey($line[$column]))
+            ->first();
 
         if ($rental) {
             $validator->errors()->add("lines.{$index}.{$column}", "Rented short-term under {$rental->rental_number}.");

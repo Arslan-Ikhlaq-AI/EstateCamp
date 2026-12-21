@@ -31,6 +31,7 @@ class AssistantSettingsController extends Controller
                 'provider' => $settings->mainProvider(),
                 'model' => $settings->mainModel(),
                 'backup_provider' => $settings->backupProvider(),
+                'daily_questions' => $settings->questionsPerDay(),
                 'monthly_questions' => $settings->questionsPerMonth(),
             ],
             'providers' => collect(config('assistant.providers'))->map(fn (array $provider, string $key) => [
@@ -48,17 +49,16 @@ class AssistantSettingsController extends Controller
                 ->orderByDesc('questions')
                 ->get()
                 ->map(fn (AssistantQuestion $row) => ['model' => $row->model, 'questions' => (int) $row->questions, 'input' => (int) $row->input, 'output' => (int) $row->output]),
-            'companies' => Company::query()->orderBy('name')->get()->map(function (Company $company): array {
-                $limit = AssistantQuestion::monthlyLimit($company);
-
-                return [
-                    ...$company->only(['id', 'name', 'slug', 'logo_url', 'email']),
-                    'hasAssistant' => $company->hasFeature('assistant'),
-                    'limit' => $company->assistant_monthly_questions,
-                    'asked' => AssistantQuestion::askedThisMonth($company),
-                    'allowed' => $limit,
-                ];
-            }),
+            'companies' => Company::query()->orderBy('name')->get()->map(fn (Company $company): array => [
+                ...$company->only(['id', 'name', 'slug', 'logo_url', 'email']),
+                'hasAssistant' => $company->hasFeature('assistant'),
+                'daily_limit' => $company->assistant_daily_questions,
+                'askedToday' => AssistantQuestion::askedToday($company),
+                'allowedToday' => AssistantQuestion::dailyLimit($company),
+                'limit' => $company->assistant_monthly_questions,
+                'asked' => AssistantQuestion::askedThisMonth($company),
+                'allowed' => AssistantQuestion::monthlyLimit($company),
+            ]),
         ]);
     }
 
@@ -69,7 +69,7 @@ class AssistantSettingsController extends Controller
     public function update(AssistantSettingsRequest $request): RedirectResponse
     {
         $settings = AssistantSetting::current();
-        $chosen = $request->safe()->only(['provider', 'model', 'backup_provider', 'monthly_questions']);
+        $chosen = $request->safe()->only(['provider', 'model', 'backup_provider', 'daily_questions', 'monthly_questions']);
 
         if ($chosen['provider'] !== $settings->mainProvider() || $chosen['model'] !== $settings->mainModel()) {
             $this->ensureAnswers($chosen['provider'], $chosen['model'], 'provider');
@@ -83,7 +83,10 @@ class AssistantSettingsController extends Controller
             $settings->fill([...$chosen, 'backup_provider' => $chosen['backup_provider'] ?? AssistantSetting::NO_BACKUP, 'updated_by' => $request->user()->id])->save();
 
             foreach ($request->validated('companies', []) as $company) {
-                Company::query()->whereKey($company['id'])->update(['assistant_monthly_questions' => $company['limit'] ?? null]);
+                Company::query()->whereKey($company['id'])->update([
+                    'assistant_daily_questions' => $company['daily_limit'] ?? null,
+                    'assistant_monthly_questions' => $company['limit'] ?? null,
+                ]);
             }
         });
 

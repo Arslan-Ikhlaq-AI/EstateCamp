@@ -1,6 +1,7 @@
 import AppHeader from '@/Components/AppHeader';
 import AppSidebar from '@/Components/AppSidebar';
 import { BreadcrumbProvider } from '@/Components/HeaderBreadcrumbs';
+import { ExactAmountTooltip } from '@/Components/Money';
 import TeamChat from '@/Components/TeamChat';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 import { useAppearanceClass } from '@/hooks/use-appearance';
@@ -59,6 +60,7 @@ export default function DashboardLayout({ children }) {
                 </SidebarInset>
 
                 <TeamChat />
+                <ExactAmountTooltip />
             </SidebarProvider>
         </BreadcrumbProvider>
     );

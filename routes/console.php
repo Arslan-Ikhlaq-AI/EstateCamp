@@ -38,10 +38,11 @@ Artisan::command('leasing:refresh', function () {
     // A property whose head lease has ended with no renewal is no longer in use.
     $propertiesChanged = Property::syncStatusWithLeases();
 
-    // Lines that start or finish today change what their apartments and shops show.
+    // Contract lines and short-term rentals that start or finish today change what their apartments and shops show.
     Contract::query()->where('status', 'active')->each(fn (Contract $contract) => $contract->syncUnitStatuses());
+    RoomRental::query()->active()->each(fn (RoomRental $rental) => $rental->recountUnits());
 
-    // So do short-term rentals and stays that start or finish today for rooms.
+    // And whether every room is occupied.
     Room::query()->each(fn (Room $room) => $room->recalculateOccupancy());
 
     $this->info("{$ended} contract(s) ended, {$expired} head lease(s) expired and {$propertiesChanged} property status(es) changed.");

@@ -4,6 +4,7 @@ import { ChequePhotoInput } from '@/Components/ChequeScheduleFields';
 import DataTable from '@/Components/DataTable';
 import { MoneyField, SelectField, TextareaField, TextField } from '@/Components/FormFields';
 import { CHEQUE_STAGE_ICONS, ChequeNamedStatusBadge, ChequeStatusBadge, shownChequeStatus, statusesFor, useChequeStatusName } from '@/Components/LeasingBadges';
+import Money, { MoneyText } from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -294,7 +295,7 @@ function ChequeActions({ cheque, statuses, onOpen, canAct = true, size = 'icon-s
 }
 
 function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange, collecting = false }) {
-    const { t, formatMoney, formatDate } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({
         cheque_date: cheque.chequeDate,
@@ -321,7 +322,7 @@ function ChequeDetailsDialog({ cheque, banks, currency, open, onOpenChange, coll
             description={
                 collecting
                     ? t('leasing.cheques.collect.description')
-                    : t('leasing.cheques.dialogs.detailsDescription', { amount: formatMoney(cheque.amount, currency), date: formatDate(cheque.chequeDate) })
+                    : <MoneyText currency={currency} text={(money) => t('leasing.cheques.dialogs.detailsDescription', { amount: money(cheque.amount), date: formatDate(cheque.chequeDate) })} />
             }
             submitLabel={t(collecting ? 'leasing.cheques.collect.submit' : 'leasing.cheques.dialogs.save')}
             processing={processing}
@@ -425,7 +426,7 @@ function StatusMoveFields({ idPrefix, chosen, dateKey, data, setData, errors }) 
  * with a note. Says what the move does, such as recording the payment.
  */
 function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpenChange, onCollect, nextOnly = false }) {
-    const { t, formatMoney, formatDate } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const label = useChequeLabel()(cheque);
     const statusName = useChequeStatusName();
     const moves = statusesFor(cheque.direction, statuses).filter((status) => canMoveTo(cheque, status) && (cheque.direction !== 'issued' || status.stage !== cheque.status));
@@ -453,9 +454,16 @@ function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpen
             open={open}
             onOpenChange={onOpenChange}
             title={t('leasing.cheques.statusDialog.title', { label })}
-            description={[formatMoney(cheque.amount, currency), cheque.chequeStatus && t('leasing.cheques.statusDialog.now', { status: statusName(cheque.chequeStatus, cheque.direction) })]
-                .filter(Boolean)
-                .join(' · ')}
+            description={
+                <MoneyText
+                    currency={currency}
+                    text={(money) =>
+                        [money(cheque.amount), cheque.chequeStatus && t('leasing.cheques.statusDialog.now', { status: statusName(cheque.chequeStatus, cheque.direction) })]
+                            .filter(Boolean)
+                            .join(' · ')
+                    }
+                />
+            }
             submitLabel={t(chosen && isCollectMove(cheque, chosen) ? 'leasing.cheques.statusDialog.next' : 'leasing.cheques.statusDialog.submit')}
             destructive={['bounced', 'cancelled'].includes(chosen?.stage)}
             processing={processing}
@@ -518,7 +526,7 @@ function ChequeStatusDialog({ cheque, statuses, statusId, currency, open, onOpen
  * company's account (recorded as the client's payment) or out of it.
  */
 function ChequeSettleDialog({ cheque, currency, open, onOpenChange }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({ date: todayIso(), note: '' });
     const { data, setData, errors, processing } = form;
@@ -528,7 +536,7 @@ function ChequeSettleDialog({ cheque, currency, open, onOpenChange }) {
             open={open}
             onOpenChange={onOpenChange}
             title={t(cheque.direction === 'issued' ? 'leasing.cheques.settle.paidOutTitle' : 'leasing.cheques.settle.title', { label })}
-            description={`${formatMoney(cheque.amount, currency)} · ${t(`leasing.cheques.settle.description.${cheque.direction}`)}`}
+            description={<MoneyText currency={currency} text={(money) => `${money(cheque.amount)} · ${t(`leasing.cheques.settle.description.${cheque.direction}`)}`} />}
             submitLabel={t(cheque.direction === 'issued' ? 'leasing.cheques.settle.paidOut' : 'leasing.cheques.settle.submit')}
             processing={processing}
             onSubmit={() => form.post(route('cheques.settle', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
@@ -564,7 +572,7 @@ function ChequeSettleDialog({ cheque, currency, open, onOpenChange }) {
  * bill. Offered to super admins only.
  */
 function ChequeReopenDialog({ cheque, currency, open, onOpenChange }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({ date: todayIso(), note: '' });
     const { data, setData, errors, processing } = form;
@@ -574,7 +582,7 @@ function ChequeReopenDialog({ cheque, currency, open, onOpenChange }) {
             open={open}
             onOpenChange={onOpenChange}
             title={t('leasing.cheques.reopen.title', { label })}
-            description={`${formatMoney(cheque.amount, currency)} · ${t(`leasing.cheques.reopen.description.${cheque.direction}`)}`}
+            description={<MoneyText currency={currency} text={(money) => `${money(cheque.amount)} · ${t(`leasing.cheques.reopen.description.${cheque.direction}`)}`} />}
             submitLabel={t('leasing.cheques.reopen.submit')}
             destructive
             processing={processing}
@@ -730,7 +738,7 @@ function OptionCards({ label, value, onChange, options, error }) {
  * contract as the cheque's would have.
  */
 function ChequeSettleOtherwiseDialog({ cheque, currency, open, onOpenChange }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({ method: 'cash', date: todayIso(), custody: 'office', proof: null, note: '' });
     const { data, setData, errors, processing } = form;
@@ -740,7 +748,7 @@ function ChequeSettleOtherwiseDialog({ cheque, currency, open, onOpenChange }) {
             open={open}
             onOpenChange={onOpenChange}
             title={t('leasing.cheques.settleOtherwise.title', { label })}
-            description={`${formatMoney(cheque.amount, currency)} · ${t('leasing.cheques.settleOtherwise.description')}`}
+            description={<MoneyText currency={currency} text={(money) => `${money(cheque.amount)} · ${t('leasing.cheques.settleOtherwise.description')}`} />}
             submitLabel={t('leasing.cheques.settleOtherwise.submit')}
             processing={processing}
             onSubmit={() => form.post(route('cheques.settle-otherwise', cheque.id), { forceFormData: true, preserveScroll: true, onSuccess: () => onOpenChange(false) })}
@@ -804,7 +812,7 @@ function ChequeSettleOtherwiseDialog({ cheque, currency, open, onOpenChange }) {
  * Give a settled cheque kept in the office back to the client, on a day.
  */
 function ChequeHandBackDialog({ cheque, currency, open, onOpenChange }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const label = useChequeLabel()(cheque);
     const form = useForm({ date: todayIso(), note: '' });
     const { data, setData, errors, processing } = form;
@@ -814,7 +822,7 @@ function ChequeHandBackDialog({ cheque, currency, open, onOpenChange }) {
             open={open}
             onOpenChange={onOpenChange}
             title={t('leasing.cheques.handBack.title', { label })}
-            description={`${formatMoney(cheque.amount, currency)} · ${t('leasing.cheques.handBack.description', { name: cheque.party?.name ?? '' })}`}
+            description={<MoneyText currency={currency} text={(money) => `${money(cheque.amount)} · ${t('leasing.cheques.handBack.description', { name: cheque.party?.name ?? '' })}`} />}
             submitLabel={t('leasing.cheques.handBack.submit')}
             processing={processing}
             onSubmit={() => form.post(route('cheques.hand-back', cheque.id), { preserveScroll: true, onSuccess: () => onOpenChange(false) })}
@@ -848,7 +856,7 @@ function ChequeHandBackDialog({ cheque, currency, open, onOpenChange }) {
  * Every status a cheque has moved through, newest first, with who moved it and why.
  */
 function ChequeHistoryDialog({ cheque, currency, open, onOpenChange }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const label = useChequeLabel()(cheque);
 
     return (
@@ -856,7 +864,7 @@ function ChequeHistoryDialog({ cheque, currency, open, onOpenChange }) {
             <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t('leasing.cheques.history.title', { label })}</DialogTitle>
-                    <DialogDescription>{formatMoney(cheque.amount, currency)}</DialogDescription>
+                    <DialogDescription><Money value={cheque.amount} currency={currency} /></DialogDescription>
                 </DialogHeader>
                 <ol className="flex flex-col divide-y">
                     {shownHistory(cheque).map((update) => (
@@ -1039,7 +1047,7 @@ export default function ChequeSchedule({
     variant = 'default',
     readOnly = false,
 }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const statusDateText = useStatusDateText();
     const can = useCan();
     // Only those who may change a cheque's status are offered its moves, the quick settle and the bulk update.
@@ -1218,7 +1226,7 @@ export default function ChequeSchedule({
             id: 'amount',
             header: t('leasing.common.amount'),
             align: 'end',
-            cell: (cheque) => <span className="font-semibold tabular-nums">{formatMoney(cheque.amount, currency)}</span>,
+            cell: (cheque) => <span className="font-semibold tabular-nums"><Money value={cheque.amount} currency={currency} /></span>,
         },
         {
             id: 'status',
@@ -1303,7 +1311,7 @@ export default function ChequeSchedule({
             id: 'amount',
             header: t('leasing.common.amount'),
             align: 'end',
-            cell: (cheque) => <span className="font-semibold tabular-nums">{formatMoney(cheque.amount, currency)}</span>,
+            cell: (cheque) => <span className="font-semibold tabular-nums"><Money value={cheque.amount} currency={currency} /></span>,
         },
         {
             id: 'details',
@@ -1369,7 +1377,7 @@ export default function ChequeSchedule({
                                       <span className="text-xs font-normal text-muted-foreground">{t('leasing.cheques.count', { count: cheques.length })}</span>
                                   </span>
                               ),
-                              amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                              amount: <span className="tabular-nums"><Money value={total} currency={currency} /></span>,
                           }
                         : undefined
                 }
@@ -1444,7 +1452,7 @@ export default function ChequeSchedule({
  * its agreement is a plain row.
  */
 export function ChequeList({ cheques, currency, showParty = false, empty }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const label = useChequeLabel();
 
     if (cheques.length === 0) {
@@ -1484,7 +1492,7 @@ export function ChequeList({ cheques, currency, showParty = false, empty }) {
                                 )}
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col">
-                                <span className="truncate text-sm font-semibold tabular-nums">{formatMoney(cheque.amount, currency)}</span>
+                                <span className="truncate text-sm font-semibold tabular-nums"><Money value={cheque.amount} currency={currency} /></span>
                                 <span className="truncate text-xs text-muted-foreground" dir="auto">
                                     {[showParty ? cheque.party?.name : null, label(cheque), cheque.agreement?.number].filter(Boolean).join(' · ')}
                                 </span>

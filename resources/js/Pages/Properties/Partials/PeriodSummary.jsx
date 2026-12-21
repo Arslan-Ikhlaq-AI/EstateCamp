@@ -1,3 +1,4 @@
+import Money, { MoneyText } from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
@@ -28,7 +29,7 @@ const STATEMENT_TONES = {
  * shows whether it adds or takes away.
  */
 function Statement({ tone, icon: Icon, title, lines, total, signed = false, currency }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const sign = (amount) => (!signed || amount === 0 ? '' : amount > 0 ? '+' : '−');
 
     return (
@@ -61,7 +62,7 @@ function Statement({ tone, icon: Icon, title, lines, total, signed = false, curr
                         </dt>
                         <dd className={cn(AMOUNT_CELL, 'text-sm font-semibold', line.amount === 0 && 'text-muted-foreground')}>
                             {sign(line.amount)}
-                            {formatMoney(Math.abs(line.amount), currency)}
+                            <Money value={Math.abs(line.amount)} currency={currency} />
                         </dd>
                     </div>
                 ))}
@@ -78,7 +79,9 @@ function Statement({ tone, icon: Icon, title, lines, total, signed = false, curr
                         {total.label}
                         {total.detail && <span className="text-xs font-normal text-muted-foreground">{total.detail}</span>}
                     </dt>
-                    <dd className={cn(AMOUNT_CELL, 'py-3 font-display text-[1.0625rem] font-extrabold tracking-[-0.01em]', total.className)}>{formatMoney(Math.abs(total.amount), currency)}</dd>
+                    <dd className={cn(AMOUNT_CELL, 'py-3 font-display text-[1.0625rem] font-extrabold tracking-[-0.01em]', total.className)}>
+                        <Money value={Math.abs(total.amount)} currency={currency} />
+                    </dd>
                 </div>
             </dl>
         </div>
@@ -94,7 +97,7 @@ function Statement({ tone, icon: Icon, title, lines, total, signed = false, curr
  * expenses to the landlord, the contractors and on bills.
  */
 function Statements({ summary, periodLabel, currency, className }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const { campBoss, income, expenses } = summary;
     const words = (key, values) => t(`propertyPayments.summary.${key}`, values);
     const isOwed = campBoss.toHandOver < 0;
@@ -149,7 +152,7 @@ function Statements({ summary, periodLabel, currency, className }) {
                     {
                         key: 'transfers',
                         label: words('income.transfers'),
-                        note: income.notVerified > 0 ? words('income.notVerified', { amount: formatMoney(income.notVerified, currency) }) : null,
+                        note: income.notVerified > 0 ? <MoneyText currency={currency} text={(money) => words('income.notVerified', { amount: money(income.notVerified) })} /> : null,
                         detail: income.notVerified > 0 ? words('income.notVerifiedDetail') : null,
                         amount: income.transfers,
                     },
@@ -194,7 +197,7 @@ function Statements({ summary, periodLabel, currency, className }) {
  * `children` sit at its end, such as the button that opens the summary.
  */
 function ProfitLine({ summary, periodLabel, currency, compact = false, children, className }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     const { income, expenses, profit } = summary;
     const words = (key, values) => t(`propertyPayments.summary.${key}`, values);
     const isLoss = profit < 0;
@@ -224,7 +227,7 @@ function ProfitLine({ summary, periodLabel, currency, compact = false, children,
                         {words(isLoss ? 'loss' : 'profit', { period: periodLabel })}
                     </span>
                     <span className="truncate text-[0.8125rem] text-slate-600 tabular-nums dark:text-muted-foreground">
-                        {words('formula', { income: formatMoney(income.total, currency), expenses: formatMoney(expenses.total, currency) })}
+                        <MoneyText currency={currency} text={(money) => words('formula', { income: money(income.total), expenses: money(expenses.total) })} />
                     </span>
                 </div>
             </div>
@@ -236,7 +239,7 @@ function ProfitLine({ summary, periodLabel, currency, compact = false, children,
                 )}
             >
                 {isLoss ? '−' : ''}
-                {formatMoney(Math.abs(profit), currency)}
+                <Money value={Math.abs(profit)} currency={currency} />
             </span>
             {children}
         </div>

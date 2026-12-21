@@ -183,9 +183,26 @@ test('counts a company’s questions and stops at its limit', function () {
     AssistantQuestion::ask($user)->failed();
 
     expect($question->fresh()->status)->toBe('answered')
-        ->and(AssistantQuestion::leftThisMonth($company))->toBe(1);
+        ->and(AssistantQuestion::left($company))->toBe(['count' => 1, 'per' => 'month']);
 
     AssistantQuestion::ask($user);
 
     expect(fn () => AssistantQuestion::ask($user))->toThrow(ValidationException::class);
+});
+
+test('stops a company at its daily limit until its own midnight', function () {
+    config(['assistant.daily_questions' => 2]);
+    $company = Company::factory()->create(['timezone' => 'Asia/Dubai']);
+    [$user, $colleague] = User::factory()->count(2)->create(['company_id' => $company->id]);
+
+    // 23:30 in Dubai, half an hour before the company's new day.
+    $this->travelTo('2026-12-10 19:30:00');
+    AssistantQuestion::ask($user);
+    AssistantQuestion::ask($colleague);
+
+    expect(AssistantQuestion::left($company))->toBe(['count' => 0, 'per' => 'day'])
+        ->and(fn () => AssistantQuestion::ask($user))->toThrow(ValidationException::class, 'for today');
+
+    $this->travelTo('2026-12-10 20:05:00');
+    expect(AssistantQuestion::left($company))->toBe(['count' => 2, 'per' => 'day']);
 });

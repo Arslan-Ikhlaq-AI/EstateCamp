@@ -62,6 +62,10 @@ class CompanyOnboardingRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // The plan, which sets how many users there can be.
+            'plan' => ['required', 'string', Rule::in(array_keys(config('plans.plans')))],
+            'billing_cycle' => ['required', Rule::in(Company::BILLING_CYCLES)],
+
             // The company.
             'name' => ['required', 'string', 'max:255'],
             // No SVG: the form is public, and an SVG can carry script that would run on this domain.
@@ -86,7 +90,7 @@ class CompanyOnboardingRequest extends FormRequest
             'admin_password' => ['required', 'string', Password::defaults()],
             // Checked on its own field, so the password is not reported as unconfirmed before the second box is filled in.
             'admin_password_confirmation' => ['required', 'same:admin_password'],
-            'team' => ['array', 'max:'.self::MAX_TEAM],
+            'team' => ['array', 'max:'.$this->maxTeam()],
             'team.*.name' => ['required', 'string', 'max:255'],
             'team.*.email' => ['required', 'email', 'max:255', 'distinct:ignore_case', 'different:admin_email', Rule::unique(User::class, 'email')],
             'team.*.role' => ['required', Rule::in(array_keys(UserRole::BUILT_IN))],
@@ -98,6 +102,17 @@ class CompanyOnboardingRequest extends FormRequest
             // Left empty by people; bots that fill every field are turned away.
             'fax' => ['prohibited'],
         ];
+    }
+
+    /**
+     * How many staff members can be added now: the plan's users, less the super admin.
+     */
+    private function maxTeam(): int
+    {
+        $plan = $this->input('plan');
+        $users = is_string($plan) ? config('plans.plans')[$plan]['users'] ?? null : null;
+
+        return $users === null ? self::MAX_TEAM : min(self::MAX_TEAM, $users - 1);
     }
 
     /**
@@ -120,7 +135,9 @@ class CompanyOnboardingRequest extends FormRequest
             'team.*.email.distinct' => 'This email is used for more than one person.',
             'team.*.email.different' => 'This is the super admin’s email. Use a different one.',
             'admin_password_confirmation.same' => 'The passwords do not match.',
-            'team.max' => 'You can add up to :max staff members now, and more once your workspace is live.',
+            'team.max' => $this->maxTeam() < self::MAX_TEAM
+                ? 'This plan is for '.($this->maxTeam() + 1).' users, so you can add :max staff members beside the super admin. Remove some, or choose a bigger plan.'
+                : 'You can add up to :max staff members now, and more once your workspace is live.',
             'terms.accepted' => 'Please accept the Terms of Service to launch your workspace.',
             'terms_version.required' => 'These terms have been updated since you opened this page. Reload the page to read and accept the latest version.',
             'terms_version.in' => 'These terms have been updated since you opened this page. Reload the page to read and accept the latest version.',

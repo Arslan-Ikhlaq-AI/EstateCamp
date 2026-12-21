@@ -61,20 +61,47 @@ test('lets each role open what it allows', function () {
     $this->actingAs($officeAdmin)->get(route('payroll.index'))->assertOk();
     $this->actingAs($officeAdmin)->get(route('configuration.users'))->assertOk();
 
-    $this->actingAs($areaManager)->get(route('rooms.create'))->assertOk();
+    $this->actingAs($areaManager)->get(route('rooms.create'))->assertForbidden();
     $this->actingAs($areaManager)->get(route('payroll.index'))->assertForbidden();
     $this->actingAs($areaManager)->get(route('reports.summary'))->assertForbidden();
 
-    $this->actingAs($campBoss)->get(route('invoices.index'))->assertOk();
+    $this->actingAs($campBoss)->get(route('invoices.index'))->assertForbidden();
     $this->actingAs($campBoss)->get(route('payments.create'))->assertOk();
     $this->actingAs($campBoss)->get(route('rooms.create'))->assertForbidden();
     $this->actingAs($campBoss)->get(route('configuration.users'))->assertForbidden();
 
     $this->actingAs($campBoss)
-        ->get(route('dashboard'))
+        ->get(route('properties.index'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('auth.permissions', fn ($permissions) => collect($permissions)->contains('rent_collections.create') && ! collect($permissions)->contains('payroll.view')));
 });
+
+test('gives an area manager and a camp boss the same short list, on the staff or not', function (string $role) {
+    $user = companyUser($role);
+    $expected = [
+        'assistant.view',
+        'properties.view', 'rooms.view', 'rooms.edit', 'shops.view', 'shops.edit', 'apartments.view', 'apartments.edit',
+        'clients.view', 'clients.create', 'clients.edit', 'contracts.view', 'individuals.view',
+        'rentals.view', 'rentals.create', 'rentals.edit', 'rentals.end',
+        'occupants.view', 'occupants.create', 'occupants.edit', 'occupants.remove',
+        'amc_visits.view', 'amc_visits.manage',
+        'payments_received.view', 'payments_received.create', 'payments_received.status',
+        'rent_collections.view', 'rent_collections.create', 'rent_collections.void',
+        'maintenance_bills.view', 'maintenance_bills.pay', 'utility_bills.view', 'utility_bills.pay', 'property_payments.view',
+        'out_utilities.view', 'out_utilities.edit', 'out_bank.view', 'out_bank.edit', 'out_cash.view', 'out_cash.edit', 'out_expenses.view', 'out_expenses.edit',
+        'other_payments.view', 'other_payments.create', 'other_payments.edit', 'property_income.view', 'property_income.create', 'property_income.edit',
+        'report_occupancy.view', 'report_maintenance.view',
+    ];
+
+    expect($user->permissionKeys())->toEqualCanonicalizing($expected);
+
+    // Their staff record's access level opens payroll and salaries to others, but not to a camp role.
+    StaffMember::factory()->create(['company_id' => $this->company->id, 'user_id' => $user->id, 'access' => 'supervisor']);
+    expect($user->fresh()->permissionKeys())->toEqualCanonicalizing($expected);
+
+    $this->actingAs($user->fresh())->get(route('assistant'))->assertOk();
+    $this->actingAs($user->fresh())->getJson(route('chat.index'))->assertOk();
+})->with([UserRole::AREA_MANAGER, UserRole::CAMP_BOSS]);
 
 test('takes the pages a company has switched off away from all its users', function () {
     $this->company->forceFill(['disabled_features' => ['rooms', 'payroll']])->save();
@@ -218,7 +245,7 @@ test('adds a user with the permissions ticked for them, within what the editor m
             'password' => 'Sara-Passw0rd',
             // Asking to add them switched off is ignored: every new user starts active.
             'is_active' => false,
-            // The editor has no payroll access, so it is neither given nor taken from what their staff record brings.
+            // The editor has no payroll access, so it is not given.
             'permissions' => ['rooms.view', 'rooms.create', 'payroll.manage'],
         ])
         ->assertSessionHasNoErrors();
@@ -227,7 +254,7 @@ test('adds a user with the permissions ticked for them, within what the editor m
 
     expect($user->is_active)->toBeTrue()
         ->and($user->staffMember)->not->toBeNull()
-        ->and($user->permissions)->toBe(['rooms.view', 'rooms.create', 'payroll.view']);
+        ->and($user->permissions)->toBe(['rooms.view', 'rooms.create']);
 });
 
 test('keeps a new user on their role when the ticks are what the role gives', function () {

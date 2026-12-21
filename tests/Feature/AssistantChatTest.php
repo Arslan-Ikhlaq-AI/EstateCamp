@@ -46,7 +46,7 @@ test('answers as it goes, keeps the chat and goes on with it', function () {
     expect($events['tool'][0]['name'])->toBe('properties_search')
         ->and(collect($events['text'])->pluck('text')->join(''))->toBe('You have no properties.')
         ->and($events['done'][0]['message'])->toMatchArray(['role' => 'assistant', 'text' => 'You have no properties.', 'tools' => ['properties_search'], 'drafts' => []])
-        ->and($events['left'][0]['questions'])->toBe(config('assistant.monthly_questions') - 1)
+        ->and($events['left'][0]['questions'])->toBe(['count' => config('assistant.daily_questions') - 1, 'per' => 'day'])
         ->and(AssistantQuestion::sole()->status)->toBe('answered');
 
     expect(askScout($this->admin, 'What now?', $chatId)['chat'][0]['chat']['id'])->toBe($chatId);
@@ -92,7 +92,7 @@ test('says so when the AI is busy, without counting the question, and stops at t
     $events = askScout($this->admin, 'Hello');
 
     expect($events['error'][0]['reason'])->toBe('busy')
-        ->and($events['left'][0]['questions'])->toBe(config('assistant.monthly_questions'));
+        ->and($events['left'][0]['questions'])->toBe(['count' => config('assistant.daily_questions'), 'per' => 'day']);
     $this->get(route('assistant'))->assertInertia(fn (Assert $page) => $page->has('chats', 0));
 
     $this->company->forceFill(['assistant_monthly_questions' => 0])->save();
@@ -174,7 +174,7 @@ test('lets the platform admin switch the AI, after it has answered', function ()
     config(['ai.providers.gemini.key' => 'g', 'ai.providers.anthropic.key' => 'a', 'ai.providers.openai.key' => null, 'ai.default' => 'gemini']);
     $parent = User::factory()->create(['company_id' => $this->company->id, 'is_admin' => true]);
     $save = fn (array $changes = []) => $this->actingAs($parent)->put(route('admin.assistant.update'), [
-        'provider' => 'anthropic', 'model' => 'claude-opus-5-5', 'backup_provider' => 'gemini', 'monthly_questions' => 300, 'companies' => [['id' => $this->company->id, 'limit' => 50]], ...$changes,
+        'provider' => 'anthropic', 'model' => 'claude-opus-5-5', 'backup_provider' => 'gemini', 'daily_questions' => 20, 'monthly_questions' => 300, 'companies' => [['id' => $this->company->id, 'daily_limit' => 5, 'limit' => 50]], ...$changes,
     ]);
 
     $this->actingAs($this->admin)->get(route('admin.assistant.edit'))->assertForbidden();
@@ -187,6 +187,8 @@ test('lets the platform admin switch the AI, after it has answered', function ()
     AnonymousAgent::fake(['OK', 'OK']);
     $save()->assertSessionHasNoErrors();
     expect((new EcScout($this->admin))->provider())->toBe(['anthropic' => 'claude-opus-5-5', 'gemini' => config('ai.providers.gemini.models.text.default')])
-        ->and(AssistantQuestion::leftThisMonth($this->company->fresh()))->toBe(50);
+        ->and(AssistantQuestion::left($this->company->fresh()))->toBe(['count' => 5, 'per' => 'day'])
+        ->and(AssistantQuestion::monthlyLimit($this->company->fresh()))->toBe(50)
+        ->and(AssistantSetting::current()->questionsPerDay())->toBe(20);
     $this->get(route('admin.assistant.edit'))->assertInertia(fn (Assert $page) => $page->component('Admin/AssistantSettings')->where('settings.provider', 'anthropic')->has('providers', 3));
 });

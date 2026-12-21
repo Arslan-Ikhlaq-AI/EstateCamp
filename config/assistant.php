@@ -26,6 +26,9 @@ return [
     // Answers when the main provider is busy or out of credit. Leave it empty for none.
     'backup_provider' => env('AI_BACKUP_PROVIDER') ?: null,
 
+    // Questions a company may ask in a day, all its users together, unless it was given its own limit.
+    'daily_questions' => (int) env('ASSISTANT_DAILY_QUESTIONS', 10),
+
     // Questions a company may ask in a calendar month, unless it was given its own limit.
     'monthly_questions' => (int) env('ASSISTANT_MONTHLY_QUESTIONS', 500),
 

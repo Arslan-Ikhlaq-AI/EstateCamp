@@ -1,5 +1,5 @@
 import DataTable from '@/Components/DataTable';
-import { METHOD_ICONS, ReceiptStatusBadge } from '@/Components/FinanceBadges';
+import { METHOD_ICONS, ReceiptStatusBadge, useRentalPlace } from '@/Components/FinanceBadges';
 import FlashMessages from '@/Components/FlashMessages';
 import PageHeader from '@/Components/PageHeader';
 import { usePeriodLabel } from '@/Components/PeriodFilter';
@@ -24,6 +24,7 @@ const STATUS_ICONS = { cleared: CircleCheckIcon, void: BanIcon };
 export default function Index({ company, filters, period, facets, summary, payments }) {
     const { t, formatCurrency, formatMoney, formatDate } = useTranslation();
     const { period: dates } = useLeasingFormat();
+    const place = useRentalPlace();
     const { full } = usePeriodLabel();
     const title = t('finance.receipts.title');
     const range = summary ? (summary.inPeriod ? full(period) : t('finance.lists.thisMonth')) : '';
@@ -60,7 +61,7 @@ export default function Index({ company, filters, period, facets, summary, payme
                         <Link href={route('rentals.show', payment.rental.id)} dir="auto" className="truncate font-medium underline-offset-4 hover:text-brand-ink hover:underline">
                             {payment.rental.tenant?.name ?? payment.rental.number}
                         </Link>
-                        <span className="truncate text-xs text-muted-foreground">{[payment.rental.number, payment.rental.rooms.length > 0 && t('finance.rentals.place', { count: payment.rental.rooms.length, rooms: payment.rental.rooms.join(', ') }), payment.rental.property].filter(Boolean).join(' · ')}</span>
+                        <span className="truncate text-xs text-muted-foreground">{[payment.rental.number, place(payment.rental), payment.rental.property].filter(Boolean).join(' · ')}</span>
                     </div>
                 ) : (
                     '—'

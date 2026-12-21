@@ -440,7 +440,7 @@ class ContractController extends Controller
 
         foreach ($existing->except($keptIds) as $removed) {
             $removed->delete();
-            $this->releaseUnit($removed);
+            ($removed->apartment ?? $removed->shop)?->recalculateOccupancy();
         }
 
         Room::query()->whereKey($previousRoomIds)->get()->each->recalculateOccupancy();
@@ -504,19 +504,6 @@ class ContractController extends Controller
     }
 
     /**
-     * An apartment or shop taken off a contract becomes vacant again, unless
-     * another live contract still holds it.
-     */
-    private function releaseUnit(ContractLine $line): void
-    {
-        $unit = $line->apartment ?? $line->shop;
-
-        if ($unit && in_array($unit->status, ['occupied', 'reserved'], true) && ! $line->unitHeldByAnotherContract()) {
-            $unit->update(['status' => 'vacant']);
-        }
-    }
-
-    /**
      * Clients, and each property's rentable units with their list prices and
      * whether other live contracts or short-term rentals already hold them,
      * for the form.
@@ -531,9 +518,9 @@ class ContractController extends Controller
             ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('status', ['draft', 'active']))
             ->when($contract, fn (Builder $query) => $query->whereNot('contract_id', $contract->id))
             ->get(['unit_type', 'room_id', 'apartment_id', 'shop_id']);
-        $heldRooms = $held->whereNotNull('room_id')->pluck('room_id')->concat(RoomRental::heldRoomIds($company->id))->flip();
-        $heldApartments = $held->whereNotNull('apartment_id')->pluck('apartment_id')->flip();
-        $heldShops = $held->whereNotNull('shop_id')->pluck('shop_id')->flip();
+        $heldRooms = $held->whereNotNull('room_id')->pluck('room_id')->concat(RoomRental::heldUnitIds('rooms', $company->id))->flip();
+        $heldApartments = $held->whereNotNull('apartment_id')->pluck('apartment_id')->concat(RoomRental::heldUnitIds('apartments', $company->id))->flip();
+        $heldShops = $held->whereNotNull('shop_id')->pluck('shop_id')->concat(RoomRental::heldUnitIds('shops', $company->id))->flip();
 
         return [
             'idTypes' => Client::ID_TYPES,

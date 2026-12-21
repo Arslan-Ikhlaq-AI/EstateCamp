@@ -127,7 +127,7 @@ export default function Index({ company, filters, facets, summary, rentals }) {
                             icon={KeyRoundIcon}
                             label={t('finance.rentals.stats.active')}
                             value={summary.active}
-                            detail={t('finance.rentals.stats.activeDetail', { count: summary.rooms })}
+                            detail={t('finance.rentals.stats.activeDetail', { count: summary.units })}
                             href={route('rentals.index', { status: ['active'] })}
                         />
                         <StatCard icon={WalletIcon} tone="gold" label={t('finance.rentals.stats.monthlyRent')} value={formatCurrency(summary.monthlyRent, company.currency)} detail={t('finance.rentals.stats.monthlyRentDetail')} />

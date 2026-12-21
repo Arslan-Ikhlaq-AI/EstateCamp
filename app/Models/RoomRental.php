@@ -14,7 +14,6 @@ use Database\Factories\RoomRentalFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,12 +21,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * A short-term rental: a company or a person taking one or more whole rooms
- * of a property, straight from the company without a contract.
+ * A short-term rental: a company or a person taking one or more whole rooms,
+ * apartments or shops of a property, straight from the company without a contract.
  * It has a start date and a monthly rent but no term: it runs, and goes on
  * being charged month after month, until it is ended. It says how many
  * people live under it (`people_count`), and occupants can be put on it
@@ -66,6 +68,11 @@ class RoomRental extends Model
     public const NUMBER_COLUMN = 'rental_number';
 
     public const STATUSES = ['active', 'ended'];
+
+    /**
+     * The kinds of unit a rental can hold, each a relation of its own.
+     */
+    public const UNIT_KINDS = ['rooms', 'apartments', 'shops'];
 
     /**
      * How the rent stands today: nothing owed, owed but within the grace
@@ -438,7 +445,7 @@ class RoomRental extends Model
 
     /**
      * The company's bill: the rent of each month begun by `$through`,
-     * falling due on its first day, for all the rental's rooms together.
+     * falling due on its first day, for all the rental's units together.
      * The deposit is collected on its own.
      *
      * @return list<array{key: string, type: string, id: ?int, number: ?string, start: CarbonImmutable, end: CarbonImmutable, chargedOn: CarbonImmutable, amount: float, isPlanned: bool}>
@@ -668,7 +675,7 @@ class RoomRental extends Model
                 'moved_out_on' => $on,
                 'notes' => filled($note) ? trim(implode("\n", array_filter([$this->notes, trim($note)]))) : $this->notes,
             ])->save();
-            $this->recountRooms();
+            $this->recountUnits();
             $this->syncInvoices();
 
             if ($amount > 0) {
@@ -757,7 +764,7 @@ class RoomRental extends Model
                 }
             }
 
-            $rooms = $periods->diffKeys($open)->isEmpty() ? '' : $this->roomsLabel();
+            $units = $periods->diffKeys($open)->isEmpty() ? '' : $this->unitsAndProperty();
 
             foreach ($periods->diffKeys($open) as $period) {
                 Invoice::raise($this, [
@@ -770,7 +777,7 @@ class RoomRental extends Model
                     'period_end' => $period['end'],
                 ], [[
                     'item_type' => 'rent',
-                    'description' => "Rent · {$rooms} · {$period['start']->format('j M Y')} – {$period['end']->format('j M Y')}",
+                    'description' => "Rent · {$units} · {$period['start']->format('j M Y')} – {$period['end']->format('j M Y')}",
                     'amount' => $period['rent'],
                     'vat_rate' => (float) $this->vat_rate,
                 ]]);
@@ -796,110 +803,177 @@ class RoomRental extends Model
     }
 
     /**
-     * The rental's rooms and property as an invoice names them, such as
+     * The rental's units and property as an invoice names them, such as
      * "Rooms 101, 102 at Al Quoz Camp".
      */
-    private function roomsLabel(): string
+    private function unitsAndProperty(): string
     {
-        $numbers = $this->rooms()->withTrashed()->orderBy('room_number')->pluck('room_number');
         $property = $this->property()->withTrashed()->value('name');
 
-        return trim(($numbers->count() === 1 ? 'Room ' : 'Rooms ').$numbers->join(', ').($property ? " at {$property}" : ''));
+        return ucfirst($this->unitsLabel()).($property ? " at {$property}" : '');
     }
 
     /**
-     * Move the renter from one of the rental's rooms to another: the rent
-     * stays the same and is shared again across its rooms, and both rooms
-     * recount whether they are occupied.
+     * The rental's units by number, removed ones included, such as
+     * "rooms 101, 102 and shop S-01".
      */
-    public function moveRoom(Room $from, Room $to): void
+    public function unitsLabel(): string
     {
-        DB::transaction(function () use ($from, $to): void {
-            $this->rooms()->detach($from->id);
-            $this->rooms()->attach($to->id, ['company_id' => $this->company_id]);
-            $this->priceRooms();
+        $labels = [];
+
+        foreach (self::UNIT_KINDS as $kind) {
+            $column = Property::UNIT_NUMBER_COLUMNS[$kind];
+            $numbers = $this->{$kind}()->withTrashed()->orderBy($column)->pluck($column);
+
+            if ($numbers->isNotEmpty()) {
+                $labels[] = Str::plural(Str::singular($kind), $numbers->count()).' '.$numbers->join(', ');
+            }
+        }
+
+        return Arr::join($labels, ', ', ' and ');
+    }
+
+    /**
+     * Every unit the rental holds: its rooms, then its apartments, then its
+     * shops. Uses the loaded relations when present.
+     *
+     * @return Collection<int, Room|Apartment|Shop>
+     */
+    public function units(): Collection
+    {
+        return $this->rooms->toBase()->concat($this->apartments)->concat($this->shops);
+    }
+
+    /**
+     * The rental's units as they are saved now, in the order they were set up.
+     *
+     * @return Collection<int, Room|Apartment|Shop>
+     */
+    private function savedUnits(): Collection
+    {
+        return collect(self::UNIT_KINDS)->flatMap(fn (string $kind) => $this->{$kind}()->orderBy("{$kind}.id")->get());
+    }
+
+    /**
+     * Move the renter from one of the rental's units to another of the same
+     * kind: the rent stays the same and is shared again across its units, and
+     * both units recount whether they are let.
+     */
+    public function moveUnit(Room|Apartment|Shop $from, Room|Apartment|Shop $to): void
+    {
+        $kind = $from->getTable();
+
+        DB::transaction(function () use ($from, $to, $kind): void {
+            $this->{$kind}()->detach($from->id);
+            $this->{$kind}()->attach($to->id, ['company_id' => $this->company_id]);
+            $this->unsetRelation($kind);
+            $this->priceUnits();
             $from->recalculateOccupancy();
             $to->recalculateOccupancy();
         });
     }
 
     /**
-     * Recount whether the rental's rooms are occupied: it holds them from
-     * its start date while it runs.
+     * Recount whether the rental's units are let: it holds them from its
+     * start date while it runs.
      */
-    public function recountRooms(): void
+    public function recountUnits(): void
     {
-        $this->rooms()->get()->each->recalculateOccupancy();
+        $this->savedUnits()->each(fn (Room|Apartment|Shop $unit) => $unit->recalculateOccupancy());
     }
 
     /**
-     * Divide the monthly rent equally between the rental's rooms and set
-     * each room's monthly rent to its share, so the rooms show what they
-     * are let at.
+     * Each unit's part of the monthly rent, in the order given. Rooms share
+     * it equally. Once an apartment or a shop is among them, each unit takes
+     * its part by its own monthly rent, so a shop is not priced like the
+     * flat beside it; equally when one of them has no rent set. The last
+     * share takes what rounding leaves.
+     *
+     * @param  Collection<int, Room|Apartment|Shop>  $units  with their monthly rent
+     * @return list<float>
      */
-    public function priceRooms(): void
+    public function unitShares(Collection $units): array
     {
-        $rooms = $this->rooms()->orderBy('rooms.id')->get();
+        $rent = (float) $this->monthly_rent;
+        $rates = $units->map(fn (Room|Apartment|Shop $unit) => (float) $unit->monthly_rent)->values();
 
-        foreach (self::evenShares((float) $this->monthly_rent, $rooms->count()) as $index => $share) {
-            $rooms[$index]->update(['monthly_rent' => $share]);
+        if ($units->every(fn (Room|Apartment|Shop $unit) => $unit instanceof Room) || $rates->contains(fn (float $rate) => $rate <= 0)) {
+            return self::evenShares($rent, $units->count());
+        }
+
+        $shares = $rates->slice(0, -1)->map(fn (float $rate) => round($rent * $rate / $rates->sum(), 2))->all();
+
+        return [...$shares, round($rent - array_sum($shares), 2)];
+    }
+
+    /**
+     * Set each unit's monthly rent to its share of the rental's, so they
+     * show what they are let at.
+     */
+    public function priceUnits(): void
+    {
+        $units = $this->savedUnits();
+
+        foreach ($this->unitShares($units) as $index => $share) {
+            $units[$index]->update(['monthly_rent' => $share]);
         }
     }
 
     /**
-     * Rooms a short-term rental of the company holds: one running or yet to
-     * start, until it is ended.
+     * Units of a kind (one of UNIT_KINDS) that a short-term rental of the
+     * company holds: one running or yet to start, until it is ended.
      *
      * @return list<int>
      */
-    public static function heldRoomIds(int $companyId, ?int $exceptRentalId = null): array
+    public static function heldUnitIds(string $kind, int $companyId): array
     {
-        return DB::table('room_rental_rooms')
-            ->whereIn('room_rental_id', self::query()
-                ->where('company_id', $companyId)
-                ->active()
-                ->when($exceptRentalId, fn (Builder $query) => $query->whereKeyNot($exceptRentalId))
-                ->select('id'))
-            ->pluck('room_id')
+        return DB::table("room_rental_{$kind}")
+            ->whereIn('room_rental_id', self::query()->where('company_id', $companyId)->active()->select('id'))
+            ->distinct()
+            ->pluck(Str::singular($kind).'_id')
+            ->all();
+    }
+
+    /**
+     * Units of a kind that a short-term rental cannot take: those a running
+     * or draft contract rents, and those another running rental holds.
+     *
+     * @return list<int>
+     */
+    private static function unavailableUnitIds(string $kind, int $companyId): array
+    {
+        $column = Str::singular($kind).'_id';
+
+        return ContractLine::query()
+            ->where('company_id', $companyId)
+            ->whereNotNull($column)
+            ->whereDate('end_date', '>=', today())
+            ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('status', ['draft', 'active']))
+            ->pluck($column)
+            ->concat(self::heldUnitIds($kind, $companyId))
             ->unique()
             ->values()
             ->all();
     }
 
     /**
-     * Rooms a short-term rental cannot take: those a running or draft
-     * contract rents, and those another running rental holds.
+     * The company's rooms, apartments and shops a short-term rental could
+     * take whole: in service, not marked let and not held by a contract or
+     * another rental, ordered by property and number.
      *
-     * @return list<int>
+     * @return array{rooms: Collection<int, Room>, apartments: Collection<int, Apartment>, shops: Collection<int, Shop>}
      */
-    public static function unavailableRoomIds(int $companyId, ?int $exceptRentalId = null): array
+    public static function unitsToRent(Company $company): array
     {
-        $underContract = ContractLine::query()
-            ->where('company_id', $companyId)
-            ->whereNotNull('room_id')
-            ->whereDate('end_date', '>=', today())
-            ->whereHas('contract', fn (Builder $contracts) => $contracts->whereIn('status', ['draft', 'active']))
-            ->pluck('room_id');
-
-        return $underContract->concat(self::heldRoomIds($companyId, $exceptRentalId))->unique()->values()->all();
-    }
-
-    /**
-     * Active rooms of the company a short-term rental could take whole: not
-     * held by a contract or another rental, ordered by property and room
-     * number.
-     *
-     * @return Collection<int, Room>
-     */
-    public static function roomsToRent(Company $company): Collection
-    {
-        return $company->rooms()
-            ->where('status', 'active')
-            ->whereKeyNot(self::unavailableRoomIds($company->id))
+        return collect(self::UNIT_KINDS)->mapWithKeys(fn (string $kind) => [$kind => $company->{$kind}()
+            ->whereIn('status', $kind === 'rooms' ? ['active'] : Property::AVAILABLE_UNIT_STATUSES)
+            ->whereHas('property')
+            ->whereKeyNot(self::unavailableUnitIds($kind, $company->id))
             ->with('property:id,name,code')
             ->get()
-            ->sortBy(fn (Room $room) => [$room->property->name, $room->room_number])
-            ->values();
+            ->sortBy(fn (Room|Apartment|Shop $unit) => [$unit->property->name, $unit->{Property::UNIT_NUMBER_COLUMNS[$kind]}])
+            ->values()
+            ->toBase()])->all();
     }
 
     /**
@@ -960,6 +1034,26 @@ class RoomRental extends Model
     public function rooms(): BelongsToMany
     {
         return $this->belongsToMany(Room::class, 'room_rental_rooms');
+    }
+
+    /**
+     * The whole apartments the rental holds, all in its property.
+     *
+     * @return BelongsToMany<Apartment, $this>
+     */
+    public function apartments(): BelongsToMany
+    {
+        return $this->belongsToMany(Apartment::class, 'room_rental_apartments');
+    }
+
+    /**
+     * The whole shops the rental holds, all in its property.
+     *
+     * @return BelongsToMany<Shop, $this>
+     */
+    public function shops(): BelongsToMany
+    {
+        return $this->belongsToMany(Shop::class, 'room_rental_shops');
     }
 
     /**

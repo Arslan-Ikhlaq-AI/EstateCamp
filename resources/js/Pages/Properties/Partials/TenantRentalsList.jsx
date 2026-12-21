@@ -14,7 +14,7 @@ const STATUS_FILTERS = ['all', 'active', 'ended'];
 /**
  * What a search finds a rental by: its number, its tenant and the rooms it takes.
  */
-const rentalWords = (rental) => [rental.number, rental.tenant?.name, rental.tenant?.phone, ...rental.rooms.map((room) => room.number)];
+const rentalWords = (rental) => [rental.number, rental.tenant?.name, rental.tenant?.phone, ...[...rental.rooms, ...rental.apartments, ...rental.shops].map((unit) => unit.number)];
 
 /**
  * The property's short-term contracts, filtered by `status` and searched by

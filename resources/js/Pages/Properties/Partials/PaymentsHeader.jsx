@@ -1,4 +1,5 @@
 import { useBreadcrumbs } from '@/Components/HeaderBreadcrumbs';
+import { MoneyText } from '@/Components/Money';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
@@ -49,7 +50,7 @@ function Headline({ icon: Icon, tone, label, detail, value }) {
                 <Icon className="size-4" strokeWidth={2.5} />
             </span>
             <dt className={cn('min-w-0 truncate text-[0.875rem] font-bold', colours.label)}>{label}</dt>
-            <dd title={value} className="ms-auto shrink-0 font-display text-lg font-extrabold tracking-[-0.02em] text-heading tabular-nums">
+            <dd className="ms-auto shrink-0 font-display text-lg font-extrabold tracking-[-0.02em] text-heading tabular-nums">
                 {value}
             </dd>
         </div>
@@ -67,10 +68,10 @@ function Headline({ icon: Icon, tone, label, detail, value }) {
  * top bar, as `breadcrumbs`.
  */
 export default function PaymentsHeader({ breadcrumbs, title, property, summary, periodLabel, currency, actions, children }) {
-    const { t, formatMoney } = useTranslation();
+    const { t } = useTranslation();
     useBreadcrumbs(breadcrumbs);
     const words = (key) => t(`propertyPayments.headline.${key}`);
-    const money = (amount) => `${amount < 0 ? '−' : ''}${formatMoney(Math.abs(amount), currency)}`;
+    const money = (amount) => <MoneyText currency={currency} text={(format) => `${amount < 0 ? '−' : ''}${format(Math.abs(amount))}`} />;
     // Still owed to the property: contract cheques not cashed yet, short-term cheques waiting at the bank and short-term rent unpaid.
     const toReceive = Math.round((summary.cheques.waiting.amount + summary.bank.chequesWaiting.amount + summary.cash.toCollect) * 100) / 100;
     const isOwed = summary.campBoss.toHandOver < 0;
@@ -135,7 +136,7 @@ export default function PaymentsHeader({ breadcrumbs, title, property, summary, 
                             icon={HandCoinsIcon}
                             tone={isOwed ? 'red' : 'violet'}
                             label={words(isOwed ? 'cashOwed' : 'cash')}
-                            value={formatMoney(Math.abs(summary.campBoss.toHandOver), currency)}
+                            value={money(Math.abs(summary.campBoss.toHandOver))}
                         />
                     </dl>
                 </div>

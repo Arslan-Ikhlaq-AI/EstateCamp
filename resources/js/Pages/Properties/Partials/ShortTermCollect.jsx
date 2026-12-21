@@ -1,4 +1,5 @@
 import DataTable from '@/Components/DataTable';
+import Money, { MoneyText } from '@/Components/Money';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
@@ -8,23 +9,21 @@ import { CollectForm, useUnitsSummary } from './BillingPanel';
 
 /**
  * Each month by where it stands: paid in green, covered by credit in sky
- * blue (both ticked), still to pay in amber, the next one dashed.
+ * blue (both ticked), still to pay in amber.
  */
 const MONTH_TONES = {
     paid: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-400/10 dark:text-emerald-300',
     credit: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-400/10 dark:text-sky-300',
     partial: 'bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-400/10 dark:text-amber-200',
     unpaid: 'bg-amber-50 text-amber-800 ring-amber-600/25 dark:bg-amber-400/10 dark:text-amber-200',
-    upcoming: 'bg-card text-slate-600 ring-slate-300 ring-dashed dark:text-muted-foreground dark:ring-white/20',
 };
 
 /**
  * A rental's months, each as a small chip with its date and where it
- * stands: paid, from credit with nothing charged, what is still to pay,
- * or the next payment and its amount.
+ * stands: paid, from credit with nothing charged, or what is still to pay.
  */
 function MonthStrip({ months, currency }) {
-    const { t, formatCurrency, formatDate } = useTranslation();
+    const { t, formatDate } = useTranslation();
 
     return (
         <ol aria-label={t('propertyAllocation.billing.months.label')} className="flex flex-wrap items-center gap-1.5">
@@ -36,7 +35,6 @@ function MonthStrip({ months, currency }) {
                         key={month.start}
                         className={cn(
                             'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[0.8125rem] font-medium whitespace-nowrap ring-1 ring-inset',
-                            month.status === 'upcoming' && 'border border-dashed border-slate-300 ring-0 dark:border-white/20',
                             MONTH_TONES[month.status],
                         )}
                     >
@@ -49,7 +47,9 @@ function MonthStrip({ months, currency }) {
                         <span aria-hidden="true" className="opacity-50">
                             ·
                         </span>
-                        <span className="tabular-nums">{t(`propertyAllocation.billing.months.${month.status}`, { amount: formatCurrency(month.left, currency) })}</span>
+                        <span className="tabular-nums">
+                            <MoneyText whole currency={currency} text={(money) => t(`propertyAllocation.billing.months.${month.status}`, { amount: money(month.left) })} />
+                        </span>
                     </li>
                 );
             })}
@@ -61,8 +61,8 @@ function MonthStrip({ months, currency }) {
  * Each short-term rental here that still owes, laid out like a
  * spreadsheet with every detail in sight: the renter with its rental
  * number, what it holds here, since when and its monthly rent; its months
- * one by one with what each still owes and the next payment; what fell
- * due in the period and what is left to pay; and, in the last column, a
+ * one by one with what each still owes, without the next one to come; what
+ * fell due in the period and what is left to pay; and, in the last column, a
  * slim form to record what it paid today and how. Cash stays with the camp boss, while a bank
  * transfer or a cheque goes to the bank. Whatever is paid comes off its
  * bill, and more than it owes is credit that comes off the next months,
@@ -70,7 +70,7 @@ function MonthStrip({ months, currency }) {
  * by any of them, leaves the list.
  */
 export default function ShortTermCollect({ rentals, currency, propertyId, period, periodLabel, methods, banks }) {
-    const { t, formatCurrency, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const unitsSummary = useUnitsSummary();
     const owing = rentals.filter((rental) => rental.statement.toPay > 0);
     const listed = owing;
@@ -112,8 +112,9 @@ export default function ShortTermCollect({ rentals, currency, propertyId, period
                         {[
                             unitsSummary(rental.units) || t('propertyAllocation.billing.nothingHere'),
                             `${formatDate(rental.startsOn)} – ${rental.endsOn ? formatDate(rental.endsOn) : t('propertyPayments.collect.untilEnded')}`,
-                            t('propertyPayments.collect.monthly', { amount: formatCurrency(rental.monthly, currency) }),
                         ].join(' · ')}
+                        {' · '}
+                        <MoneyText whole currency={currency} text={(money) => t('propertyPayments.collect.monthly', { amount: money(rental.monthly) })} />
                     </span>
                 </div>
             ),
@@ -122,7 +123,11 @@ export default function ShortTermCollect({ rentals, currency, propertyId, period
             id: 'months',
             header: t('propertyPayments.sheet.months'),
             className: 'min-w-[20rem] whitespace-normal',
-            cell: (rental) => (rental.months.length > 0 ? <MonthStrip months={rental.months} currency={currency} /> : <span className="text-muted-foreground">—</span>),
+            cell: (rental) => {
+                const months = rental.months.filter((month) => month.status !== 'upcoming');
+
+                return months.length > 0 ? <MonthStrip months={months} currency={currency} /> : <span className="text-muted-foreground">—</span>;
+            },
         },
         {
             id: 'leftToPay',
@@ -135,15 +140,15 @@ export default function ShortTermCollect({ rentals, currency, propertyId, period
                 return (
                     <div className="flex flex-col items-end gap-0.5">
                         <span className="text-[0.8125rem] text-slate-500 tabular-nums dark:text-muted-foreground">
-                            {t('propertyPayments.collect.dueInPeriod', { amount: formatCurrency(charged, currency) })}
+                            <MoneyText whole currency={currency} text={(money) => t('propertyPayments.collect.dueInPeriod', { amount: money(charged) })} />
                         </span>
                         {creditUsed > 0 && (
                             <span className="text-[0.8125rem] text-sky-700 tabular-nums dark:text-sky-300">
-                                {t('propertyPayments.collect.fromCredit', { amount: formatCurrency(creditUsed, currency) })}
+                                <MoneyText whole currency={currency} text={(money) => t('propertyPayments.collect.fromCredit', { amount: money(creditUsed) })} />
                             </span>
                         )}
                         <span className="font-display text-base font-extrabold text-amber-700 tabular-nums dark:text-amber-300">
-                            {t('propertyPayments.collect.leftToPay', { amount: formatCurrency(toPay, currency) })}
+                            <MoneyText whole currency={currency} text={(money) => t('propertyPayments.collect.leftToPay', { amount: money(toPay) })} />
                         </span>
                     </div>
                 );
@@ -192,7 +197,7 @@ export default function ShortTermCollect({ rentals, currency, propertyId, period
                             <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.sheet.rentals', { count: listed.length })}</span>
                         </span>
                     ),
-                    leftToPay: <span className={cn('font-display font-extrabold tabular-nums', leftToPay > 0 && 'text-amber-700 dark:text-amber-300')}>{formatMoney(leftToPay, currency)}</span>,
+                    leftToPay: <span className={cn('font-display font-extrabold tabular-nums', leftToPay > 0 && 'text-amber-700 dark:text-amber-300')}><Money value={leftToPay} currency={currency} /></span>,
                 }}
             />
         </div>

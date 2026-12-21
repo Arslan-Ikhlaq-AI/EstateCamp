@@ -8,16 +8,15 @@ import { VatSection, YearlyVatFields } from '@/Components/VatFields';
 import { evenShares } from '@/Pages/Contracts/Partials/rent';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { FieldGroup } from '@/components/ui/field';
 import { todayIso } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
-import { cn } from '@/lib/utils';
 import { rentalVatYears, vatPayload, vatTypeOf, yearlyVatValues } from '@/lib/vat';
 import { Head, useForm } from '@inertiajs/react';
-import { BanknoteIcon, Building2Icon, CalendarRangeIcon, CheckIcon, ClockIcon, DoorOpenIcon, InfoIcon, LayersIcon, ListChecksIcon, LockIcon, UserRoundIcon, WalletIcon, XIcon } from 'lucide-react';
+import { BanknoteIcon, CalendarRangeIcon, ClockIcon, DoorOpenIcon, InfoIcon, LockIcon, UserRoundIcon, WalletIcon } from 'lucide-react';
 import { useState } from 'react';
+import UnitPicker, { chosenUnits } from './Partials/UnitPicker';
 
 const amount = (value) => Number.parseFloat(value) || 0;
 
@@ -27,25 +26,40 @@ const amount = (value) => Number.parseFloat(value) || 0;
 const withVat = (rent, rate) => Math.round(rent * (1 + amount(rate) / 100) * 100) / 100;
 
 /**
- * Quick picks offered when a property has more free rooms than this.
+ * The VAT charged on a shop's rent, as on client contracts; homes are exempt.
  */
-const FIRST_ROOMS = [5, 10];
+const SHOP_VAT_RATE = 5;
 
 /**
- * The standard rent of the chosen rooms together, or '' when none has one.
+ * The standard rent of the chosen units together, or '' when none has one.
  */
-function standardRent(rooms) {
-    const rents = rooms.map((room) => room.rent).filter((rent) => rent !== null);
+function standardRent(units) {
+    const rents = units.map((unit) => unit.rent).filter((rent) => rent !== null);
 
     return rents.length > 0 ? rents.reduce((sum, rent) => sum + rent, 0) : '';
 }
 
+const isShopsOnly = (units) => units.length > 0 && units.every((unit) => unit.kind === 'shops');
+
+/**
+ * What the chosen units suggest for the rest of the form: their standard
+ * rent, how many people they sleep (one for a shop) and the VAT, which only
+ * a rental of nothing but shops is charged.
+ */
+function suggestedTerms(units) {
+    return {
+        monthly_rent: standardRent(units),
+        people_count: units.reduce((sum, unit) => sum + (unit.capacity ?? 0), 0) || (isShopsOnly(units) ? 1 : ''),
+        vat_rate: isShopsOnly(units) ? SHOP_VAT_RATE : 0,
+    };
+}
+
 /**
  * What the renter pays now and every month after, until the rental is
- * ended, and what that comes to for each room. Any deposit is shown on its
+ * ended, and what that comes to for each unit. Any deposit is shown on its
  * own: it is not part of the rent.
  */
-function AtAGlance({ data, vatRate, currency, isEdit, roomCount }) {
+function AtAGlance({ data, vatRate, currency, isEdit, unitCount, isRoomsOnly }) {
     const { t, formatMoney } = useTranslation();
     const rent = withVat(amount(data.monthly_rent), vatRate);
     const deposit = amount(data.security_deposit);
@@ -73,10 +87,10 @@ function AtAGlance({ data, vatRate, currency, isEdit, roomCount }) {
                             <dd className="tabular-nums">{formatMoney(rent - amount(data.monthly_rent), currency)}</dd>
                         </div>
                     )}
-                    {roomCount > 1 && (
+                    {isRoomsOnly && unitCount > 1 && (
                         <div className="flex items-center justify-between gap-3">
                             <dt className="text-muted-foreground">{t('finance.rentals.form.summary.perRoom')}</dt>
-                            <dd className="tabular-nums">{formatMoney(evenShares(rent, roomCount)[0], currency)}</dd>
+                            <dd className="tabular-nums">{formatMoney(evenShares(rent, unitCount)[0], currency)}</dd>
                         </div>
                     )}
                     {deposit > 0 && (
@@ -98,157 +112,6 @@ function AtAGlance({ data, vatRate, currency, isEdit, roomCount }) {
 }
 
 /**
- * A room to tap in or out of the rental.
- */
-function RoomChoice({ room, isChosen, onToggle, currency }) {
-    const { t, formatMoney } = useTranslation();
-
-    return (
-        <button
-            type="button"
-            aria-pressed={isChosen}
-            onClick={onToggle}
-            className={cn(
-                'flex items-center gap-3 rounded-xl p-3 text-start ring-1 transition-shadow outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-3.5',
-                isChosen ? 'bg-brand-cyan/[0.06] shadow-(--raised-shadow) ring-2 ring-brand-cyan' : 'bg-surface ring-foreground/10 hover:bg-accent',
-            )}
-        >
-            <span
-                className={cn(
-                    'hidden size-9 shrink-0 items-center justify-center rounded-lg sm:flex',
-                    isChosen ? 'bg-brand-cyan text-brand-navy' : 'bg-brand-cyan/10 text-brand-ink',
-                )}
-            >
-                {isChosen ? <CheckIcon className="size-4" /> : <DoorOpenIcon className="size-4" />}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                <span className="flex items-center gap-1 truncate text-sm font-semibold">
-                    {isChosen && <CheckIcon className="size-3.5 shrink-0 text-brand-ink sm:hidden" />}
-                    {t('leasing.lines.roomName', { room: room.number })}
-                </span>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                    <span className="block sm:inline">{t('common.sleeps', { count: room.capacity })}</span>
-                    <span className="hidden sm:inline"> · </span>
-                    <span className="block sm:inline">{room.rent !== null ? formatMoney(room.rent, currency) : t('finance.rentals.form.rooms.noRate')}</span>
-                </span>
-            </span>
-        </button>
-    );
-}
-
-/**
- * Buttons that choose many rooms at once: all of them, the first few, or a
- * whole floor; and one that clears the choice.
- */
-function QuickPicks({ rooms, roomIds, onRoomsChange }) {
-    const { t } = useTranslation();
-    const floors = [...new Set(rooms.map((room) => room.floor).filter((floor) => floor !== null))].sort((a, b) => a - b);
-    const pick = (picked) => onRoomsChange(picked.map((room) => room.id));
-    const isPicked = (picked) => picked.length === roomIds.length && picked.every((room) => roomIds.includes(room.id));
-
-    const options = [
-        { key: 'all', label: t('finance.rentals.form.rooms.quick.all', { count: rooms.length }), rooms, icon: ListChecksIcon },
-        ...FIRST_ROOMS.filter((count) => count < rooms.length).map((count) => ({
-            key: `first-${count}`,
-            label: t('finance.rentals.form.rooms.quick.first', { count }),
-            rooms: rooms.slice(0, count),
-        })),
-        ...(floors.length > 1
-            ? floors.map((floor) => ({
-                  key: `floor-${floor}`,
-                  label: floor === 0 ? t('finance.rentals.form.rooms.quick.ground') : t('finance.rentals.form.rooms.quick.floor', { floor }),
-                  rooms: rooms.filter((room) => room.floor === floor),
-                  icon: LayersIcon,
-              }))
-            : []),
-    ];
-
-    return (
-        <div role="group" aria-label={t('finance.rentals.form.rooms.quick.label')} className="flex flex-wrap items-center gap-2">
-            {options.map((option) => (
-                <Button
-                    key={option.key}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={isPicked(option.rooms)}
-                    onClick={() => pick(option.rooms)}
-                    className="aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:text-primary"
-                >
-                    {option.icon && <option.icon data-icon="inline-start" />}
-                    {option.label}
-                </Button>
-            ))}
-            {roomIds.length > 0 && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => onRoomsChange([])}>
-                    <XIcon data-icon="inline-start" />
-                    {t('finance.rentals.form.rooms.quick.clear')}
-                </Button>
-            )}
-        </div>
-    );
-}
-
-/**
- * The property's free rooms to tap, with a tab for each property and quick
- * picks for choosing many at once.
- */
-function RoomPicker({ properties, propertyId, roomIds, onPropertyChange, onRoomsChange, error, currency }) {
-    const { t } = useTranslation();
-    const property = properties.find((item) => item.id === propertyId) ?? null;
-    const toggle = (roomId) => onRoomsChange(roomIds.includes(roomId) ? roomIds.filter((id) => id !== roomId) : [...roomIds, roomId]);
-
-    return (
-        <Field data-invalid={error ? true : undefined}>
-            <FieldLabel id="property_id-label">{t('finance.rentals.form.rooms.property')}</FieldLabel>
-            <div role="tablist" aria-labelledby="property_id-label" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-                {properties.map((item) => {
-                    const isCurrent = item.id === propertyId;
-
-                    return (
-                        <button
-                            key={item.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={isCurrent}
-                            onClick={() => onPropertyChange(item.id)}
-                            className={cn(
-                                'flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-start ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                                isCurrent ? 'bg-primary text-primary-foreground ring-primary' : 'bg-surface ring-foreground/10 hover:bg-accent',
-                            )}
-                        >
-                            <Building2Icon className={cn('size-4 shrink-0', isCurrent ? 'text-brand-cyan' : 'text-muted-foreground')} />
-                            <span className="flex flex-col leading-tight">
-                                <span dir="auto" className="text-[0.8125rem] font-semibold whitespace-nowrap">
-                                    {item.name}
-                                </span>
-                                <span className={cn('text-[0.6875rem] whitespace-nowrap', isCurrent ? 'text-white/70' : 'text-muted-foreground')}>
-                                    {t('finance.rentals.form.rooms.free', { count: item.rooms.length })}
-                                </span>
-                            </span>
-                        </button>
-                    );
-                })}
-            </div>
-
-            {property && (
-                <>
-                    <QuickPicks rooms={property.rooms} roomIds={roomIds} onRoomsChange={onRoomsChange} />
-                    <div className="grid grid-cols-2 gap-2 sm:gap-2.5 xl:grid-cols-3">
-                        {property.rooms.map((room) => (
-                            <RoomChoice key={room.id} room={room} isChosen={roomIds.includes(room.id)} onToggle={() => toggle(room.id)} currency={currency} />
-                        ))}
-                    </div>
-                </>
-            )}
-
-            {roomIds.length > 0 && !error && <p className="text-sm font-medium text-brand-ink">{t('finance.rentals.form.rooms.chosen', { count: roomIds.length })}</p>}
-            <FieldError>{error}</FieldError>
-        </Field>
-    );
-}
-
-/**
  * Who rents and pays: a company or a person, one already on file or a new
  * one.
  */
@@ -265,8 +128,8 @@ function RenterSection({ clients, idTypes, data, setData, errors }) {
 }
 
 /**
- * Rent whole rooms to a company or a person for a stay of some months
- * without a contract, paid month by month with the first month paid now
+ * Rent whole rooms, apartments or shops to a company or a person without a
+ * contract, paid month by month with the first month paid now
  * unless left for later; or change a running rental's stay, start, rent,
  * commission and deposit.
  */
@@ -275,21 +138,21 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
     const place = useRentalPlace();
     const isEdit = rental !== null;
     const [rentTyped, setRentTyped] = useState(isEdit);
-    // The number of people follows what the chosen rooms sleep until it is typed.
+    // The number of people follows what the chosen units sleep until it is typed.
     const [peopleTyped, setPeopleTyped] = useState(isEdit);
-    const sleepsOf = (chosen) => chosen.reduce((sum, room) => sum + (room.capacity ?? 0), 0) || '';
+    const propertyOf = (propertyId) => properties.find((item) => item.id === propertyId) ?? null;
+    const opensOn = isEdit
+        ? null
+        : { property_id: defaults?.property_id ?? properties[0]?.id ?? null, room_ids: defaults?.room_ids ?? [], apartment_ids: defaults?.apartment_ids ?? [], shop_ids: defaults?.shop_ids ?? [] };
 
     const form = useForm(
         isEdit
             ? { ...rental.form, security_deposit: rental.form.security_deposit || '', ...extraPaymentValues(rental.commission, rental.deposit), ...yearlyVatValues(rental.vat) }
             : {
                   ...renterValues(clients, idTypes, defaults?.client_type ?? 'company', defaults?.client_id ?? null),
-                  property_id: defaults?.property_id ?? properties[0]?.id ?? null,
-                  room_ids: defaults?.room_ids ?? [],
+                  ...opensOn,
+                  ...suggestedTerms(chosenUnits(propertyOf(opensOn.property_id), opensOn)),
                   start_date: todayIso(),
-                  monthly_rent: standardRent(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
-                  vat_rate: 0,
-                  people_count: sleepsOf(properties.flatMap((property) => property.rooms).filter((room) => defaults?.room_ids?.includes(room.id))),
                   security_deposit: '',
                   ...extraPaymentValues(),
                   ...yearlyVatValues(),
@@ -311,31 +174,32 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
     const isRentLocked = isEdit && !rental.canChangeRent;
     const vatTypes = isRentLocked ? (Number(rental.form.vat_rate) > 0 ? ['on_top'] : ['none', 'percentage', 'amount']) : ['none', 'percentage', 'amount', 'on_top'];
     const title = isEdit ? t('finance.rentals.form.editTitle', { number: rental.number }) : t('finance.rentals.form.title');
-    const rooms = properties.find((property) => property.id === data.property_id)?.rooms ?? [];
+    const units = isEdit ? [] : chosenUnits(propertyOf(data.property_id), data);
+    const unitCount = isEdit ? rental.rooms.length + rental.apartments.length + rental.shops.length : units.length;
+    const isRoomsOnly = isEdit ? unitCount === rental.rooms.length : units.every((unit) => unit.kind === 'rooms');
     const bind = (field) => ({ id: field, value: data[field], onChange: (value) => setData(field, value), error: errors[field] });
-    const roomsError = errors.room_ids ?? Object.entries(errors).find(([key]) => key.startsWith('room_ids.'))?.[1];
-    const chosenRent = standardRent(rooms.filter((room) => data.room_ids.includes(room.id)));
+    const unitsError = Object.entries(errors).find(([key]) => /^(room|apartment|shop)_ids/.test(key))?.[1];
+    const chosenRent = standardRent(units);
     const paidNow = withVat(amount(data.monthly_rent), vatRate);
     const isPaidByCheque = data.payment_method === 'cheque';
     const isPaidByTransfer = data.payment_method === 'bank_transfer';
     const methodHint = { cash: 'cashHint', cheque: 'chequeHint' }[data.payment_method];
 
-    const chooseRooms = (roomIds) =>
-        setData((current) => ({
-            ...current,
-            room_ids: roomIds,
-            monthly_rent: rentTyped ? current.monthly_rent : standardRent(rooms.filter((room) => roomIds.includes(room.id))),
-            people_count: peopleTyped ? current.people_count : sleepsOf(rooms.filter((room) => roomIds.includes(room.id))),
-        }));
+    // Rent, people and VAT follow the units chosen until each is set by hand.
+    const choose = (changes) =>
+        setData((current) => {
+            const next = { ...current, ...changes };
+            const before = suggestedTerms(chosenUnits(propertyOf(current.property_id), current));
+            const after = suggestedTerms(chosenUnits(propertyOf(next.property_id), next));
+            const followsVat = current.vat_type === null && Number(current.vat_rate) === before.vat_rate;
 
-    const chooseProperty = (propertyId) =>
-        setData((current) => ({
-            ...current,
-            property_id: propertyId,
-            room_ids: [],
-            monthly_rent: rentTyped ? current.monthly_rent : '',
-            people_count: peopleTyped ? current.people_count : '',
-        }));
+            return {
+                ...next,
+                monthly_rent: rentTyped ? current.monthly_rent : after.monthly_rent,
+                people_count: peopleTyped ? current.people_count : after.people_count,
+                vat_rate: followsVat ? after.vat_rate : current.vat_rate,
+            };
+        });
 
     // A photo belongs to the way it was paid: a receipt is not a transfer or a cheque.
     const choosePaymentMethod = (method) =>
@@ -380,25 +244,25 @@ export default function Form({ rental, currency, defaults, clients, idTypes, pro
                 submitLabel={isEdit ? t('finance.rentals.form.saveChanges') : t('finance.rentals.form.save')}
                 processing={processing}
                 onSubmit={submit}
-                aside={<AtAGlance data={data} vatRate={amount(vatRate)} currency={currency} isEdit={isEdit} roomCount={isEdit ? rental.rooms.length : data.room_ids.length} />}
+                aside={<AtAGlance data={data} vatRate={amount(vatRate)} currency={currency} isEdit={isEdit} unitCount={unitCount} isRoomsOnly={isRoomsOnly} />}
             >
                 {!isEdit && <RenterSection clients={clients} idTypes={idTypes} data={data} setData={setData} errors={errors} />}
 
                 {!isEdit && (
-                    <FormSection title={t('finance.rentals.form.rooms.title')} icon={DoorOpenIcon} description={t('finance.rentals.form.rooms.description')}>
+                    <FormSection title={t('finance.rentals.form.units.title')} icon={DoorOpenIcon} description={t('finance.rentals.form.units.description')}>
                         {properties.length === 0 ? (
                             <Alert>
                                 <InfoIcon />
-                                <AlertDescription>{t('finance.rentals.form.rooms.none')}</AlertDescription>
+                                <AlertDescription>{t('finance.rentals.form.units.none')}</AlertDescription>
                             </Alert>
                         ) : (
-                            <RoomPicker
+                            <UnitPicker
                                 properties={properties}
                                 propertyId={data.property_id}
-                                roomIds={data.room_ids}
-                                onPropertyChange={chooseProperty}
-                                onRoomsChange={chooseRooms}
-                                error={errors.property_id ?? roomsError}
+                                data={data}
+                                onPropertyChange={(propertyId) => choose({ property_id: propertyId, room_ids: [], apartment_ids: [], shop_ids: [] })}
+                                onChange={(field, ids) => choose({ [field]: ids })}
+                                error={errors.property_id ?? unitsError}
                                 currency={currency}
                             />
                         )}

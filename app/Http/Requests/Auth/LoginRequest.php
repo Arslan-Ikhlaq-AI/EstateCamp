@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\Company;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -57,6 +58,12 @@ class LoginRequest extends FormRequest
             throw ValidationException::withMessages([
                 'email' => 'This account has been switched off. Ask your company to turn it back on.',
             ]);
+        }
+
+        if (Auth::user()->planHasExpired()) {
+            Auth::guard('web')->logout();
+
+            throw ValidationException::withMessages(['email' => Company::PLAN_EXPIRED]);
         }
 
         RateLimiter::clear($this->throttleKey());

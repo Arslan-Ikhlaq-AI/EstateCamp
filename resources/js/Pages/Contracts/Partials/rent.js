@@ -75,14 +75,9 @@ export function shareRent(lines, monthlyRent) {
 }
 
 /**
- * What one payment comes to at `monthly` a month when the client pays
- * `perYear` times a year, as [least, most]. They are the same when the count
- * divides twelve (three months each for four a year); otherwise payments
- * cover one month more or less (two or three months for five a year), as
- * Cheque::yearlyPeriods() spaces them.
+ * What each payment comes to at `monthly` a month when the client pays
+ * `perYear` times a year: an equal share of the year's rent.
  */
-export function paymentRange(monthly, perYear) {
-    const count = Number(perYear) || 12;
-
-    return [round2(monthly * Math.floor(12 / count)), round2(monthly * Math.ceil(12 / count))];
+export function paymentAmount(monthly, perYear) {
+    return round2((monthly * 12) / (Number(perYear) || 12));
 }

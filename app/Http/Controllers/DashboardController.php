@@ -105,6 +105,8 @@ class DashboardController extends Controller
 
         $properties = $company->properties()
             ->with('propertyType:id,name,slug')
+            ->withOccupancy()
+            ->withUnitOccupancy()
             ->orderBy('name')
             ->get();
 
@@ -136,6 +138,7 @@ class DashboardController extends Controller
                 'rooms' => $rooms->count(),
                 'roomsUnderMaintenance' => $rooms->where('status', 'under_maintenance')->count(),
                 'roomOccupancy' => $this->roomOccupancy($rooms),
+                'unitOccupancy' => $this->unitOccupancy($properties),
                 'rentRoll' => $this->rentRoll($rooms),
                 'potentialRent' => $this->potentialRent($rooms),
                 'documents' => [
@@ -183,21 +186,40 @@ class DashboardController extends Controller
     }
 
     /**
+     * The rooms, shops and apartments of all the properties together, split
+     * as on the property list. Needs `withOccupancy()` and
+     * `withUnitOccupancy()`.
+     *
+     * @param  Collection<int, Property>  $properties
+     * @return array{total: int, occupied: int, available: int, outOfService: int, occupancyRate: float|null}
+     */
+    private function unitOccupancy(Collection $properties): array
+    {
+        $count = fn (string $prefix) => (int) $properties->sum(
+            fn (Property $property) => $property->{"{$prefix}rooms_count"} + $property->{"{$prefix}shops_count"} + $property->{"{$prefix}apartments_count"},
+        );
+
+        return Room::occupancyBreakdown($count(''), $count('occupied_'), $count('available_'));
+    }
+
+    /**
      * This month's rent of all the properties together, each one's figures
      * as on the property list. What is pending is added up property by
      * property: rent paid ahead at one does not cover what another owes.
      *
      * @param  list<int>  $propertyIds
-     * @return array{expected: float, received: float, pending: float, propertiesPending: int}
+     * @return array{estimated: float, received: float, pending: float, standard: float, standardPaid: float, propertiesPending: int}
      */
     private function rentOfAllProperties(Company $company, array $propertyIds): array
     {
         $rent = collect($this->rentThisMonth($company, $propertyIds));
 
         return [
-            'expected' => round((float) $rent->sum('expected'), 2),
+            'estimated' => round((float) $rent->sum('estimated'), 2),
             'received' => round((float) $rent->sum('received'), 2),
             'pending' => round((float) $rent->sum('pending'), 2),
+            'standard' => round((float) $rent->sum('standard'), 2),
+            'standardPaid' => round((float) $rent->sum('standardPaid'), 2),
             'propertiesPending' => $rent->where('pending', '>', 0)->count(),
         ];
     }

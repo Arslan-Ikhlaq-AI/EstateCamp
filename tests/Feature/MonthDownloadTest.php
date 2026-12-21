@@ -106,6 +106,8 @@ test('offers the month on its last day and the first week after, until it is dow
 test('is refused to camp roles and for a month still to come', function () {
     $boss = User::factory()->create(['company_id' => $this->company->id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
     $boss->properties()->attach($this->property);
+    // Not even with it ticked for them, along with the dashboard that offers it.
+    $boss->forceFill(['permissions' => ['dashboard.view', 'month_download.view']])->save();
 
     $this->actingAs($boss)->get(route('month-download', '2026-12'))->assertForbidden();
     $this->actingAs($boss)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page->where('monthDownload', null));

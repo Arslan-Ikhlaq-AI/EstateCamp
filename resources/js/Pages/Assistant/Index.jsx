@@ -14,7 +14,7 @@ import { useLocaleAttributes, useTranslation } from '@/hooks/use-translation';
 import { takeAsked } from '@/lib/scout';
 import { askScout, deleteChat, openChat, pinChat, rateAnswer } from '@/lib/scout-chat';
 import { cn } from '@/lib/utils';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeftIcon, ArrowUpRightIcon, ChartSplineIcon, DoorOpenIcon, FileSignatureIcon, PanelLeftOpenIcon, PlugZapIcon, ShieldCheckIcon, SquarePenIcon, WalletCardsIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ChatHistory from './Partials/ChatHistory';
@@ -107,6 +107,19 @@ export default function Index({ chats: savedChats, tools, questionsLeft: savedQu
     useEffect(() => {
         window.history.replaceState(window.history.state, '', activeId ? route('assistant', { chat: activeId }) : route('assistant'));
     }, [activeId]);
+
+    // With none left, coming back to the page asks again, as a new day may have started since.
+    useEffect(() => {
+        if (questionsLeft.count > 0) {
+            return undefined;
+        }
+
+        const check = () => router.reload({ only: ['questionsLeft'], onSuccess: ({ props }) => setQuestionsLeft(props.questionsLeft) });
+
+        window.addEventListener('focus', check);
+
+        return () => window.removeEventListener('focus', check);
+    }, [questionsLeft.count]);
 
     // A chat opens at its latest message, as chat apps do, and follows the answer being written unless the reader scrolled up.
     useLayoutEffect(() => {
@@ -422,7 +435,7 @@ function Welcome({ draft, onDraftChange, composer }) {
                         <li key={key}>
                             <button
                                 type="button"
-                                disabled={composer.isBusy || composer.questionsLeft === 0}
+                                disabled={composer.isBusy || composer.questionsLeft.count === 0}
                                 onClick={() => composer.onSend(prompt)}
                                 className="group/starter flex h-full w-full items-start gap-3.5 rounded-2xl border bg-card p-4 text-start shadow-(--card-shadow) transition-[translate,box-shadow,border-color] duration-200 outline-none hover:-translate-y-0.5 hover:border-brand-cyan/40 hover:shadow-(--overlay-shadow) focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:hover:translate-y-0"
                             >

@@ -24,13 +24,13 @@ test('opens the quotation pages and Scout to a company’s admins', function () 
     $this->actingAs($officeAdmin)->get(route('assistant'))->assertInertia(fn (Assert $page) => $page->component('Assistant/Index'));
 });
 
-test('keeps quotations and Scout from camp bosses and from companies that switched them off', function () {
+test('keeps quotations from camp bosses, and quotations and Scout from companies that switched them off', function () {
     $campBoss = User::factory()->create(['company_id' => $this->company->id, 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
     $superAdmin = User::factory()->create(['company_id' => $this->company->id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
 
     $this->actingAs($campBoss)->get(route('quotations.index'))->assertForbidden();
     $this->actingAs($campBoss)->get(route('quotation-types.index'))->assertForbidden();
-    $this->actingAs($campBoss)->get(route('assistant'))->assertForbidden();
+    $this->actingAs($campBoss)->get(route('assistant'))->assertOk();
 
     $this->company->forceFill(['disabled_features' => ['quotations', 'assistant']])->save();
 

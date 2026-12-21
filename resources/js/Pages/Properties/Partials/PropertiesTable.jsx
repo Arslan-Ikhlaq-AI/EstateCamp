@@ -25,7 +25,7 @@ export const TABLE_COLUMNS = [
     { id: 'property', sort: 'name', hideable: false },
     { id: 'type' },
     { id: 'occupancy', sort: 'occupancy' },
-    { id: 'expected', align: 'end' },
+    { id: 'estimated', align: 'end' },
     { id: 'received', align: 'end' },
     { id: 'pending', align: 'end' },
     { id: 'compliance' },
@@ -139,7 +139,7 @@ function OccupancyCell({ units }) {
 }
 
 function Cell({ column, property, currency, flagStatus }) {
-    const { tOr, formatCurrency } = useTranslation();
+    const { t, tOr, formatCurrency } = useTranslation();
 
     switch (column.id) {
         case 'property':
@@ -148,8 +148,15 @@ function Cell({ column, property, currency, flagStatus }) {
             return property.type ? tOr(`propertyTypes.${property.typeSlug}`, property.type) : '—';
         case 'occupancy':
             return <OccupancyCell units={property.unitOccupancy} />;
-        case 'expected':
-            return <span className="font-display font-extrabold text-heading tabular-nums">{formatCurrency(property.rentThisMonth.expected, currency)}</span>;
+        case 'estimated':
+            return (
+                <div className="flex flex-col items-end leading-tight">
+                    <span className="font-display font-extrabold text-heading tabular-nums">{formatCurrency(property.rentThisMonth.estimated, currency)}</span>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                        {t('properties.rent.standardShort', { amount: formatCurrency(property.rentThisMonth.standard, currency) })}
+                    </span>
+                </div>
+            );
         case 'received':
             return <span className="font-display font-bold text-emerald-700 tabular-nums dark:text-emerald-300">{formatCurrency(property.rentThisMonth.received, currency)}</span>;
         case 'pending':

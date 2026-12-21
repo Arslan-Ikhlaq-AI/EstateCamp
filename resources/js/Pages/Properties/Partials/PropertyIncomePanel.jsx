@@ -1,6 +1,7 @@
 import ActionDialog from '@/Components/ActionDialog';
 import DataTable from '@/Components/DataTable';
 import { INCOME_TYPE_ICONS, METHOD_ICONS, PropertyIncomeStatusBadge } from '@/Components/FinanceBadges';
+import Money from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import {
     DropdownMenu,
@@ -110,7 +111,7 @@ function IncomeActions({ income, onCancel }) {
  * cancelled one again).
  */
 export default function PropertyIncomePanel({ incomes, currency }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const [cancelling, setCancelling] = useState(null);
     const received = incomes.filter((income) => income.status === 'received');
     const total = Math.round(received.reduce((sum, income) => sum + income.amount, 0) * 100) / 100;
@@ -198,7 +199,7 @@ export default function PropertyIncomePanel({ incomes, currency }) {
             align: 'end',
             cell: (income) => (
                 <span className={cn('font-semibold tabular-nums', isCancelled(income) && 'font-normal text-muted-foreground line-through')}>
-                    {formatMoney(income.amount, currency)}
+                    <Money value={income.amount} currency={currency} />
                 </span>
             ),
         },
@@ -218,7 +219,7 @@ export default function PropertyIncomePanel({ incomes, currency }) {
                             <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.figures.receipts', { count: received.length })}</span>
                         </span>
                     ),
-                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                    amount: <span className="tabular-nums"><Money value={total} currency={currency} /></span>,
                 }}
             />
 

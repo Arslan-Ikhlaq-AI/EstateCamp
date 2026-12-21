@@ -251,16 +251,16 @@ export function BillStatusBadge({ isPaid }) {
 }
 
 /**
- * "Room 101", or "Rooms 101, 102" for a rental holding several.
+ * The units a rental holds: "Rooms 101, 102 · Shop G-01".
  */
 export function useRentalPlace() {
     const { t } = useTranslation();
 
-    return (rental) => {
-        const rooms = rental.rooms ?? [];
-
-        return rooms.length > 0 ? t('finance.rentals.place', { count: rooms.length, rooms: rooms.map((room) => room.number).join(', ') }) : '—';
-    };
+    return (rental) =>
+        ['rooms', 'apartments', 'shops']
+            .filter((kind) => rental[kind]?.length > 0)
+            .map((kind) => t(`finance.rentals.places.${kind}`, { count: rental[kind].length, units: rental[kind].map((unit) => unit.number).join(', ') }))
+            .join(' · ') || '—';
 }
 
 /**

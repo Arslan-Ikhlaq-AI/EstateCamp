@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Contract;
@@ -270,7 +271,7 @@ describe('for the seeded demo company', function () {
     });
 });
 
-test('shows each property\'s rent expected, received and pending this month', function () {
+test('shows each property\'s rent due, received and pending this month beside its standard rent', function () {
     $this->travelTo(now()->setDate(2026, 11, 15)->setTime(10, 0));
     $company = Company::factory()->create();
     $property = Property::factory()->create(['company_id' => $company->id]);
@@ -279,7 +280,26 @@ test('shows each property\'s rent expected, received and pending this month', fu
         ...$attributes,
     ]);
 
-    ContractLine::factory()->create(['contract_id' => $contract()->id, 'property_id' => $property->id, 'monthly_rate' => 3000]);
+    $dates = ['start_date' => '2026-06-01', 'end_date' => '2027-05-31'];
+    $contractPaidBy = function (int $monthlyRate, array $cheques) use ($contract, $property, $dates) {
+        $agreement = $contract($dates);
+        ContractLine::factory()->create(['contract_id' => $agreement->id, 'property_id' => $property->id, 'monthly_rate' => $monthlyRate, 'vat_rate' => 0, ...$dates]);
+
+        foreach ($cheques as $index => $cheque) {
+            Cheque::factory()->forAgreement($agreement)->create(['sequence' => $index + 1, ...$cheque]);
+        }
+    };
+
+    // Six months paid at once in June: nothing is due in November, whose standard rent is already paid.
+    $contractPaidBy(3000, [
+        ['cheque_date' => '2026-06-01', 'period_start' => '2026-06-01', 'period_end' => '2026-11-30', 'amount' => 18000, 'status' => 'cleared', 'cleared_on' => '2026-06-02'],
+        ['cheque_date' => '2026-12-01', 'period_start' => '2026-12-01', 'period_end' => '2027-05-31', 'amount' => 18000],
+    ]);
+    // Three months due in November and not cashed yet, and one cancelled.
+    $contractPaidBy(500, [
+        ['cheque_date' => '2026-11-10', 'period_start' => '2026-11-01', 'period_end' => '2027-01-31', 'amount' => 1500],
+        ['cheque_date' => '2026-11-10', 'period_start' => '2026-11-01', 'period_end' => '2027-01-31', 'amount' => 900, 'status' => 'cancelled'],
+    ]);
     // Drafts and contracts terminated before the month charge nothing this month.
     ContractLine::factory()->create(['contract_id' => $contract(['status' => 'draft'])->id, 'property_id' => $property->id, 'monthly_rate' => 900]);
     ContractLine::factory()->create([
@@ -288,7 +308,7 @@ test('shows each property\'s rent expected, received and pending this month', fu
         'monthly_rate' => 800,
     ]);
 
-    $rental = RoomRental::factory()->create(['property_id' => $property->id, 'monthly_rent' => 1000]);
+    $rental = RoomRental::factory()->create(['property_id' => $property->id, 'monthly_rent' => 1000, 'start_date' => '2026-10-01']);
     $rental->recordPayment(['paid_on' => '2026-10-01', 'amount' => 1000, 'purpose' => 'rent', 'method' => 'cash']);
     $rental->recordPayment(['paid_on' => '2026-11-02', 'amount' => 600, 'purpose' => 'rent', 'method' => 'cash']);
     RoomRental::factory()->create(['property_id' => $property->id, 'monthly_rent' => 700, 'status' => 'ended', 'moved_out_on' => '2026-10-01']);
@@ -297,9 +317,37 @@ test('shows each property\'s rent expected, received and pending this month', fu
         ->get(route('properties.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('properties.data.0.rentThisMonth', ['expected' => 4000, 'received' => 600, 'pending' => 3400])
+            ->where('properties.data.0.rentThisMonth', ['estimated' => 2500, 'received' => 600, 'pending' => 1900, 'standard' => 4500, 'standardPaid' => 3600])
         );
 });
+
+test('counts a month of rent once however it was paid, in the calendar month it begins in', function (string $today, int $expected) {
+    $this->travelTo("{$today} 10:00");
+    $company = Company::factory()->create();
+    $property = Property::factory()->create(['company_id' => $company->id]);
+    $client = Client::factory()->create(['company_id' => $company->id]);
+    $rent = function (string $from, string $to, int $monthlyRate) use ($client, $property) {
+        $dates = ['start_date' => $from, 'end_date' => $to];
+        $contract = Contract::factory()->active()->create(['client_id' => $client->id, ...$dates]);
+        ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $property->id, 'monthly_rate' => $monthlyRate, 'vat_rate' => 0, ...$dates]);
+    };
+
+    // Five months, from the middle of January to the middle of June.
+    $rent('2026-01-15', '2026-06-14', 1000);
+    // Renewed in the middle of February.
+    $rent('2025-02-15', '2026-02-14', 300);
+    $rent('2026-02-15', '2027-02-14', 300);
+
+    $this->actingAs(User::factory()->create(['company_id' => $company->id]))
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('rent.standard', $expected));
+})->with([
+    'first month' => ['2026-01-20', 1300],
+    'month of the renewal' => ['2026-02-20', 1300],
+    'last month of rent' => ['2026-05-20', 1300],
+    'days left over from the last month' => ['2026-06-10', 300],
+]);
 
 test('flags a property whose lease, contracts, maintenance contracts or documents ended without a renewal', function () {
     $this->travelTo(now()->setDate(2026, 11, 15)->setTime(10, 0));

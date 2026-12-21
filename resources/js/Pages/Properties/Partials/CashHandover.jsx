@@ -1,5 +1,6 @@
 import ActionDialog from '@/Components/ActionDialog';
 import { ToneBadge } from '@/Components/LeasingBadges';
+import Money from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
@@ -106,14 +107,14 @@ export function CashHandoverButton({ receipts, incomes = [], bills, others, curr
                             </dt>
                             <dd className="font-heading text-[0.9375rem] font-bold tabular-nums">
                                 {line.amount < 0 ? '−' : ''}
-                                {formatCurrency(Math.abs(line.amount), currency)}
+                                <Money value={Math.abs(line.amount)} currency={currency} whole />
                             </dd>
                         </div>
                     ))}
                     <div className="flex items-baseline justify-between gap-4 py-3">
                         <dt className="text-sm font-semibold">{t(`propertyPayments.handover.${net < 0 ? 'owed' : 'total'}`)}</dt>
                         <dd className={cn('font-heading text-2xl font-bold tracking-tight tabular-nums', net < 0 && 'text-destructive')}>
-                            {formatCurrency(Math.abs(net), currency)}
+                            <Money value={Math.abs(net)} currency={currency} whole />
                         </dd>
                     </div>
                 </dl>

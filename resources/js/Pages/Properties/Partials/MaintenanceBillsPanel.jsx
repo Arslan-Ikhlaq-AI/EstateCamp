@@ -2,6 +2,7 @@ import DataTable from '@/Components/DataTable';
 import { BillStatusBadge, METHOD_ICONS } from '@/Components/FinanceBadges';
 import { ToneBadge } from '@/Components/LeasingBadges';
 import { useUnitLabel } from '@/Components/MaintenanceBadges';
+import Money from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
@@ -27,7 +28,7 @@ const Blank = () => <span className="text-muted-foreground">—</span>;
  * `showHandover` is set. Nothing is shown when there are no bills.
  */
 export default function MaintenanceBillsPanel({ bills, currency, methods, showHandover = false, readOnly = false }) {
-    const { t, formatDate, formatMoney } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const can = useCan();
     const unitLabel = useUnitLabel();
     const [paying, setPaying] = useState(null);
@@ -132,7 +133,7 @@ export default function MaintenanceBillsPanel({ bills, currency, methods, showHa
                 bill.amount === null ? (
                     <Blank />
                 ) : (
-                    <span className={cn('font-semibold tabular-nums', bill.isPaid ? 'text-foreground' : 'text-gold-ink')}>{formatMoney(bill.amount, currency)}</span>
+                    <span className={cn('font-semibold tabular-nums', bill.isPaid ? 'text-foreground' : 'text-gold-ink')}><Money value={bill.amount} currency={currency} /></span>
                 ),
         },
         {
@@ -181,7 +182,7 @@ export default function MaintenanceBillsPanel({ bills, currency, methods, showHa
                             <span className="text-xs font-normal text-muted-foreground">{t('propertyPayments.figures.bills', { count: bills.length })}</span>
                         </span>
                     ),
-                    amount: <span className="tabular-nums">{formatMoney(total, currency)}</span>,
+                    amount: <span className="tabular-nums"><Money value={total} currency={currency} /></span>,
                 }}
             />
             {paying && <PayBillDialog bill={paying} currency={currency} paymentMethods={methods} open onOpenChange={(open) => !open && setPaying(null)} />}

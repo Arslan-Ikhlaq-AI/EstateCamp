@@ -44,21 +44,18 @@ $amcPages = collect(MaintenanceContract::SERVICES)->mapWithKeys(function (string
 })->all();
 
 /*
-| What area managers and camp bosses do at their camps: see them, let
-| rooms, keep the occupants living there, collect rent and cash, and look
-| after maintenance and the attendance of the staff there.
+| What area managers and camp bosses do at their camps, and nothing else
+| until it is ticked for them: see the camps, let units short-term, keep
+| the occupants, collect rent, pay the camp's bills and expenses, plan
+| maintenance visits and ask ECScout. The team chat is open to everyone.
 */
 $campWork = [
-    'dashboard.view', 'analyze.view',
+    'assistant.view',
     'properties.view', 'rooms.view', 'rooms.edit', 'shops.view', 'shops.edit', 'apartments.view', 'apartments.edit',
-    'clients.view', 'clients.create', 'individuals.view', 'occupants.*', 'contracts.view', 'contracts.create', 'contracts.edit', 'rentals.*',
-    'amc_visits.view',
-    'invoices.view', 'payments_received.view', 'payments_received.create', 'rent_collections.view', 'rent_collections.create',
-    'extra_payments_overview.view', 'commissions.view', 'deposits.view', 'extra_income.view', 'extra_income.create', 'cheques.view', 'maintenance_bills.view', 'maintenance_bills.pay', 'utility_bills.view', 'utility_bills.pay',
-    'property_payments.view', 'property_payments.unpaid_cash', 'other_payments.view', 'other_payments.create', 'property_income.view', 'property_income.create',
-    'out_contract_cheques.view', 'out_utilities.*', 'out_bank.view', 'out_cash.*', 'out_expenses.*',
-    'staff.view', 'attendance.*',
-    'maintenance.*',
+    'clients.*', 'contracts.view', 'individuals.view', 'rentals.*', 'occupants.*',
+    'amc_visits.*',
+    'payments_received.*', 'rent_collections.*', 'maintenance_bills.*', 'utility_bills.*', 'property_payments.view',
+    'out_utilities.*', 'out_bank.*', 'out_cash.*', 'out_expenses.*', 'other_payments.*', 'property_income.*',
     'report_occupancy.view', 'report_maintenance.view',
 ];
 
@@ -350,11 +347,7 @@ return [
 
         UserRole::OFFICE_ADMIN => ['*'],
 
-        UserRole::AREA_MANAGER => [
-            ...$campWork,
-            'rooms.create', 'shops.create', 'apartments.create', 'contracts.terminate',
-            'cheques.schedule', 'report_receivables.view', 'property_payments.contract_cheques',
-        ],
+        UserRole::AREA_MANAGER => $campWork,
 
         UserRole::CAMP_BOSS => $campWork,
     ],
@@ -388,6 +381,7 @@ return [
     /*
     | A staff member's sign-in: its access level decides the staff pages, and
     | "uses the rest of the app" adds everything else the role would not.
+    | Area managers and camp bosses get their role's permissions alone.
     */
     'staff_access' => [
         'self' => [],

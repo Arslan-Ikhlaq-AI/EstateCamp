@@ -7,11 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Which AI ECScout runs on for every company, and how many questions a
- * company may ask a month, as the platform admin chose on the AI settings
+ * company may ask a day and a month, as the platform admin chose on the AI settings
  * page. There is one row at most; what it leaves empty is as .env says. The
  * AIs' keys are never here, only in .env.
  */
-#[Fillable(['provider', 'model', 'backup_provider', 'monthly_questions', 'updated_by'])]
+#[Fillable(['provider', 'model', 'backup_provider', 'daily_questions', 'monthly_questions', 'updated_by'])]
 class AssistantSetting extends Model
 {
     /**
@@ -42,6 +42,11 @@ class AssistantSetting extends Model
         $backup = $this->backup_provider ?? config('assistant.backup_provider');
 
         return $backup === self::NO_BACKUP || $backup === $this->mainProvider() ? null : $backup;
+    }
+
+    public function questionsPerDay(): int
+    {
+        return $this->daily_questions ?? config('assistant.daily_questions');
     }
 
     public function questionsPerMonth(): int

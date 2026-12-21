@@ -1,4 +1,4 @@
-import { Building2Icon, RocketIcon, UsersRoundIcon } from 'lucide-react';
+import { Building2Icon, LayersIcon, RocketIcon, UsersRoundIcon } from 'lucide-react';
 
 /**
  * The sign-up steps in order. `fields` are the server fields each step is
@@ -7,6 +7,16 @@ import { Building2Icon, RocketIcon, UsersRoundIcon } from 'lucide-react';
  * check; the server checks them again on launch.
  */
 export const STEPS = [
+    {
+        key: 'plan',
+        label: 'Plan',
+        icon: LayersIcon,
+        summary: 'How many rooms you run',
+        title: 'Choose your',
+        highlight: 'plan.',
+        description: 'Count the rooms, shops and apartments in all your camps and pick the plan for that number.',
+        fields: ['plan', 'billing_cycle'],
+    },
     {
         key: 'company',
         label: 'Company',
@@ -39,6 +49,9 @@ export const STEPS = [
         fields: ['terms', 'terms_version'],
     },
 ];
+
+/** A step's place in the sign-up. */
+export const stepIndex = (key) => STEPS.findIndex((step) => step.key === key);
 
 /**
  * Other names people search a country by, beside the one the browser gives it.

@@ -1,6 +1,7 @@
 import { SectionCard } from '@/Components/DetailCards';
 import { FormSection, PasswordField, TextField } from '@/Components/FormFields';
 import FormShell from '@/Components/FormShell';
+import PlanAllowance from '@/Components/PlanAllowance';
 import { StaffAvatar } from '@/Components/StaffBadges';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Badge } from '@/components/ui/badge';
@@ -134,7 +135,7 @@ function Summary({ data, role, properties, onCount, total, isCustom }) {
  * open when any should change. Every new user starts active, and everyone
  * but a super admin joins the staff.
  */
-export default function AddUser({ roles, properties, modules, givable, companyWide }) {
+export default function AddUser({ roles, properties, modules, givable, companyWide, userAllowance }) {
     const { t, tOr, formatNumber } = useTranslation();
     const givableRoles = roles.filter((role) => role.givable);
     const firstRole = givableRoles.find((role) => role.value !== 'super_admin') ?? givableRoles[0];
@@ -200,6 +201,8 @@ export default function AddUser({ roles, properties, modules, givable, companyWi
                 onSubmit={submit}
                 aside={<Summary data={data} role={chosen} properties={properties} onCount={onCount} total={enabledKeys.length} isCustom={isCustom} />}
             >
+                <PlanAllowance kind="users" allowance={userAllowance} />
+
                 <FormSection title={t('permissions.addUser.details.title')} icon={UserRoundIcon} description={t('permissions.addUser.details.description')}>
                     <FieldGroup className="grid gap-4 sm:grid-cols-2">
                         <TextField {...bind('first_name')} label={t('permissions.users.fields.firstName')} autoComplete="off" dir="auto" />

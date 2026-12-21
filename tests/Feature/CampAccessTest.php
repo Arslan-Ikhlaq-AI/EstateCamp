@@ -77,7 +77,8 @@ test('opens every page a camp boss may see without a database error', function (
 
     expect($failing->all())->toBe([]);
 
-    $this->actingAs($boss)->get(route('dashboard'))->assertOk();
+    // Without the dashboard, the app opens on the first page they may see.
+    $this->actingAs($boss)->get(route('dashboard'))->assertRedirect(route($boss->homeRoute()));
     $this->actingAs($boss)->get(route('properties.show', $this->alQuoz))->assertOk();
     $this->actingAs($boss)->get(route('properties.payments', $this->alQuoz))->assertOk();
 });
@@ -97,6 +98,7 @@ test('lets an area manager see each of their camps, and no others', function () 
 test('refuses work at another camp, even with its id typed in', function () {
     $boss = campUser(UserRole::CAMP_BOSS, [$this->alQuoz]);
     $manager = campUser(UserRole::AREA_MANAGER, [$this->alQuoz]);
+    $manager->forceFill(['permissions' => ['rooms.view', 'rooms.create']])->save();
     $room = [
         'room_number' => 'Z-901',
         'capacity' => 4,

@@ -84,10 +84,49 @@ export function agreementYear(start, date) {
 }
 
 /**
+ * A line's rent from `from` to `to`, by month for the part it runs, as
+ * Contract::lineRent().
+ */
+function lineRent(line, from, to) {
+    const start = line.start > from ? line.start : from;
+    const end = line.end < to ? line.end : to;
+
+    return start > end ? 0 : round2((Number(line.monthly_rate) || 0) * monthsBetween(start, addDays(end, 1)));
+}
+
+/**
+ * The rent of each line in the payment for `period`, as
+ * Contract::paymentRents(): an equal share of its rent for the year when the
+ * `sharing` payments split it, otherwise its rent for those months. Shares
+ * are rounded as a running total, so the payment is the year's rent divided
+ * by its payments to the fils, and every payment is the same.
+ */
+function paymentRents(lines, period, sharing) {
+    let running = 0;
+
+    return lines.map((line) => {
+        if (line.start > period.end || line.end < period.start) {
+            return 0;
+        }
+
+        if (sharing.length === 0) {
+            return lineRent(line, period.start, period.end);
+        }
+
+        const payments = sharing.filter(({ start, end }) => line.start <= end && line.end >= start).length;
+        const before = round2(running);
+        running += lineRent(line, sharing[0].start, sharing[sharing.length - 1].end) / payments;
+
+        return round2(round2(running) - before);
+    });
+}
+
+/**
  * A client contract's cheques: `payments_per_year` in each contract year,
  * spread as a head lease's are (see leasePeriods()), each for what the
- * period's invoice should come to. Its deposit is kept apart, under Extra
- * payments.
+ * period's invoice should come to. The year's cheques are equal, even when
+ * the count does not divide twelve and they cover unequal months. Its
+ * deposit is kept apart, under Extra payments.
  */
 export function planContractCheques(data) {
     const { start_date, end_date, payments_per_year, lines } = data;
@@ -97,23 +136,17 @@ export function planContractCheques(data) {
         return [];
     }
 
+    const datedLines = lines.map((line) => ({ ...line, start: line.start_date || start_date, end: line.end_date || end_date }));
+
     return leasePeriods(start_date, end_date, perYear)
-        .map((period, index) => {
+        .map((period, index, periods) => {
+            const yearStart = index - (index % perYear);
+            const sharing = 12 % perYear === 0 ? [] : periods.slice(yearStart, yearStart + perYear);
             let total = 0;
 
-            for (const line of lines) {
-                const lineStart = line.start_date || start_date;
-                const lineEnd = line.end_date || end_date;
-                const from = lineStart > period.start ? lineStart : period.start;
-                const to = lineEnd < period.end ? lineEnd : period.end;
-
-                if (from > to) {
-                    continue;
-                }
-
-                const amount = round2((Number(line.monthly_rate) || 0) * monthsBetween(from, addDays(to, 1)));
-                total += amount + round2((amount * (Number(line.vat_rate) || 0)) / 100);
-            }
+            paymentRents(datedLines, period, sharing).forEach((amount, place) => {
+                total += amount + round2((amount * (Number(datedLines[place].vat_rate) || 0)) / 100);
+            });
 
             return {
                 key: chequeKey('rent', index + 1),

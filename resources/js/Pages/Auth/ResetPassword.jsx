@@ -34,13 +34,13 @@ export default function ResetPassword({ token, email }) {
         <AuthLayout>
             <Head title="Reset password" />
 
-            <form onSubmit={submit} noValidate aria-busy={processing} className="flex flex-col gap-8">
+            <form onSubmit={submit} noValidate aria-busy={processing} className="flex flex-col gap-6">
                 <AuthHeader title="Choose a new" highlight="password" description="Pick a password you don't use anywhere else. You'll sign in with it from now on." />
 
                 <FieldGroup>
                     <Field data-invalid={errors.email ? true : undefined}>
                         <FieldLabel htmlFor="email">Email address</FieldLabel>
-                        <InputGroup className="h-11">
+                        <InputGroup className="h-12">
                             <InputGroupInput
                                 id="email"
                                 name="email"
@@ -62,7 +62,7 @@ export default function ResetPassword({ token, email }) {
                             id="password"
                             name="password"
                             icon={LockKeyholeIcon}
-                            groupClassName="h-11"
+                            groupClassName="h-12"
                             autoComplete="new-password"
                             autoFocus
                             value={data.password}
@@ -79,7 +79,7 @@ export default function ResetPassword({ token, email }) {
                             id="password_confirmation"
                             name="password_confirmation"
                             icon={LockKeyholeIcon}
-                            groupClassName="h-11"
+                            groupClassName="h-12"
                             autoComplete="new-password"
                             value={data.password_confirmation}
                             onChange={updateField('password_confirmation')}
@@ -90,7 +90,7 @@ export default function ResetPassword({ token, email }) {
                     </Field>
 
                     <Field>
-                        <Button type="submit" variant="brand" size="lg" className="h-11 w-full" disabled={processing}>
+                        <Button type="submit" variant="brand" size="lg" className="h-12 w-full" disabled={processing}>
                             {processing && <Spinner data-icon="inline-start" />}
                             {processing ? 'Saving…' : 'Reset password'}
                         </Button>

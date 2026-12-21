@@ -77,7 +77,8 @@ class ShopController extends Controller
         $property = Property::findOrFail($request->validated('property_id'));
 
         $shop = new Shop($this->shopAttributes($request));
-        $shop->forceFill(['property_id' => $property->id, 'company_id' => $property->company_id])->save();
+        $shop->forceFill(['property_id' => $property->id, 'company_id' => $property->company_id]);
+        $property->company->withinPlan(fn () => $shop->save());
 
         return to_route('shops.show', $shop)
             ->with('success', "Shop {$shop->shop_number} was added to {$property->name}.");
@@ -148,6 +149,7 @@ class ShopController extends Controller
 
         return [
             'currency' => $company->default_currency,
+            'unitAllowance' => $company->unitAllowance(),
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
             'layouts' => $this->unitLayouts($company, 'shops'),
             'statuses' => Shop::STATUSES,

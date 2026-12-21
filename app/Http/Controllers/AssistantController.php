@@ -53,7 +53,7 @@ class AssistantController extends Controller
                 ->get()
                 ->map(self::summaryOf(...)),
             'tools' => collect(EstateCampServer::toolsFor($user))->map(fn (CompanyTool $tool) => $tool->name())->values(),
-            'questionsLeft' => AssistantQuestion::leftThisMonth($company),
+            'questionsLeft' => AssistantQuestion::left($company),
             'server' => [
                 'address' => route('mcp'),
                 'readTools' => collect(EstateCampServer::TOOLS)->map(fn (string $tool) => app($tool)->name())->values(),
@@ -101,7 +101,7 @@ class AssistantController extends Controller
                 yield 'data: '.json_encode($event, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE)."\n\n";
             }
 
-            yield 'data: '.json_encode(['type' => 'left', 'questions' => AssistantQuestion::leftThisMonth($company)])."\n\n";
+            yield 'data: '.json_encode(['type' => 'left', 'questions' => AssistantQuestion::left($company)])."\n\n";
         }, headers: [
             // Without these a server in front may hold the whole answer back until it is finished.
             'Cache-Control' => 'no-cache, no-transform',

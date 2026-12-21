@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * How full the rooms, shops and apartments are over a range of days, worked
@@ -260,27 +261,30 @@ trait ReadsUnitOccupancy
     }
 
     /**
-     * Every room a short-term rental has held, at an equal share of its rent.
+     * Every unit a short-term rental has held, at its share of the rent,
+     * with its part of the rental's people as contractHoldings() shares them.
      *
      * @return Collection<int, array<string, mixed>>
      */
     private function rentalHoldings(Company $company): Collection
     {
         return $company->roomRentals()
-            ->with(['client' => fn ($query) => $query->withTrashed()->select(['id', 'name']), 'rooms:rooms.id,capacity'])
+            ->with(['client' => fn ($query) => $query->withTrashed()->select(['id', 'name']), 'rooms:rooms.id,capacity,monthly_rent', 'apartments:apartments.id,monthly_rent', 'shops:shops.id,monthly_rent'])
             ->get()
             ->flatMap(function (RoomRental $rental) {
-                $places = $rental->rooms->sum(fn (Room $room) => max(1, (int) $room->capacity));
+                $units = $rental->units();
+                $shares = $rental->unitShares($units);
+                $places = fn (Room|Shop|Apartment $unit) => $unit instanceof Room ? max(1, (int) $unit->capacity) : 1;
 
-                return $rental->rooms->map(fn (Room $room) => $this->holding(
-                    "room:{$room->id}",
+                return $units->map(fn (Room|Shop|Apartment $unit, int $index) => $this->holding(
+                    Str::singular($unit->getTable()).":{$unit->id}",
                     'short_term',
                     $rental,
                     $rental->rental_number,
                     $rental->start_date,
                     $rental->lastDay(),
-                    round((float) $rental->monthly_rent / $rental->rooms->count(), 2),
-                    $rental->people_count * max(1, (int) $room->capacity) / max(1, $places),
+                    $shares[$index],
+                    $rental->people_count * $places($unit) / $units->sum($places),
                 ));
             })
             ->filter(fn (array $holding) => $holding['endsOn'] === null || $holding['endsOn'] >= $holding['startsOn'])

@@ -83,7 +83,7 @@ class RoomController extends Controller
     {
         $property = Property::findOrFail($request->validated('property_id'));
 
-        $room = DB::transaction(function () use ($request, $property) {
+        $room = $property->company->withinPlan(function () use ($request, $property) {
             $room = new Room($this->roomAttributes($request));
             $room->forceFill(['property_id' => $property->id, 'company_id' => $property->company_id])->save();
 
@@ -180,6 +180,7 @@ class RoomController extends Controller
 
         return [
             'currency' => $company->default_currency,
+            'unitAllowance' => $company->unitAllowance(),
             'properties' => $company->properties()->orderBy('name')->get(['id', 'name', 'code']),
             'layouts' => $this->unitLayouts($company, 'rooms'),
             'statuses' => Room::STATUSES,

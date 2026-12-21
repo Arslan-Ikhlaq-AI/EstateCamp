@@ -1,6 +1,7 @@
 import ActionDialog from '@/Components/ActionDialog';
 import { METHOD_ICONS } from '@/Components/FinanceBadges';
 import { ChequePhotoInput } from '@/Components/ChequeScheduleFields';
+import Money from '@/Components/Money';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -70,7 +71,9 @@ export default function RecordPaymentDialog({ open, onOpenChange, form, account,
                     <span className="text-xs text-muted-foreground">
                         {account.number} · {words('amount')}
                     </span>
-                    <span className="font-heading text-xl font-bold tracking-tight tabular-nums">{formatCurrency(Number(form.data.amount) || 0, currency)}</span>
+                    <span className="font-heading text-xl font-bold tracking-tight tabular-nums">
+                        <Money value={Number(form.data.amount) || 0} currency={currency} whole />
+                    </span>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card px-3 py-1 text-[0.8125rem] font-medium ring-1 ring-foreground/10">
                     {MethodIcon && <MethodIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />}

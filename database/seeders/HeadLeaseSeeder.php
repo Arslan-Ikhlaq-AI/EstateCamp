@@ -36,6 +36,9 @@ class HeadLeaseSeeder extends Seeder
                 ['lease_number' => $terms['lease_number']],
                 [
                     ...$terms,
+                    // Seeding runs without model events, which would fill these in.
+                    'possession_start_date' => $terms['start_date'],
+                    'possession_end_date' => $terms['end_date'],
                     'property_id' => $property->id,
                     'landlord_id' => $landlord->id,
                     'renewed_from_id' => $previous?->id,

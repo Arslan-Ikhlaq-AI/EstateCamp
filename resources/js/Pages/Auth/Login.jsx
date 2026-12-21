@@ -20,6 +20,7 @@ import {
     ArrowRightIcon,
     CircleCheckIcon,
     LockKeyholeIcon,
+    LogInIcon,
     MailIcon,
 } from 'lucide-react';
 
@@ -66,13 +67,19 @@ export default function Login({ status, workspace }) {
         <AuthLayout
             headerAction={
                 <>
-                    <span className="hidden sm:inline">New to EstateCamp? </span>
-                    <Link
-                        href={route('onboarding.create')}
-                        className="rounded-sm font-semibold text-brand-royal underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    <span className="me-3">New to EstateCamp?</span>
+                    <Button
+                        variant="outline"
+                        className="text-brand-royal"
+                        nativeButton={false}
+                        render={<Link href={route('onboarding.create')} />}
                     >
-                        Set up your company
-                    </Link>
+                        Get started
+                        <ArrowRightIcon
+                            data-icon="inline-end"
+                            className="transition-transform group-hover/button:translate-x-0.5"
+                        />
+                    </Button>
                 </>
             }
         >
@@ -82,9 +89,10 @@ export default function Login({ status, workspace }) {
                 onSubmit={submit}
                 noValidate
                 aria-busy={processing}
-                className="flex flex-col gap-8"
+                className="flex flex-col gap-6"
             >
                 <AuthHeader
+                    icon={LogInIcon}
                     title="Welcome"
                     highlight="back"
                     description={
@@ -95,7 +103,7 @@ export default function Login({ status, workspace }) {
                 />
 
                 {workspace && (
-                    <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-3 shadow-lg ring-1 shadow-brand-navy/5 ring-brand-navy/8 backdrop-blur-sm">
+                    <div className="flex items-center gap-3 rounded-2xl bg-blue-50/70 p-3 ring-1 ring-brand-blue/12 ring-inset">
                         <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-gradient text-sm font-bold text-white">
                             {workspace.logo_url ? (
                                 <img
@@ -196,7 +204,7 @@ export default function Login({ status, workspace }) {
                             type="submit"
                             variant="brand"
                             size="lg"
-                            className="h-12 w-full rounded-full text-[0.95rem] shadow-xl ring-4 shadow-brand-blue/25 ring-brand-blue/10 hover:shadow-brand-blue/35"
+                            className="h-12 w-full text-[0.95rem] shadow-lg shadow-brand-blue/30"
                             disabled={processing}
                         >
                             {processing && <Spinner data-icon="inline-start" />}

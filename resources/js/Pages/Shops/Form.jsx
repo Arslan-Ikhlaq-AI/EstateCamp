@@ -1,6 +1,7 @@
 import { FormSection, TextField } from '@/Components/FormFields';
 import { CANCEL_PILL, FormActions, SAVE_PILL } from '@/Components/FormShell';
 import PageHeader from '@/Components/PageHeader';
+import PlanAllowance from '@/Components/PlanAllowance';
 import UnitPlacement, { placementFields } from '@/Components/UnitPlacement';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
@@ -108,7 +109,7 @@ function RentSummary({ rent, deposit, currency }) {
     );
 }
 
-export default function Form({ shop, propertyId, currency, properties, layouts, statuses, types, amenities }) {
+export default function Form({ shop, propertyId, currency, unitAllowance, properties, layouts, statuses, types, amenities }) {
     const { t } = useTranslation();
     const typeLabel = useShopTypeLabel();
     const isEditing = shop !== null;
@@ -190,6 +191,8 @@ export default function Form({ shop, propertyId, currency, properties, layouts, 
                     actions={actions}
                     actionsClassName="max-sm:hidden"
                 />
+
+                {!isEditing && <PlanAllowance kind="units" allowance={unitAllowance} />}
 
                 <div className="grid items-start gap-6 xl:grid-cols-3">
                     <div className="flex flex-col gap-6 xl:col-span-2">

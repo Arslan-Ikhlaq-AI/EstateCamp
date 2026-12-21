@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArchiveRestoreIcon, LogInIcon, LockIcon, PiggyBankIcon, UsersRoundIcon } from 'lucide-react';
 import CompanyMark from './Partials/CompanyMark';
+import PlanSettings, { planValues } from './Partials/PlanSettings';
 
 /**
  * One top menu's pages, each switched on or off for the company. Pages the
@@ -102,11 +103,12 @@ function MoneySettings({ checked, onChange }) {
 /**
  * Which pages a company may use. A page switched off disappears, with its
  * menu item and everything on it, for all of the company's users. Also
- * whether the company counts its extra payments as revenue.
+ * whether the company counts its extra payments as revenue, and its plan
+ * with the limits it is kept to.
  */
-export default function CompanyFeatures({ company, modules, disabled, extraPaymentsInRevenue }) {
+export default function CompanyFeatures({ company, modules, disabled, extraPaymentsInRevenue, plans, plan, renewals, used }) {
     const { t } = useTranslation();
-    const form = useForm({ disabled_features: disabled, extra_payments_in_revenue: extraPaymentsInRevenue });
+    const form = useForm({ disabled_features: disabled, extra_payments_in_revenue: extraPaymentsInRevenue, ...planValues(plan) });
     const { data, setData, processing, isDirty, errors } = form;
     const off = new Set(data.disabled_features);
     const order = modules.flatMap((module) => module.pages.map((page) => page.key));
@@ -183,6 +185,8 @@ export default function CompanyFeatures({ company, modules, disabled, extraPayme
                 </div>
 
                 {errors['disabled_features.0'] && <p className="text-sm text-destructive">{errors['disabled_features.0']}</p>}
+
+                <PlanSettings plans={plans} renewals={renewals} hasExpired={plan.hasExpired} used={used} form={form} />
 
                 <MoneySettings checked={data.extra_payments_in_revenue} onChange={(checked) => setData('extra_payments_in_revenue', checked)} />
 

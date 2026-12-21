@@ -185,7 +185,7 @@ trait ReadsAgreements
             ->where('company_id', $company->id)
             ->when($propertyId !== null, fn (Builder $query) => $query->where('property_id', $propertyId))
             ->with(['client' => fn ($query) => $query->withTrashed()->select(['id', 'name'])])
-            ->withCount('rooms')
+            ->withCount(RoomRental::UNIT_KINDS)
             // Read by paidFor(), so where the rent stands follows the money that counts.
             ->withSum(['payments as rent_paid' => fn (Builder $payments) => $payments
                 ->where('status', 'cleared')
@@ -202,7 +202,7 @@ trait ReadsAgreements
                     'number' => $rental->rental_number,
                     'party' => $rental->client?->name,
                     'propertyIds' => [$rental->property_id],
-                    'units' => (int) $rental->rooms_count,
+                    'units' => $rental->rooms_count + $rental->apartments_count + $rental->shops_count,
                     'people' => $rental->people_count,
                     'service' => null,
                     'startsOn' => $rental->start_date->toDateString(),

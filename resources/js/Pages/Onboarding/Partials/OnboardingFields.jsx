@@ -243,27 +243,45 @@ export function IconCombobox({ id, label, icon, value, onChange, items, error, d
     );
 }
 
-/**
- * A titled group of fields within a step.
- */
-export function FieldSection({ icon: Icon, title, description, tone = 'brand', children, className }) {
+/** Each tone's icon tile and the wash of its header, as the dashboard's cards. */
+const SECTION_TONES = {
+    royal: { tile: 'bg-brand-royal shadow-brand-royal/30', header: 'from-blue-100/70 via-blue-50/60' },
+    sky: { tile: 'bg-sky-600 shadow-sky-600/30', header: 'from-sky-100/70 via-sky-50/60' },
+    violet: { tile: 'bg-violet-600 shadow-violet-600/30', header: 'from-violet-100/70 via-violet-50/60' },
+    emerald: { tile: 'bg-emerald-600 shadow-emerald-600/30', header: 'from-emerald-100/70 via-emerald-50/60' },
+    amber: { tile: 'bg-amber-500 shadow-amber-500/30', header: 'from-amber-100/70 via-amber-50/60' },
+};
+
+/** The white card a step's fields sit on. */
+export function SectionCard({ className, children }) {
+    return <section className={cn('overflow-hidden rounded-2xl bg-white shadow-(--elevated-shadow) ring-1 ring-slate-900/[0.06]', className)}>{children}</section>;
+}
+
+/** The solid icon tile before a section's title. */
+export function SectionTile({ icon: Icon, tone = 'royal' }) {
     return (
-        <section className={cn('flex flex-col gap-5', className)}>
-            <header className="flex items-center gap-3">
-                <span
-                    className={cn(
-                        'flex size-9 shrink-0 items-center justify-center rounded-xl ring-1',
-                        tone === 'gold' ? 'bg-amber-50 text-amber-600 ring-amber-500/20' : 'bg-blue-50 text-brand-blue ring-brand-blue/10',
-                    )}
-                >
-                    <Icon className="size-4.5" aria-hidden="true" />
-                </span>
-                <div className="flex flex-col">
-                    <h2 className="font-display text-base font-bold tracking-[-0.015em] text-heading">{title}</h2>
-                    {description && <p className="text-[0.8125rem] text-muted-foreground">{description}</p>}
+        <span aria-hidden="true" className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl text-white shadow-md', SECTION_TONES[tone].tile)}>
+            <Icon className="size-5" />
+        </span>
+    );
+}
+
+/**
+ * A titled group of fields within a step: a card whose header is washed in
+ * its `tone`, with an optional `action` at its end.
+ */
+export function FieldSection({ icon, title, description, tone = 'royal', action, children, className }) {
+    return (
+        <SectionCard>
+            <header className={cn('flex items-center gap-3 border-b border-slate-200/70 bg-linear-to-r to-white px-5 py-4 sm:px-6 rtl:bg-linear-to-l', SECTION_TONES[tone].header)}>
+                <SectionTile icon={icon} tone={tone} />
+                <div className="flex min-w-0 flex-1 flex-col">
+                    <h2 className="font-display text-[1.0625rem] leading-tight font-extrabold tracking-[-0.02em] text-heading">{title}</h2>
+                    {description && <p className="mt-0.5 text-[0.8125rem] leading-snug text-slate-600">{description}</p>}
                 </div>
+                {action}
             </header>
-            {children}
-        </section>
+            <div className={cn('flex flex-col gap-5 p-5 sm:p-6', className)}>{children}</div>
+        </SectionCard>
     );
 }

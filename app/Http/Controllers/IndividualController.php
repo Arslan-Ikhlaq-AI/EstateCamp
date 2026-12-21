@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\ListsRecords;
 use App\Models\Client;
 use App\Models\Company;
-use App\Models\Room;
 use App\Models\RoomRental;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -58,7 +57,7 @@ class IndividualController extends Controller
                     ->withSum(['payments as rent_paid' => fn (Builder $payments) => $payments->where('status', 'cleared')->where('purpose', 'rent')], 'amount')
                     ->with([
                         'property' => fn ($query) => $query->withTrashed()->select(['id', 'name', 'code']),
-                        'rooms' => fn ($query) => $query->withTrashed()->select(['rooms.id', 'room_number'])->orderBy('room_number'),
+                        ...RoomRentalController::unitRelations(),
                     ])
                     ->orderByDesc('start_date')])
                 ->orderByDesc('is_renting')
@@ -93,10 +92,10 @@ class IndividualController extends Controller
                 'id' => $rental->id,
                 'number' => $rental->rental_number,
                 'property' => $rental->property?->only(['id', 'name', 'code']),
-                'rooms' => $rental->rooms->map(fn (Room $room) => ['id' => $room->id, 'number' => $room->room_number])->all(),
+                ...RoomRentalController::unitsOf($rental),
             ])->all(),
             'pastRentals' => $client->roomRentals->count() - $running->count(),
-            'rooms' => $running->sum(fn (RoomRental $rental) => $rental->rooms->count()),
+            'units' => $running->sum(fn (RoomRental $rental) => $rental->units()->count()),
             'monthlyRent' => round($running->sum(fn (RoomRental $rental) => (float) $rental->monthly_rent), 2),
             'owed' => round($standings->sum('arrears'), 2),
             'standing' => $this->worstStanding($standings),
@@ -121,7 +120,7 @@ class IndividualController extends Controller
 
     /**
      * Headline figures: how many individuals there are and how many rent
-     * now, the rooms and monthly rent of their running rentals, and the rent
+     * now, the units and monthly rent of their running rentals, and the rent
      * they owe.
      *
      * @return array<string, mixed>
@@ -131,7 +130,7 @@ class IndividualController extends Controller
         $rentals = $company->roomRentals()
             ->whereHas('client', fn (Builder $clients) => $clients->withTrashed()->where('client_type', 'individual'))
             ->withSum(['payments as rent_paid' => fn (Builder $payments) => $payments->where('status', 'cleared')->where('purpose', 'rent')], 'amount')
-            ->withCount('rooms')
+            ->withCount(RoomRental::UNIT_KINDS)
             ->get();
         $running = $rentals->filter(fn (RoomRental $rental) => $rental->isActive());
         $owing = $rentals->map(fn (RoomRental $rental) => ['client' => $rental->client_id, ...$rental->rentStanding()])->filter(fn (array $standing) => $standing['arrears'] > 0);
@@ -139,7 +138,7 @@ class IndividualController extends Controller
         return [
             'individuals' => $company->clients()->where('client_type', 'individual')->count(),
             'renting' => $running->pluck('client_id')->unique()->count(),
-            'rooms' => $running->sum('rooms_count'),
+            'units' => $running->sum(fn (RoomRental $rental) => $rental->rooms_count + $rental->apartments_count + $rental->shops_count),
             'monthlyRent' => round($running->sum(fn (RoomRental $rental) => (float) $rental->monthly_rent), 2),
             'owed' => [
                 'amount' => round($owing->sum('arrears'), 2),
