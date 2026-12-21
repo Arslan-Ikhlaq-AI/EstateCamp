@@ -16,8 +16,11 @@ export const ROOM = 'room';
 const POLL_EVERY = 8_000;
 const TYPING_SHOWN_FOR = 4_000;
 const TYPING_TOLD_EVERY = 2_500;
+const RETRY_AFTER = 3_000;
+const MAX_RETRIES = 5;
 
-const EMPTY = { status: 'idle', me: null, people: {}, threads: {}, online: [] };
+// The window starts closed on every sign-in and page load, and opens only when the user opens it.
+const EMPTY = { isOpen: false, openId: null, status: 'idle', me: null, people: {}, threads: {}, online: [] };
 const EMPTY_THREAD = { last: null, unread: 0, readByOther: 0, messages: null, hasMore: false, isLoadingMore: false, hasFailed: false, typing: null };
 
 let state = EMPTY;
@@ -48,6 +51,12 @@ export function useChat() {
     return useSyncExternalStore(subscribe, () => state);
 }
 
+/** Opens the window, or puts it away; it stays so while moving between pages. */
+export const setOpen = (isOpen) => update({ isOpen });
+
+/** Shows a conversation in the window, or the list when `id` is null. */
+export const showThread = (id) => update({ openId: id });
+
 export const threadOf = (chat, id) => chat.threads[id] ?? EMPTY_THREAD;
 
 /** Asks the server, refusing a sign-in page sent in place of an answer once the sign-in has ended. */
@@ -59,6 +68,25 @@ async function ask(method, url, data) {
     }
 
     return response.data;
+}
+
+/**
+ * Tries `load` again shortly after a passing failure, such as a dropped
+ * connection. False when the server refused it or it failed too often.
+ */
+function retrySoon(current, key, error, load) {
+    const tries = current.retries[key] ?? 0;
+
+    if (tries >= MAX_RETRIES || [401, 403, 404].includes(error.response?.status)) {
+        current.retries[key] = 0;
+
+        return false;
+    }
+
+    current.retries[key] = tries + 1;
+    setTimeout(() => session === current && load(), RETRY_AFTER);
+
+    return true;
 }
 
 /** Saved messages by id, each once, then those still on their way. */
@@ -85,7 +113,7 @@ export function startChat(config) {
 
     stopChat();
 
-    session = { ...config, isLive: false, typingTimers: {}, toldTypingAt: 0 };
+    session = { ...config, isLive: false, retries: {}, typingTimers: {}, toldTypingAt: 0 };
     update({ ...EMPTY, status: 'loading', me: config.userId });
     refresh();
 
@@ -110,6 +138,9 @@ export function stopChat() {
 }
 
 const isSameSession = (config) => config?.userId === session.userId && config?.companyId === session.companyId;
+
+// Coming back to this tab: someone else may have signed in on another one meanwhile.
+document.addEventListener('visibilitychange', () => session && document.visibilityState === 'visible' && refresh());
 
 // Signing out, or opening another company, ends the chat at once.
 router.on('navigate', ({ detail }) => {
@@ -170,9 +201,21 @@ export async function refresh() {
     const current = session;
 
     try {
-        const { people, threads } = await ask('get', route('chat.index'));
+        const { me, people, threads } = await ask('get', route('chat.index'));
 
         if (session !== current) {
+            return;
+        }
+
+        // Another person has signed in on another tab since this page opened: the chat is theirs now.
+        if (!isSameSession(me)) {
+            if (me.companyId === current.companyId) {
+                startChat({ ...me, socket: current.socket });
+            } else {
+                stopChat();
+                window.location.reload();
+            }
+
             return;
         }
 
@@ -200,7 +243,7 @@ export async function refresh() {
             clearInterval(current.poll);
         }
 
-        if (state.status === 'loading') {
+        if (state.status === 'loading' && !retrySoon(current, 'list', error, refresh)) {
             update({ status: 'failed' });
         }
     }
@@ -222,12 +265,14 @@ export async function loadMessages(id) {
             // After a long absence the latest page may not reach back to what is shown: start again from it.
             const joinsUp = !hasMore || known.some((message) => message.id === messages[0]?.id);
 
+            current.retries[id] = 0;
+
             return joinsUp && known.length > 0
                 ? { messages: merge(known, messages), hasFailed: false }
                 : { messages: merge(known.filter((message) => message.status), messages), hasMore, hasFailed: false };
         });
-    } catch {
-        if (session === current) {
+    } catch (error) {
+        if (session === current && !retrySoon(current, id, error, () => loadMessages(id))) {
             updateThread(id, { hasFailed: true });
         }
     }

@@ -56,6 +56,18 @@ test('gives a new company its room, with everyone in it', function () {
     $this->actingAs($this->colleague)->getJson(route('chat.messages', 'room'))->assertJsonPath('messages.0.userId', $this->user->id);
 });
 
+test('names the super admins of the company, and whose chat it is', function () {
+    chatUser($this->company, ['name' => 'Owner', 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
+    $campBoss = chatUser($this->company, ['name' => 'Camp boss', 'user_role_id' => UserRole::builtIn(UserRole::CAMP_BOSS)->id]);
+
+    $people = $this->actingAs($campBoss)->getJson(route('chat.index'))
+        ->assertOk()
+        ->assertJsonPath('me', ['userId' => $campBoss->id, 'companyId' => $this->company->id])
+        ->json('people');
+
+    expect(collect($people)->where('isSuperAdmin', true)->pluck('name')->all())->toBe(['Owner']);
+});
+
 test('carries messages between two colleagues, and nobody else sees them', function () {
     $third = chatUser($this->company);
 

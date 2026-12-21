@@ -45,6 +45,8 @@ class ChatController extends Controller
             ->pluck('last_read_message_id', 'chat_conversation_id');
 
         return response()->json([
+            // Whose chat this is, for a tab left open from another sign-in in the same browser.
+            'me' => ['userId' => $user->id, 'companyId' => $user->company_id],
             'people' => $this->people($user),
             'threads' => $conversations->values()->map(fn (ChatConversation $conversation) => [
                 'id' => $conversation->otherUserId($user->id) ?? ChatConversation::ROOM,
@@ -137,11 +139,11 @@ class ChatController extends Controller
     }
 
     /**
-     * Everyone at `$user`'s company with their job, and whether they can
-     * still be written to. Those who left are only there to put a name to
+     * Everyone at `$user`'s company with their job, whether they are a super
+     * admin of it, and whether they can still be written to. Those who left are only there to put a name to
      * what they said.
      *
-     * @return list<array{id: int, name: string, role: string|null, isActive: bool}>
+     * @return list<array{id: int, name: string, role: string|null, isSuperAdmin: bool, isActive: bool}>
      */
     private function people(User $user): array
     {
@@ -150,13 +152,14 @@ class ChatController extends Controller
         return User::query()
             ->where('company_id', $user->company_id)
             // A camp boss may write to everyone, also to staff of camps that are not theirs.
-            ->with(['role:id,name', 'staffMember' => fn ($query) => $query->withoutGlobalScope('camps')->select(['id', 'user_id', 'staff_role_id'])->with('role:id,name')])
+            ->with(['role:id,name,slug', 'staffMember' => fn ($query) => $query->withoutGlobalScope('camps')->select(['id', 'user_id', 'staff_role_id'])->with('role:id,name')])
             ->orderBy('name')
-            ->get(['id', 'name', 'user_role_id'])
+            ->get(['id', 'name', 'user_role_id', 'is_admin'])
             ->map(fn (User $person) => [
                 'id' => $person->id,
                 'name' => $person->name,
                 'role' => $person->role?->name ?? $person->staffMember?->role?->name,
+                'isSuperAdmin' => $person->hasFullAccess(),
                 'isActive' => $activeIds->has($person->id),
             ])
             ->all();

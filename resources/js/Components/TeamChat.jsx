@@ -4,9 +4,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupTextarea } from '@/components/ui/input-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useStoredState } from '@/hooks/use-stored-state';
 import { LOCALES, useTranslation } from '@/hooks/use-translation';
-import { ROOM, loadEarlier, loadMessages, markRead, refresh, resendMessage, sendMessage, startChat, stopChat, tellTyping, threadOf, useChat } from '@/lib/chat';
+import { ROOM, loadEarlier, loadMessages, markRead, refresh, resendMessage, sendMessage, setOpen, showThread, startChat, stopChat, tellTyping, threadOf, useChat } from '@/lib/chat';
 import { getInitials } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { usePage } from '@inertiajs/react';
@@ -133,7 +132,8 @@ function RoomAvatar({ className }) {
 /**
  * The team chat: a round button at the bottom corner of every app page that
  * opens a small chat window with the company's room and everyone who works
- * there. It stays open, on the same conversation, as you move between pages.
+ * there. It is closed after signing in, with the unread count on the button,
+ * and once opened stays open, on the same conversation, between pages.
  */
 export default function TeamChat() {
     const { t } = useTranslation();
@@ -141,11 +141,9 @@ export default function TeamChat() {
     const chat = useChat();
     const isPageVisible = usePageVisible();
     const panelRef = useRef(null);
-    const [isOpen, setOpen] = useStoredState('estatecamp.team-chat.open', false, (value) => typeof value === 'boolean');
-    const [openId, setOpenId] = useStoredState('estatecamp.team-chat.conversation', null, (value) => value === null || ['string', 'number'].includes(typeof value));
     const [isAboveFormBar, setAboveFormBar] = useState(false);
 
-    // The conversation may be one left open here by someone of another company, who is not known to this user.
+    const { isOpen, openId } = chat;
     const activeId = openId === ROOM || chat.people[openId] ? openId : null;
     const activeUnread = activeId === null ? 0 : threadOf(chat, activeId).unread;
     const unread = Object.values(chat.threads).reduce((total, thread) => total + thread.unread, 0);
@@ -186,7 +184,7 @@ export default function TeamChat() {
     };
 
     const show = (id) => {
-        setOpenId(id);
+        showThread(id);
         focusSoon();
     };
 
@@ -275,8 +273,8 @@ function WindowHeader({ title, detail, avatar, onBack, onClose, children }) {
 
 /**
  * The window's first view: the company room, then the people the user has
- * written with, latest first, then everyone else at the company. Tapping
- * someone is all it takes to write to them.
+ * written with, latest first, and the company's super admins, then everyone
+ * else at the company. Tapping someone is all it takes to write to them.
  */
 function Inbox({ chat, onOpen, onClose }) {
     const { t } = useTranslation();
@@ -297,8 +295,11 @@ function Inbox({ chat, onOpen, onClose }) {
     };
 
     const found = others.filter((person) => shows(person.id, [person.name, person.role]));
-    const direct = found.filter((person) => threadOf(chat, person.id).last).sort((a, b) => threadOf(chat, b.id).last.id - threadOf(chat, a.id).last.id);
-    const rest = found.filter((person) => !threadOf(chat, person.id).last && person.isActive).sort((a, b) => a.name.localeCompare(b.name));
+    const lastId = (person) => threadOf(chat, person.id).last?.id ?? 0;
+    const byLatest = (a, b) => lastId(b) - lastId(a) || a.name.localeCompare(b.name);
+    const isDirect = (person) => lastId(person) > 0 || (person.isSuperAdmin && person.isActive);
+    const direct = found.filter(isDirect).sort(byLatest);
+    const rest = found.filter((person) => !isDirect(person) && person.isActive).sort(byLatest);
     const showsRoom = shows(ROOM, [roomName]);
 
     return (
