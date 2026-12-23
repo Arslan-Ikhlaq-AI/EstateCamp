@@ -1,3 +1,4 @@
+import { DocumentDownloadButton, DocumentDownloadError, useDocumentDownload } from '@/Components/DocumentDownload';
 import { proofLabels } from '@/Components/ExtraPaymentFields';
 import { ReceiptStatusBadge, useRentalPlace } from '@/Components/FinanceBadges';
 import FlashMessages from '@/Components/FlashMessages';
@@ -48,6 +49,7 @@ export default function Show({ payment, rental, company, currency }) {
     const { period } = useLeasingFormat();
     const place = useRentalPlace();
     const [isVoiding, setIsVoiding] = useState(false);
+    const documentDownload = useDocumentDownload({ title: `${t('finance.receipts.show.documentTitle')} ${payment.number}`, fileName: `${payment.number}.pdf` });
     const isVoid = payment.status === 'void';
     const forWhat = payment.periodStart ? `${t(`finance.receipts.purposes.${payment.purpose}`)} · ${period(payment.periodStart, payment.periodEnd)}` : t(`finance.receipts.purposes.${payment.purpose}`);
 
@@ -73,6 +75,7 @@ export default function Show({ payment, rental, company, currency }) {
                                     {t('finance.receipts.actions.void')}
                                 </Button>
                             )}
+                            <DocumentDownloadButton {...documentDownload} />
                             <Button onClick={() => window.print()}>
                                 <PrinterIcon data-icon="inline-start" />
                                 {t('finance.documents.print')}
@@ -86,49 +89,53 @@ export default function Show({ payment, rental, company, currency }) {
                 <FlashMessages errorKeys={['reason']} />
             </div>
 
-            <PrintableDocument
-                company={company}
-                title={t('finance.receipts.show.documentTitle')}
-                number={payment.number}
-                date={formatDate(payment.paidOn)}
-                isVoid={isVoid}
-                voidNote={isVoid ? t('finance.receipts.show.voidNote', { date: formatDate(payment.voidedOn), reason: payment.voidReason ?? '—' }) : null}
-                signatures={[
-                    { label: t('finance.receipts.show.receivedBy'), name: payment.receivedBy ?? company.name },
-                    { label: t('finance.receipts.show.tenantSignature'), name: rental.client.name },
-                ]}
-            >
-                <DocumentFacts
-                    rows={[
-                        { label: t('finance.receipts.show.receivedFrom'), value: rental.client.name },
-                        { label: t('finance.rentals.form.idNumber'), value: rental.client.id_number ? `${t(`leasing.idTypes.${rental.client.id_type}`)} · ${rental.client.id_number}` : null },
-                        { label: t('finance.receipts.show.rental'), value: `${rental.number} · ${place(rental)}` },
-                        { label: t('finance.receipts.show.property'), value: rental.property?.name },
-                        { label: t('finance.receipts.show.method'), value: t(`leasing.methods.${payment.method}`) },
-                        {
-                            label: payment.cheque ? t('finance.receipts.show.cheque') : t('finance.receipts.show.reference'),
-                            value: payment.cheque ? `${payment.cheque.number} · ${payment.cheque.bank} · ${formatDate(payment.cheque.date)}` : payment.reference,
-                        },
+            <DocumentDownloadError {...documentDownload} />
+
+            <div ref={documentDownload.documentRef}>
+                <PrintableDocument
+                    company={company}
+                    title={t('finance.receipts.show.documentTitle')}
+                    number={payment.number}
+                    date={formatDate(payment.paidOn)}
+                    isVoid={isVoid}
+                    voidNote={isVoid ? t('finance.receipts.show.voidNote', { date: formatDate(payment.voidedOn), reason: payment.voidReason ?? '—' }) : null}
+                    signatures={[
+                        { label: t('finance.receipts.show.receivedBy'), name: payment.receivedBy ?? company.name },
+                        { label: t('finance.receipts.show.tenantSignature'), name: rental.client.name },
                     ]}
-                />
+                >
+                    <DocumentFacts
+                        rows={[
+                            { label: t('finance.receipts.show.receivedFrom'), value: rental.client.name },
+                            { label: t('finance.rentals.form.idNumber'), value: rental.client.id_number ? `${t(`leasing.idTypes.${rental.client.id_type}`)} · ${rental.client.id_number}` : null },
+                            { label: t('finance.receipts.show.rental'), value: `${rental.number} · ${place(rental)}` },
+                            { label: t('finance.receipts.show.property'), value: rental.property?.name },
+                            { label: t('finance.receipts.show.method'), value: t(`leasing.methods.${payment.method}`) },
+                            {
+                                label: payment.cheque ? t('finance.receipts.show.cheque') : t('finance.receipts.show.reference'),
+                                value: payment.cheque ? `${payment.cheque.number} · ${payment.cheque.bank} · ${formatDate(payment.cheque.date)}` : payment.reference,
+                            },
+                        ]}
+                    />
 
-                <DocumentAmount label={t('finance.receipts.show.amountReceived')} amount={formatExactMoney(payment.amount, currency)} detail={forWhat} />
+                    <DocumentAmount label={t('finance.receipts.show.amountReceived')} amount={formatExactMoney(payment.amount, currency)} detail={forWhat} />
 
-                {!isVoid && payment.purpose === 'rent' && (
-                    <p className="text-sm text-muted-foreground">
-                        {rental.standing.paidThrough
-                            ? t('finance.receipts.show.paidThrough', { date: formatDate(rental.standing.paidThrough) })
-                            : t('finance.receipts.show.partial')}
-                        {rental.standing.arrears > 0 && ` ${t('finance.receipts.show.stillOwed', { amount: formatExactMoney(rental.standing.arrears, currency) })}`}
-                    </p>
-                )}
+                    {!isVoid && payment.purpose === 'rent' && (
+                        <p className="text-sm text-muted-foreground">
+                            {rental.standing.paidThrough
+                                ? t('finance.receipts.show.paidThrough', { date: formatDate(rental.standing.paidThrough) })
+                                : t('finance.receipts.show.partial')}
+                            {rental.standing.arrears > 0 && ` ${t('finance.receipts.show.stillOwed', { amount: formatExactMoney(rental.standing.arrears, currency) })}`}
+                        </p>
+                    )}
 
-                {payment.notes && (
-                    <p dir="auto" className="text-sm whitespace-pre-line">
-                        {payment.notes}
-                    </p>
-                )}
-            </PrintableDocument>
+                    {payment.notes && (
+                        <p dir="auto" className="text-sm whitespace-pre-line">
+                            {payment.notes}
+                        </p>
+                    )}
+                </PrintableDocument>
+            </div>
 
             {payment.proofImageUrl && <ProofOfPayment payment={payment} />}
 

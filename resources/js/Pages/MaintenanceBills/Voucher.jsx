@@ -1,3 +1,4 @@
+import { DocumentDownloadButton, DocumentDownloadError, useDocumentDownload } from '@/Components/DocumentDownload';
 import PageHeader from '@/Components/PageHeader';
 import PrintableDocument, { DocumentAmount, DocumentFacts } from '@/Components/PrintableDocument';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -12,6 +13,8 @@ import { ArrowLeftIcon, ExternalLinkIcon, PrinterIcon } from 'lucide-react';
  */
 export default function Voucher({ bill, company, currency }) {
     const { t, formatExactMoney, formatDate, tOr } = useTranslation();
+    const voucherNumber = bill.voucherNumber ?? bill.number;
+    const documentDownload = useDocumentDownload({ title: `${t('finance.bills.voucher.documentTitle')} ${voucherNumber}`, fileName: `${voucherNumber}.pdf` });
     const where = [bill.property?.name, bill.unit && t(`finance.bills.units.${bill.unit.type}`, { number: bill.unit.number ?? '—' }), bill.location].filter(Boolean).join(' · ');
 
     return (
@@ -35,6 +38,7 @@ export default function Voucher({ bill, company, currency }) {
                                     {t('finance.bills.actions.invoice')}
                                 </Button>
                             )}
+                            <DocumentDownloadButton {...documentDownload} />
                             <Button onClick={() => window.print()}>
                                 <PrinterIcon data-icon="inline-start" />
                                 {t('finance.documents.print')}
@@ -44,38 +48,42 @@ export default function Voucher({ bill, company, currency }) {
                 />
             </div>
 
-            <PrintableDocument
-                company={company}
-                title={t('finance.bills.voucher.documentTitle')}
-                number={bill.voucherNumber ?? '—'}
-                date={formatDate(bill.paidOn)}
-                signatures={[
-                    { label: t('finance.bills.voucher.preparedBy'), name: bill.paidBy },
-                    { label: t('finance.bills.voucher.approvedBy') },
-                    { label: t('finance.bills.voucher.receivedBy'), name: bill.vendor },
-                ]}
-            >
-                <DocumentFacts
-                    rows={[
-                        { label: t('finance.bills.voucher.paidTo'), value: [bill.vendor, bill.vendorPhone].filter(Boolean).join(' · ') || t('finance.bills.noVendor') },
-                        { label: t('finance.bills.voucher.vendorInvoice'), value: bill.invoiceNumber },
-                        { label: t('finance.bills.voucher.job'), value: `${bill.number} · ${bill.title}` },
-                        { label: t('finance.bills.voucher.kind'), value: bill.category ? tOr(`maintenance.categoryNames.${bill.category.slug}`, bill.category.name) : null },
-                        { label: t('finance.bills.columns.where'), value: where },
-                        { label: t('finance.bills.voucher.finished'), value: bill.completedOn ? formatDate(bill.completedOn) : null },
-                        { label: t('finance.bills.pay.method'), value: bill.paymentMethod ? t(`leasing.methods.${bill.paymentMethod}`) : null },
-                        { label: t('finance.bills.pay.reference'), value: bill.paymentReference },
+            <DocumentDownloadError {...documentDownload} />
+
+            <div ref={documentDownload.documentRef}>
+                <PrintableDocument
+                    company={company}
+                    title={t('finance.bills.voucher.documentTitle')}
+                    number={bill.voucherNumber ?? '—'}
+                    date={formatDate(bill.paidOn)}
+                    signatures={[
+                        { label: t('finance.bills.voucher.preparedBy'), name: bill.paidBy },
+                        { label: t('finance.bills.voucher.approvedBy') },
+                        { label: t('finance.bills.voucher.receivedBy'), name: bill.vendor },
                     ]}
-                />
+                >
+                    <DocumentFacts
+                        rows={[
+                            { label: t('finance.bills.voucher.paidTo'), value: [bill.vendor, bill.vendorPhone].filter(Boolean).join(' · ') || t('finance.bills.noVendor') },
+                            { label: t('finance.bills.voucher.vendorInvoice'), value: bill.invoiceNumber },
+                            { label: t('finance.bills.voucher.job'), value: `${bill.number} · ${bill.title}` },
+                            { label: t('finance.bills.voucher.kind'), value: bill.category ? tOr(`maintenance.categoryNames.${bill.category.slug}`, bill.category.name) : null },
+                            { label: t('finance.bills.columns.where'), value: where },
+                            { label: t('finance.bills.voucher.finished'), value: bill.completedOn ? formatDate(bill.completedOn) : null },
+                            { label: t('finance.bills.pay.method'), value: bill.paymentMethod ? t(`leasing.methods.${bill.paymentMethod}`) : null },
+                            { label: t('finance.bills.pay.reference'), value: bill.paymentReference },
+                        ]}
+                    />
 
-                <DocumentAmount label={t('finance.bills.voucher.amountPaid')} amount={formatExactMoney(bill.amount, currency)} detail={bill.title} />
+                    <DocumentAmount label={t('finance.bills.voucher.amountPaid')} amount={formatExactMoney(bill.amount, currency)} detail={bill.title} />
 
-                {bill.description && (
-                    <p dir="auto" className="text-sm whitespace-pre-line text-muted-foreground">
-                        {bill.description}
-                    </p>
-                )}
-            </PrintableDocument>
+                    {bill.description && (
+                        <p dir="auto" className="text-sm whitespace-pre-line text-muted-foreground">
+                            {bill.description}
+                        </p>
+                    )}
+                </PrintableDocument>
+            </div>
         </DashboardLayout>
     );
 }
