@@ -68,7 +68,7 @@ function Headline({ icon: Icon, tone, label, detail, value }) {
  * top bar, as `breadcrumbs`.
  */
 export default function PaymentsHeader({ breadcrumbs, title, property, summary, periodLabel, currency, actions, children }) {
-    const { t } = useTranslation();
+    const { t, formatCurrency } = useTranslation();
     useBreadcrumbs(breadcrumbs);
     const words = (key) => t(`propertyPayments.headline.${key}`);
     const money = (amount) => <MoneyText currency={currency} text={(format) => `${amount < 0 ? '−' : ''}${format(Math.abs(amount))}`} />;
@@ -136,6 +136,11 @@ export default function PaymentsHeader({ breadcrumbs, title, property, summary, 
                             icon={HandCoinsIcon}
                             tone={isOwed ? 'red' : 'violet'}
                             label={words(isOwed ? 'cashOwed' : 'cash')}
+                            detail={
+                                summary.campBoss.kept > 0
+                                    ? t('propertyPayments.headline.cashKeptDetail', { amount: formatCurrency(summary.campBoss.kept, currency) })
+                                    : null
+                            }
                             value={money(Math.abs(summary.campBoss.toHandOver))}
                         />
                     </dl>

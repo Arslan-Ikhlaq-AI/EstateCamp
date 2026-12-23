@@ -186,12 +186,18 @@ test('lets the platform admin renew a plan, and never keeps them out themselves'
         ->and($this->company->fresh()->planRenewals())->toBe(['monthly' => '2027-03-24', 'yearly' => '2028-02-24']);
 });
 
-test('runs a new company’s plan for the month or the year it chose', function (string $billingCycle, string $lastDay) {
+test('runs a new company’s plan for a free month, then the month or the year it chose', function (string $billingCycle, string $lastDay) {
     $this->travelTo('2026-12-21 08:00:00');
     $this->company->startPlan('basic', $billingCycle);
+    $company = $this->company->fresh();
 
-    expect($this->company->fresh()->plan_ends_on->toDateString())->toBe($lastDay);
-})->with([['monthly', '2027-01-20'], ['yearly', '2027-12-20']]);
+    expect($company->plan_free_until->toDateString())->toBe('2027-01-20')
+        ->and($company->plan_ends_on->toDateString())->toBe($lastDay)
+        ->and($company->isInFreeMonth())->toBeTrue();
+
+    $this->travelTo('2027-01-21 08:00:00');
+    expect($company->isInFreeMonth())->toBeFalse();
+})->with([['monthly', '2027-02-20'], ['yearly', '2028-01-20']]);
 
 test('shows a company its plan on its profile', function () {
     $this->travelTo('2026-12-21 08:00:00');
@@ -199,7 +205,8 @@ test('shows a company its plan on its profile', function () {
 
     $this->actingAs($this->superAdmin)->get(route('configuration.company'))->assertInertia(fn (Assert $page) => $page->where('plan', [
         'name' => 'Professional',
-        'endsOn' => '2027-01-20',
+        'endsOn' => '2027-02-20',
+        'freeUntil' => '2027-01-20',
         'units' => ['used' => 0, 'limit' => 3000],
         'users' => ['used' => 1, 'limit' => 25],
         'aiQuestions' => 50,

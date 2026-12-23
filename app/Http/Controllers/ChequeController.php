@@ -289,6 +289,26 @@ class ChequeController extends Controller
     }
 
     /**
+     * Open the invoice a client contract's rent cheque pays, raising the
+     * invoice for its period first when the contract is not invoiced that
+     * far yet.
+     */
+    public function invoice(Request $request, Cheque $cheque): RedirectResponse
+    {
+        $this->ensureSameCompany($request, $cheque);
+
+        abort_unless($cheque->hasContractInvoice(), 404);
+
+        $invoice = $cheque->contractInvoice();
+
+        if ($invoice === null) {
+            return back()->withErrors(['invoice' => 'This cheque has no invoice yet, and its contract is no longer active, so none can be raised.']);
+        }
+
+        return to_route('invoices.show', $invoice);
+    }
+
+    /**
      * A photo of one side of a cheque, for the company's own users only.
      */
     public function image(Request $request, Cheque $cheque, string $side): StreamedResponse
@@ -499,6 +519,7 @@ class ChequeController extends Controller
             'replacesId' => $cheque->replaces_id,
             'replacementId' => $cheque->replacement?->id,
             'payment' => $receipt,
+            'invoiceUrl' => $cheque->hasContractInvoice() ? route('cheques.invoice', $cheque) : null,
             'agreement' => match (true) {
                 $agreement instanceof Contract => ['type' => 'contract', 'id' => $agreement->id, 'number' => $agreement->contract_number],
                 $agreement instanceof HeadLease => ['type' => 'head_lease', 'id' => $agreement->id, 'number' => $agreement->lease_number],

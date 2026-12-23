@@ -1,5 +1,6 @@
 import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
+import { CashHandoversSheet } from './CashHandover';
 import IncomingCheques from './IncomingCheques';
 import MaintenanceBillsPanel from './MaintenanceBillsPanel';
 import OtherPaymentsPanel from './OtherPaymentsPanel';
@@ -46,6 +47,10 @@ export const sectionFigures = {
         { tone: 'gold', label: t('propertyPayments.figures.withCampBoss'), amount: cash.withCampBoss.amount },
         ...(cash.withAreaManager?.count > 0 ? [{ tone: 'brand', label: t('propertyPayments.figures.withAreaManager'), amount: cash.withAreaManager.amount }] : []),
         { tone: 'success', label: t('propertyPayments.figures.handedOver'), amount: cash.handedOver.amount },
+        // Left with the camp boss at the last handover for the next expenses, or, below nothing, still owed to them.
+        ...(cash.keptByCampBoss
+            ? [{ tone: cash.keptByCampBoss > 0 ? 'gold' : 'danger', label: t(`propertyPayments.figures.${cash.keptByCampBoss > 0 ? 'keptByCampBoss' : 'owedToCampBoss'}`), amount: Math.abs(cash.keptByCampBoss) }]
+            : []),
     ],
     incomes: (t, incomes) => [
         { tone: 'success', label: t('propertyPayments.figures.incomeReceived'), amount: incomes.received.amount },
@@ -161,9 +166,10 @@ export function ShortTermBankBody({ rentalCheques, bankReceipts, statuses, banks
  * Money in 3: the short-term rent still owed, to record as cash, a
  * transfer or a cheque (`canCollect`), and the cash taken, with the camp
  * boss (or the area manager who took it) until an admin (`canConfirm`)
- * confirms receiving it.
+ * confirms receiving it; then the handovers confirmed in the period, with
+ * what the admin took and what was left with the camp boss.
  */
-export function UnpaidCashBody({ rentals, cashReceipts, summary, propertyId, period, periodLabel, currency, methods, banks, canCollect, canConfirm }) {
+export function UnpaidCashBody({ rentals, cashReceipts, handovers = [], summary, propertyId, period, periodLabel, currency, methods, banks, canCollect, canConfirm }) {
     const { t } = useTranslation();
     const hasPermission = useCan();
 
@@ -195,6 +201,11 @@ export function UnpaidCashBody({ rentals, cashReceipts, summary, propertyId, per
                     empty={t('propertyPayments.sections.unpaid.receiptsEmpty', { period: periodLabel })}
                 />
             </SectionPart>
+            {handovers.length > 0 && (
+                <SectionPart title={t('propertyPayments.handovers.title')} count={handovers.length} hint={t('propertyPayments.handovers.hint')}>
+                    <CashHandoversSheet handovers={handovers} currency={currency} />
+                </SectionPart>
+            )}
         </>
     );
 }

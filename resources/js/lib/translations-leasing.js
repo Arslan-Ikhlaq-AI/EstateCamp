@@ -376,6 +376,9 @@ export const leasing = {
                 replace: 'Record replacement',
                 viewPhoto: 'View photo',
                 viewPayment: 'View payment',
+                invoice: 'Invoice',
+                openInvoice: 'Open the invoice',
+                openInvoiceOf: 'Open the invoice of cheque {label}',
                 openAgreement: 'Open {number}',
             },
             dialogs: {
@@ -1112,6 +1115,11 @@ export const leasing = {
             },
             show: {
                 billTo: 'Bill to',
+                documentTitle: 'Invoice',
+                taxDocumentTitle: 'Tax invoice',
+                download: 'Download PDF',
+                downloading: 'Making the PDF…',
+                downloadFailed: 'The PDF could not be made. Press Print and choose "Save as PDF" instead.',
                 trn: 'TRN {number}',
                 issued: 'Issued',
                 description: 'Description',
@@ -1543,6 +1551,9 @@ export const leasing = {
                 replace: 'تسجيل شيك بديل',
                 viewPhoto: 'عرض الصورة',
                 viewPayment: 'عرض الدفعة',
+                invoice: 'الفاتورة',
+                openInvoice: 'فتح الفاتورة',
+                openInvoiceOf: 'فتح فاتورة الشيك {label}',
                 openAgreement: 'فتح {number}',
             },
             dialogs: {
@@ -2297,6 +2308,11 @@ export const leasing = {
             },
             show: {
                 billTo: 'فاتورة إلى',
+                documentTitle: 'فاتورة',
+                taxDocumentTitle: 'فاتورة ضريبية',
+                download: 'تنزيل PDF',
+                downloading: 'جارٍ إعداد ملف PDF…',
+                downloadFailed: 'تعذر إعداد ملف PDF. اضغط طباعة واختر "حفظ بتنسيق PDF" بدلًا من ذلك.',
                 trn: 'الرقم الضريبي {number}',
                 issued: 'تاريخ الإصدار',
                 description: 'الوصف',

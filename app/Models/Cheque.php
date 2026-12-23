@@ -1139,6 +1139,58 @@ class Cheque extends Model
     }
 
     /**
+     * Whether the cheque pays a client contract's rent, and so has an
+     * invoice for its period.
+     */
+    public function hasContractInvoice(): bool
+    {
+        return $this->direction === 'received' && $this->purpose === 'rent' && $this->chequeable_type === (new Contract)->getMorphClass();
+    }
+
+    /**
+     * The contract invoice this rent cheque pays: the one its money went to
+     * once cleared, otherwise the invoice for its period, raised now when
+     * the contract has not been invoiced that far yet. Null when there is
+     * none and none can be raised (the contract is no longer active).
+     */
+    public function contractInvoice(): ?Invoice
+    {
+        $contract = $this->chequeable;
+
+        if (! $contract instanceof Contract || ! $this->hasContractInvoice()) {
+            return null;
+        }
+
+        $day = ($this->period_start ?? $this->cheque_date)->toDateString();
+
+        $paid = $this->payment?->allocations()
+            ->join('invoices', 'invoices.id', '=', 'payment_allocations.invoice_id')
+            ->orderByRaw('case when invoices.period_start <= ? and invoices.period_end >= ? then 0 else 1 end', [$day, $day])
+            ->orderBy('invoices.period_start')
+            ->value('invoices.id');
+
+        if ($paid !== null) {
+            return Invoice::find($paid);
+        }
+
+        $find = fn (): ?Invoice => $contract->invoices()
+            ->whereNot('status', 'void')
+            ->whereDate('period_start', '<=', $day)
+            ->whereDate('period_end', '>=', $day)
+            ->orderBy('id')
+            ->first();
+
+        $invoice = $find();
+
+        if ($invoice === null) {
+            $contract->invoiceThrough(CarbonImmutable::parse($day));
+            $invoice = $find();
+        }
+
+        return $invoice;
+    }
+
+    /**
      * The client payment made by clearing this cheque.
      *
      * @return HasOne<Payment, $this>

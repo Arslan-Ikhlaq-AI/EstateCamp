@@ -36,6 +36,7 @@ import {
     CircleAlertIcon,
     CircleCheckIcon,
     EyeIcon,
+    GiftIcon,
     HandCoinsIcon,
     HourglassIcon,
     InfoIcon,
@@ -104,11 +105,11 @@ function StatusMenu({ salary, canManage, onPay, onUnpay }) {
 
 /**
  * The "more" menu of one salary: adjust it or record a payment while not
- * paid in full, see its payments and their proofs, mark it unpaid again,
- * or open the person's profile. Supervisors, who only see the payroll, get
- * the payments and the profile.
+ * paid in full, give a bonus (even once it is paid), see its payments,
+ * proofs and bonuses, mark it unpaid again, or open the person's profile.
+ * Supervisors, who only see the payroll, get the payments and the profile.
  */
-function SalaryActions({ salary, canManage, onAdjust, onPay, onPayments, onUnpay }) {
+function SalaryActions({ salary, canManage, onAdjust, onPay, onBonus, onPayments, onUnpay }) {
     const { t } = useTranslation();
     const isPaid = salary.status === 'paid';
     const hasPayments = salary.payouts?.length > 0;
@@ -141,6 +142,12 @@ function SalaryActions({ salary, canManage, onAdjust, onPay, onPayments, onUnpay
                                 {t('staff.payroll.actions.adjust')}
                             </DropdownMenuItem>
                         </>
+                    )}
+                    {canManage && (
+                        <DropdownMenuItem onClick={onBonus}>
+                            <GiftIcon />
+                            {t('staff.payroll.actions.bonus')}
+                        </DropdownMenuItem>
                     )}
                     {hasPayments && (
                         <DropdownMenuItem onClick={onPayments}>
@@ -191,6 +198,7 @@ function SalaryMonth({ salary, currency }) {
         salary.absenceDeduction > 0 && { sign: '−', label: t('staff.payroll.adjust.absences'), amount: salary.absenceDeduction, className: 'text-destructive' },
         salary.deductions > 0 && { sign: '−', label: t('staff.payroll.columns.deductions'), amount: salary.deductions, className: 'text-destructive' },
         salary.additions > 0 && { sign: '+', label: t('staff.payroll.columns.additions'), amount: salary.additions, className: 'text-success' },
+        salary.bonuses > 0 && { sign: '+', label: t('staff.payroll.bonus.label'), amount: salary.bonuses, className: 'text-success' },
         { sign: '=', label: t('staff.payroll.columns.net'), amount: salary.netPay, className: 'font-semibold text-foreground' },
     ].filter(Boolean);
 
@@ -345,6 +353,12 @@ export default function Payroll({ company, month, currentMonth, dueMonth, salari
                 <div className="flex flex-col items-end">
                     <span className="font-semibold tabular-nums">{formatMoney(salary.netPay, currency)}</span>
                     {salary.additions > 0 && <span className="text-xs text-success tabular-nums">+{formatMoney(salary.additions, currency)}</span>}
+                    {salary.bonuses > 0 && (
+                        <span className="inline-flex items-center gap-1 text-xs text-gold-ink tabular-nums">
+                            <GiftIcon className="size-3" />
+                            {t('staff.payroll.bonus.inNet', { amount: formatMoney(salary.bonuses, currency) })}
+                        </span>
+                    )}
                     {salary.note && (
                         <span dir="auto" title={salary.note} className="max-w-40 truncate text-xs text-muted-foreground">
                             {salary.note}
@@ -397,6 +411,7 @@ export default function Payroll({ company, month, currentMonth, dueMonth, salari
                 <span className="flex flex-col items-end">
                     {formatMoney(summary.net, currency)}
                     {summary.additions > 0 && <span className="text-xs font-normal text-success">+{formatMoney(summary.additions, currency)}</span>}
+                    {summary.bonuses > 0 && <span className="text-xs font-normal text-gold-ink">{t('staff.payroll.bonus.inNet', { amount: formatMoney(summary.bonuses, currency) })}</span>}
                 </span>
             </TableCell>
             <TableCell className="text-end tabular-nums">
@@ -515,7 +530,11 @@ export default function Payroll({ company, month, currentMonth, dueMonth, salari
                                     tone="warning"
                                     label={t('staff.payroll.stats.deductions')}
                                     value={formatCurrency(summary.deductions, currency)}
-                                    detail={t('staff.payroll.stats.deductionsDetail', { additions: formatCurrency(summary.additions, currency) })}
+                                    detail={
+                                        summary.bonuses > 0
+                                            ? t('staff.payroll.stats.deductionsDetailBonuses', { additions: formatCurrency(summary.additions, currency), bonuses: formatCurrency(summary.bonuses, currency) })
+                                            : t('staff.payroll.stats.deductionsDetail', { additions: formatCurrency(summary.additions, currency) })
+                                    }
                                 />
                             </section>
 
@@ -559,6 +578,7 @@ export default function Payroll({ company, month, currentMonth, dueMonth, salari
                                                 salary={salary}
                                                 onAdjust={() => setAdjusting(salary)}
                                                 onPay={() => setPaying({ salary, mode: 'full' })}
+                                                onBonus={() => setPaying({ salary, mode: 'bonus' })}
                                                 onPayments={() => setViewing(salary)}
                                                 onUnpay={() => setUndoing(salary)}
                                             />
@@ -592,7 +612,16 @@ export default function Payroll({ company, month, currentMonth, dueMonth, salari
                 />
             )}
 
-            {viewing && <PaymentsDialog key={viewing.id} salary={viewing} currency={currency} open onOpenChange={(open) => !open && setViewing(null)} />}
+            {viewing && (
+                <PaymentsDialog
+                    key={viewing.id}
+                    salary={salaries.find((salary) => salary.id === viewing.id) ?? viewing}
+                    currency={currency}
+                    canManage={canManage}
+                    open
+                    onOpenChange={(open) => !open && setViewing(null)}
+                />
+            )}
 
             {undoing && (
                 <ActionDialog

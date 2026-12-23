@@ -55,6 +55,7 @@ class SalaryPaymentController extends Controller
                 'net' => round((float) $inPeriod()->sum('net_pay'), 2),
                 'deductions' => round((float) $inPeriod()->sum('absence_deduction') + (float) $inPeriod()->sum('deductions'), 2),
                 'additions' => round((float) $inPeriod()->sum('additions'), 2),
+                'bonuses' => round((float) $inPeriod()->sum('bonuses'), 2),
                 // Paid counts every payment, including parts of salaries not yet paid in full; pending is what is left of them.
                 'paid' => ['count' => $inPeriod()->where('status', 'paid')->count(), 'amount' => round((float) $inPeriod()->sum('amount_paid'), 2)],
                 'pending' => [

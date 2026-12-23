@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CashHandover;
 use App\Models\Cheque;
 use App\Models\Client;
 use App\Models\Contract;
@@ -16,6 +17,7 @@ use App\Models\Room;
 use App\Models\RoomRental;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Models\UtilityMeter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -569,6 +571,52 @@ test('sums up the camp boss\'s cash to hand over and the income, expenses and pr
     );
 });
 
+test('estimates what the month should bring in and pay out, whenever it is paid, with how much of it is done', function () {
+    $contract = Contract::factory()->active()->create(['client_id' => ($this->client)('Al Hajar Contracting')->id, 'start_date' => '2026-08-01', 'end_date' => '2027-07-31']);
+    ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $this->property->id, 'unit_type' => 'room', 'room_id' => ($this->room)('R-1')->id, 'monthly_rate' => 5000]);
+    // September's cheque, still unpaid, is not this month's: older amounts are not added.
+    Cheque::factory()->forAgreement($contract)->held()->create(['cheque_date' => '2026-09-01', 'amount' => 5000]);
+    Cheque::factory()->forAgreement($contract)->create(['cheque_date' => '2026-10-01', 'amount' => 5000, 'status' => 'cleared', 'cleared_on' => '2026-10-03']);
+    Cheque::factory()->forAgreement($contract)->create(['cheque_date' => '2026-10-15', 'amount' => 2000]);
+    Cheque::factory()->forAgreement($contract)->create(['cheque_date' => '2026-11-01', 'amount' => 5000]);
+    $rental = RoomRental::factory()->forRooms(($this->room)('R-2'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 3000, 'security_deposit' => 0]);
+    $rental->recordPayment(['paid_on' => '2026-10-04', 'amount' => 1000, 'purpose' => 'rent', 'method' => 'cash']);
+
+    $lease = HeadLease::factory()->create(['property_id' => $this->property->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+    Cheque::factory()->forAgreement($lease)->create(['cheque_date' => '2026-10-01', 'amount' => 2500, 'status' => 'cleared', 'cleared_on' => '2026-10-02']);
+    Cheque::factory()->forAgreement($lease)->create(['cheque_date' => '2026-10-20', 'amount' => 2500]);
+    Cheque::factory()->forAgreement($lease)->create(['cheque_date' => '2026-10-10', 'amount' => 2500, 'status' => 'cancelled']);
+    $drainage = MaintenanceContract::factory()->create(['property_id' => $this->property->id, 'service' => 'drainage', 'start_date' => '2026-06-01', 'end_date' => '2027-05-31']);
+    Cheque::factory()->forAgreement($drainage)->create(['cheque_date' => '2026-10-01', 'amount' => 600]);
+    // October's electricity bill is not entered yet, so September's stands in for it.
+    $meter = UtilityMeter::factory()->for($this->property)->create();
+    OtherPayment::factory()->paid()->create(['property_id' => $this->property->id, 'utility_meter_id' => $meter->id, 'billing_month' => '2026-09-01', 'payment_date' => '2026-09-28', 'amount' => 400]);
+    ($this->job)('2026-10-06', ['amount' => 250]);
+    ($this->job)('2026-09-20', ['amount' => 999]);
+    OtherPayment::factory()->paid()->create(['property_id' => $this->property->id, 'amount' => 50, 'payment_date' => '2026-10-08']);
+    OtherPayment::factory()->create(['property_id' => $this->property->id, 'amount' => 100, 'payment_date' => '2026-10-25', 'status' => 'pending']);
+
+    ($this->page)()->assertInertia(fn (Assert $page) => $page
+        ->where('summary.estimates.in.lines', [
+            'contractRent' => ['amount' => 7000, 'done' => 5000],
+            'shortTermRent' => ['amount' => 3000, 'done' => 1000],
+            'propertyIncome' => ['amount' => 0, 'done' => 0],
+        ])
+        ->where('summary.estimates.in.total', 10000)
+        ->where('summary.estimates.in.left', 4000)
+        ->where('summary.estimates.out.lines', [
+            'landlord' => ['count' => 2, 'amount' => 5000, 'done' => 2500],
+            'contracts' => ['count' => 1, 'amount' => 600, 'done' => 0],
+            'utilities' => ['amount' => 400, 'done' => 0, 'guessed' => 1],
+            'bills' => ['amount' => 250, 'done' => 0],
+            'others' => ['amount' => 150, 'done' => 50],
+        ])
+        ->where('summary.estimates.out.total', 6400)
+        ->where('summary.estimates.out.done', 2550)
+        ->where('summary.estimates.net', 3600)
+    );
+});
+
 test('a camp boss sees nothing of the landlord: no rent in the totals and no profit', function () {
     $lease = HeadLease::factory()->create(['property_id' => $this->property->id, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
     Cheque::factory()->forAgreement($lease)->create(['cheque_date' => '2026-10-01', 'amount' => 2500, 'status' => 'cleared', 'cleared_on' => '2026-10-02']);
@@ -589,6 +637,9 @@ test('a camp boss sees nothing of the landlord: no rent in the totals and no pro
         ->missing('summary.expenses.landlord')
         ->where('summary.expenses.total', 600)
         ->where('summary.profit', null)
+        ->missing('summary.estimates.out.lines.landlord')
+        ->where('summary.estimates.out.total', 600)
+        ->where('summary.estimates.net', null)
         ->where('summary.agreements.paid', 600)
         ->where('can.seeLandlordCheques', false)
     );
@@ -620,6 +671,52 @@ test('an admin settles the cash collected less the bills the camp boss paid out 
     // Put back to pay, a payment no longer counts as settled.
     $this->actingAs($admin)->post(route('other-payments.status', $tanker), ['status' => 'pending'])->assertSessionHasNoErrors();
     expect($tanker->fresh()->handed_over_at)->toBeNull();
+});
+
+test('an admin can take less cash than is due, leaving the rest with the camp boss until the next handover', function () {
+    $admin = User::factory()->create(['company_id' => $this->property->company_id, 'user_role_id' => UserRole::builtIn(UserRole::SUPER_ADMIN)->id]);
+    $rental = RoomRental::factory()->forRooms(($this->room)('R-6'))->create(['client_id' => ($this->client)('Gulf Crew Services')->id, 'start_date' => '2026-10-01', 'monthly_rent' => 6000]);
+    $cash = $rental->recordPayment(['paid_on' => '2026-10-05', 'amount' => 5000, 'purpose' => 'rent', 'method' => 'cash']);
+
+    $this->actingAs($admin)
+        ->post(route('properties.cash-handover.store', $this->property), ['receipts' => [$cash->id], 'received' => 5000.01])
+        ->assertSessionHasErrors('received');
+    expect($cash->fresh()->handed_over_at)->toBeNull();
+
+    $this->actingAs($admin)
+        ->post(route('properties.cash-handover.store', $this->property), ['receipts' => [$cash->id], 'kept_before' => 0, 'received' => 4000, 'note' => 'For next month'])
+        ->assertSessionHas('success', 'Cash of 4,000.00 was confirmed as received; 1,000.00 stays with the camp boss for the next expenses.');
+
+    expect($cash->fresh()->handed_over_at)->not->toBeNull()
+        ->and(CashHandover::query()->sole())
+        ->due->toEqual(5000)
+        ->received->toEqual(4000)
+        ->kept->toEqual(1000)
+        ->received_by->toBe($admin->id);
+
+    $this->actingAs($admin)->get(route('properties.payments', $this->property))->assertInertia(fn (Assert $page) => $page
+        ->where('summary.campBoss.kept', 1000)
+        ->where('summary.campBoss.toHandOver', 1000)
+        ->where('summary.cash.keptByCampBoss', 1000)
+        ->where('incoming.handovers.0.received', 4000)
+        ->where('incoming.handovers.0.note', 'For next month')
+    );
+
+    // The camp boss pays a bill out of what they kept; the next handover is what is left of it.
+    $bill = ($this->job)('2026-10-20', ['amount' => 300, 'paid_on' => '2026-10-20', 'payment_method' => 'cash']);
+
+    $this->actingAs($admin)
+        ->post(route('properties.cash-handover.store', $this->property), ['bills' => [$bill->id], 'kept_before' => 0, 'received' => 700])
+        ->assertSessionHasErrors('received');
+
+    $this->actingAs($admin)
+        ->post(route('properties.cash-handover.store', $this->property), ['bills' => [$bill->id], 'kept_before' => 1000, 'received' => 700])
+        ->assertSessionHasNoErrors();
+
+    expect(CashHandover::query()->latest('id')->first())
+        ->kept_before->toEqual(1000)
+        ->due->toEqual(700)
+        ->kept->toEqual(0);
 });
 
 test('cash an area manager takes stays with them until an admin receives it on its row, and cash an admin takes is handed over at once', function () {

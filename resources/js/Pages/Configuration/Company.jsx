@@ -172,6 +172,12 @@ function PlanCard({ plan }) {
             </CardHeader>
             <CardContent>
                 <dl className="flex flex-col gap-4 text-sm">
+                    {plan.freeUntil && (
+                        <div className="flex items-baseline justify-between gap-3">
+                            <dt className="text-muted-foreground">{t('permissions.allowance.freeMonth')}</dt>
+                            <dd className="font-medium">{t('permissions.allowance.freeUntil', { date: formatDate(plan.freeUntil) })}</dd>
+                        </div>
+                    )}
                     {plan.endsOn && (
                         <div className="flex items-baseline justify-between gap-3">
                             <dt className="text-muted-foreground">{t('permissions.features.plan.endsOn')}</dt>

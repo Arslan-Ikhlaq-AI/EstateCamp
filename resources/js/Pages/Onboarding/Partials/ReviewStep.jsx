@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { CrownIcon, PencilIcon, ShieldCheckIcon } from 'lucide-react';
 import { useState } from 'react';
 import { FieldSection } from './OnboardingFields';
-import { planPrice, planSize } from './PlanStep';
+import { freePeriod, planPrice, planSize } from './PlanStep';
 import { PersonAvatar, ROLE_ICONS } from './TeamStep';
 import TermsDialog from './TermsDialog';
 
@@ -57,7 +57,7 @@ function Details({ items }) {
 /**
  * The last step: everything entered, and the terms.
  */
-export default function ReviewStep({ form, plan, roles, logoPreview, termsVersion, onEdit }) {
+export default function ReviewStep({ form, plan, freeMonths, roles, logoPreview, termsVersion, onEdit }) {
     const { data } = form;
     const [isReadingTerms, setIsReadingTerms] = useState(false);
 
@@ -76,10 +76,15 @@ export default function ReviewStep({ form, plan, roles, logoPreview, termsVersio
                         ['Plan', plan.name],
                         ['Rooms', planSize(plan)],
                         ['Price', planPrice(plan, data.billing_cycle)],
+                        ...(freeMonths > 0 ? [['Free', `The ${freePeriod(freeMonths)}`]] : []),
                         ['VAT', 'Not included in the price'],
                     ]}
                 />
-                <p className="mt-5 rounded-xl bg-blue-50/70 p-3.5 text-sm leading-relaxed text-slate-700 ring-1 ring-brand-blue/12 ring-inset">You do not pay anything on this page. The plan runs for one {data.billing_cycle === 'yearly' ? 'year' : 'month'} from today. After that it has to be renewed before your company can sign in again.</p>
+                <p className="mt-5 rounded-xl bg-blue-50/70 p-3.5 text-sm leading-relaxed text-slate-700 ring-1 ring-brand-blue/12 ring-inset">You do not pay anything on this page.{' '}
+                    {freeMonths > 0
+                        ? `The ${freePeriod(freeMonths)} from today is free, then your paid ${data.billing_cycle === 'yearly' ? 'year' : 'month'} starts. After that it has to be renewed before your company can sign in again.`
+                        : `The plan runs for one ${data.billing_cycle === 'yearly' ? 'year' : 'month'} from today. After that it has to be renewed before your company can sign in again.`}
+                </p>
             </SummaryCard>
 
             <SummaryCard step="company" onEdit={onEdit}>

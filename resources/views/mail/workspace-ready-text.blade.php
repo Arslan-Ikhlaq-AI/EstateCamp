@@ -11,6 +11,20 @@ Email: {!! $company->email !!}
 @if ($company->phone)
 Phone number: {!! $company->phone !!}
 @endif
+@if ($plan)
+
+YOUR PLAN
+Selected plan: {!! $plan['name'] !!} ({{ $plan['billing'] }})
+Price: {{ $plan['price'] }}
+Rooms, shops & apartments: {{ $plan['units'] }}
+Starts on: {{ $plan['startsOn'] }}
+@if ($plan['freeUntil'])
+Your first month is free: {{ $plan['startsOn'] }} to {{ $plan['freeUntil'] }}
+First payment: {{ $plan['firstPayment'] }}
+@endif
+Ends on: {{ $plan['endsOn'] }}
+Your plan includes {{ $plan['endsOn'] }}. To keep signing in after that day, renew it before then by writing to {!! config('services.support.email') !!}.
+@endif
 
 SIGN-IN DETAILS
 {{ trans_choice('{1} 1 user has been created|[2,*] :count users have been created', $users->count()) }}. Sign in at {!! $company->workspaceUrl() !!}

@@ -201,7 +201,7 @@ return [
                 'view' => ['payments.overview'],
             ],
             'invoices' => [
-                'view' => ['invoices.index', 'invoices.show'],
+                'view' => ['invoices.index', 'invoices.show', 'cheques.invoice'],
                 'create' => ['contracts.invoices.store'],
                 'void' => ['invoices.void'],
             ],
@@ -291,7 +291,7 @@ return [
             ],
             'payroll' => [
                 'view' => ['payroll.index', 'payroll.proof'],
-                'manage' => ['payroll.store', 'payroll.pay-all', 'payroll.update', 'payroll.pay', 'payroll.unpay'],
+                'manage' => ['payroll.store', 'payroll.pay-all', 'payroll.update', 'payroll.pay', 'payroll.unpay', 'payroll.bonus.destroy'],
             ],
         ],
 

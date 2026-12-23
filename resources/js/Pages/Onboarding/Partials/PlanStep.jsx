@@ -1,7 +1,7 @@
 import { FieldError } from '@/components/ui/field';
 import { fieldId } from '@/lib/onboarding';
 import { cn } from '@/lib/utils';
-import { Building2Icon, CheckIcon, CrownIcon, HouseIcon, HotelIcon, MessagesSquareIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
+import { Building2Icon, CheckIcon, CrownIcon, GiftIcon, HouseIcon, HotelIcon, MessagesSquareIcon, SparklesIcon, UsersRoundIcon } from 'lucide-react';
 
 const number = (value) => value.toLocaleString('en-US');
 
@@ -12,6 +12,9 @@ export const planSize = (plan) => (plan.units === null ? 'Any number of rooms' :
 
 /** What is paid each time, paid yearly or monthly. */
 export const planPrice = (plan, billingCycle) => (billingCycle === 'yearly' ? `${dirhams(plan.yearly.now)} a year` : `${dirhams(plan.monthly.now)} a month`);
+
+/** The free months every plan starts with, in words: "first month" or "first 2 months". */
+export const freePeriod = (freeMonths) => (freeMonths === 1 ? 'first month' : `first ${freeMonths} months`);
 
 /** The most of what comes with a plan, beside its rooms. */
 const planParts = (plan) => [
@@ -58,7 +61,7 @@ const PLAN_LOOKS = [
  * One plan to choose, as a full-width card washed in its colour: its name,
  * how many rooms it is for and what comes with it, then what it costs.
  */
-function PlanOption({ plan, look, isChosen, isYearly, onChoose }) {
+function PlanOption({ plan, look, isChosen, isYearly, freeMonths, onChoose }) {
     const price = isYearly ? plan.yearly.perMonth : plan.monthly.now;
     const { icon: Icon } = look;
 
@@ -93,6 +96,12 @@ function PlanOption({ plan, look, isChosen, isYearly, onChoose }) {
                 </span>
 
                 <span className="flex shrink-0 flex-col gap-1 tabular-nums sm:items-end lg:max-xl:items-start">
+                    {freeMonths > 0 && (
+                        <span className="mb-1 inline-flex items-center gap-1 self-start rounded-full bg-linear-to-r sm:self-auto from-amber-50 to-yellow-50 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-300/70">
+                            <GiftIcon className="size-3.5" aria-hidden="true" />
+                            {freeMonths === 1 ? 'First month free' : `First ${freeMonths} months free`}
+                        </span>
+                    )}
                     <span className="flex items-baseline gap-1.5">
                         <span className="font-display text-[1.5rem] leading-none font-extrabold tracking-[-0.035em] whitespace-nowrap text-heading">{dirhams(price)}</span>
                         <span className="text-sm font-medium text-slate-600">a month</span>
@@ -123,7 +132,7 @@ function PlanOption({ plan, look, isChosen, isYearly, onChoose }) {
  * The first step: the plan and how it is paid. It opens on the plan chosen
  * on the website, and any other can be chosen here.
  */
-export default function PlanStep({ form, plans, offer }) {
+export default function PlanStep({ form, plans, offer, freeMonths }) {
     const { data, errors } = form;
 
     const choose = (field, value) => {
@@ -134,12 +143,20 @@ export default function PlanStep({ form, plans, offer }) {
 
     return (
         <div className="flex flex-col gap-5">
+            {freeMonths > 0 && (
+                <p className="flex items-center gap-3 rounded-2xl bg-linear-to-r from-[#fdeebd] to-amber-50 p-3.5 text-[0.9375rem] font-semibold text-amber-950 ring-1 ring-amber-300/70 rtl:bg-linear-to-l">
+                    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-white shadow-md shadow-amber-500/30">
+                        <GiftIcon className="size-[1.125rem]" />
+                    </span>
+                    Every plan is free for the {freePeriod(freeMonths)}. You pay only after that.
+                </p>
+            )}
             <BillingChoice value={data.billing_cycle} offer={offer} onChange={(value) => choose('billing_cycle', value)} />
 
             <fieldset className="flex flex-col gap-3.5">
                 <legend className="sr-only">Plan</legend>
                 {plans.map((plan, index) => (
-                    <PlanOption key={plan.key} look={PLAN_LOOKS[index % PLAN_LOOKS.length]} plan={plan} isChosen={plan.key === data.plan} isYearly={data.billing_cycle === 'yearly'} onChoose={() => choose('plan', plan.key)} />
+                    <PlanOption key={plan.key} look={PLAN_LOOKS[index % PLAN_LOOKS.length]} plan={plan} isChosen={plan.key === data.plan} isYearly={data.billing_cycle === 'yearly'} freeMonths={freeMonths} onChoose={() => choose('plan', plan.key)} />
                 ))}
             </fieldset>
             {(errors.plan || errors.billing_cycle) && <FieldError>{errors.plan ?? errors.billing_cycle}</FieldError>}

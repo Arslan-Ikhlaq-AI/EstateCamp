@@ -4,11 +4,15 @@ import LanguageMenu from '@/Components/LanguageMenu';
 import NotificationsMenu from '@/Components/NotificationsMenu';
 import PageVideoButton from '@/Components/PageVideoButton';
 import QuickCreateMenu from '@/Components/QuickCreateMenu';
+import ScoutMark from '@/Components/ScoutMark';
 import ThemeMenu from '@/Components/ThemeMenu';
 import UserMenu from '@/Components/UserMenu';
+import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import { useCan } from '@/hooks/use-can';
 import { useTranslation } from '@/hooks/use-translation';
+import { SCOUT_TAB } from '@/lib/scout';
 import { PanelLeftCloseIcon, PanelLeftOpenIcon } from 'lucide-react';
 
 /**
@@ -31,8 +35,30 @@ function SidebarToggle() {
 }
 
 /**
+ * The way to ECScout, the AI assistant, from any page: its star in the icon
+ * pill, for those who may use it. ECScout opens in its own tab, the same one
+ * the dashboard's box uses.
+ */
+function ScoutButton() {
+    const { t } = useTranslation();
+    const can = useCan();
+
+    if (!can('assistant.view')) {
+        return null;
+    }
+
+    const label = `${t('assistant.ask')} ${t('assistant.opensNewTab')}`;
+
+    return (
+        <Button variant="ghost" size="icon" nativeButton={false} aria-label={label} title={t('assistant.ask')} render={<a href={route('assistant')} target={SCOUT_TAB} />}>
+            <ScoutMark className="size-6 rounded-full" />
+        </Button>
+    );
+}
+
+/**
  * The bar above every app page: the sidebar toggle and where you are on the
- * left; search, the Create menu, the page's video, language, theme,
+ * left; search, the Create menu, ECScout, the page's video, language, theme,
  * notifications and the account on the right.
  */
 export default function AppHeader() {
@@ -52,6 +78,7 @@ export default function AppHeader() {
                 <CommandMenu />
                 <QuickCreateMenu />
                 <div className="flex items-center gap-0.5 rounded-full bg-muted/70 p-0.5 ring-1 ring-border/60 sm:ms-1 [&_[data-slot=button]]:rounded-full [&_[data-slot=button]]:hover:bg-surface [&_[data-slot=button]]:hover:shadow-xs [&_[data-slot=button][aria-expanded=true]]:bg-surface">
+                    <ScoutButton />
                     <PageVideoButton />
                     <LanguageMenu />
                     {/* On phones the theme is chosen on the settings page, which leaves room for the rest. */}

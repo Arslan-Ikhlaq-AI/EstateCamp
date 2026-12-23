@@ -35,8 +35,8 @@ use Inertia\Response;
  * out at the property is paid by the camp boss out of the cash collected,
  * so it comes off what is handed over.
  *
- * Under both, the period in short: the camp boss's cash, and what came in,
- * went out and was left over. Each section is read as the side menu's
+ * Under both, the period in short: what it was expected to bring in and
+ * take out, the camp boss's cash, and what came in, went out and was left over. Each section is read as the side menu's
  * payments pages read it (ReadsPropertyPayments), so they agree.
  */
 class PropertyPaymentController extends Controller
@@ -133,6 +133,7 @@ class PropertyPaymentController extends Controller
                 'propertyExpenses' => $expenses['summary'],
                 // A camp boss sees none of the landlord's side: no rent in the totals and no profit.
                 ...$this->periodTotals($property, $from, $to, withLandlord: ! $user->isCampBoss()),
+                'estimates' => $this->periodEstimates($property, $from, $to, withLandlord: ! $user->isCampBoss()),
             ],
             'can' => [
                 'confirmCash' => $user->can('property_payments.confirm_cash'),

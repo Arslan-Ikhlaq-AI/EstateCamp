@@ -9,6 +9,7 @@ use App\Http\Controllers\OtherPaymentController;
 use App\Http\Controllers\PropertyIncomeController;
 use App\Http\Controllers\RentalPaymentController;
 use App\Http\Controllers\UtilityBillController;
+use App\Models\CashHandover;
 use App\Models\Cheque;
 use App\Models\Contract;
 use App\Models\HeadLease;
@@ -49,7 +50,7 @@ use WeakMap;
  */
 trait ReadsPropertyPayments
 {
-    use CountsExtraPayments, ReadsUnitHoldings;
+    use CountsExtraPayments, ReadsMonthlyRent, ReadsUnitHoldings;
 
     /**
      * Cheques waiting to be cashed: expected, in the company's hands or at
@@ -137,7 +138,8 @@ trait ReadsPropertyPayments
     /**
      * What the short-term rentals still owe, to collect in cash, by
      * transfer or by cheque, and the cash taken, with the camp boss until an
-     * admin confirms receiving it.
+     * admin confirms receiving it; the handovers confirmed in the period,
+     * and what the camp boss kept from the latest one.
      *
      * @return array{lists: array<string, list<array<string, mixed>>>, summary: array<string, mixed>}
      */
@@ -151,8 +153,10 @@ trait ReadsPropertyPayments
             'lists' => [
                 'rentals' => $rentals->all(),
                 'cashReceipts' => $this->receiptDetails($cashReceipts),
+                'handovers' => $this->handoversIn($property, $from, $to),
             ],
             'summary' => [
+                'keptByCampBoss' => CashHandover::keptAt($property),
                 'collected' => $this->figure($cashInPeriod),
                 'handedOver' => $this->figure($cashInPeriod->filter(fn (RentalPayment $receipt) => ! $receipt->awaitsHandover())),
                 'withCampBoss' => $this->figure($cashReceipts->filter(fn (RentalPayment $receipt) => $receipt->awaitsHandover() && $receipt->isCampBossCash())),
@@ -348,13 +352,151 @@ trait ReadsPropertyPayments
         }
 
         return [
-            'campBoss' => $this->campBossCash($this->campBossReceipts($cashReceipts)->toBase()->concat($this->cashIncomes($incomes)), $this->cashSpent($property, $from, $to), $from),
+            'campBoss' => $this->campBossCash($property, $this->campBossReceipts($cashReceipts)->toBase()->concat($this->cashIncomes($incomes)), $this->cashSpent($property, $from, $to), $from),
             'income' => [...$income, 'total' => round(array_sum($income), 2), 'notVerified' => round((float) $this->unverified($bankReceipts)->sum('amount'), 2)],
             'expenses' => [...$spent, 'total' => round(array_sum($spent), 2)],
             'profit' => $profit,
             'toPay' => round($agreements->sum('due') + (float) $this->unpaidBills($property, $from, $to)->sum('amount') + (float) $expenses->where('status', 'pending')->sum('amount'), 2),
             'paidOut' => round(array_sum($spent), 2),
         ];
+    }
+
+    /**
+     * What the period is expected to bring in and take out, whenever it is
+     * paid: the estimate to hold the period's actual money against. In: the
+     * contracts' rent cheques dated in it (this property's part, as the
+     * property list's estimated rent), the short-term rent charged in it and
+     * the property's own income. Out: the head lease and maintenance
+     * contract cheques dated in it, each meter's bill for each of its months
+     * (a bill not entered yet guessed from the meter's last one), the
+     * maintenance bills of work done in it and the expenses dated in it.
+     * Each line has how much of it is already done (received or paid).
+     * Without `$withLandlord` (for a camp boss) the landlord's rent and the
+     * net are left out.
+     *
+     * @return array{in: array<string, mixed>, out: array<string, mixed>, net: ?float}
+     */
+    protected function periodEstimates(Property $property, CarbonImmutable $from, CarbonImmutable $to, bool $withLandlord = true): array
+    {
+        $line = fn (float $amount, float $done, array $more = []): array => [...$more, 'amount' => round($amount, 2), 'done' => round(min($done, $amount), 2)];
+        $rent = $this->rentDueBetween($property->company, [$property->id], $from, $to);
+        $incomes = $this->incomesInPeriod($this->incomesHere($property, $from, $to), $from);
+        $agreementCheques = $this->agreementChequesDue($property, $from, $to);
+        $isDone = fn (Cheque $cheque): bool => $cheque->status === 'cleared' || $cheque->settled_by !== null;
+        $chequesOf = fn (string $type) => $agreementCheques->filter(fn (Cheque $cheque) => $cheque->chequeable_type === (new $type)->getMorphClass());
+        $chequeLine = fn (Collection $cheques) => $line((float) $cheques->sum('amount'), (float) $cheques->filter($isDone)->sum('amount'), ['count' => $cheques->count()]);
+        $bills = MaintenanceJob::query()
+            ->where('property_id', $property->id)
+            ->where('amount', '>', 0)
+            ->whereBetween(DB::raw('coalesce(completed_on, reported_on)'), [$from->toDateString(), $to->toDateString()])
+            ->get(['id', 'amount', 'paid_on']);
+        $expenses = OtherPayment::query()
+            ->where('property_id', $property->id)
+            ->whereNull('utility_meter_id')
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('payment_date', '>=', $from)
+            ->whereDate('payment_date', '<=', $to)
+            ->get(['id', 'amount', 'status']);
+
+        $in = [
+            'contractRent' => $line((float) $rent->where('kind', 'contract')->sum('amount'), (float) $rent->where('kind', 'contract')->sum('received')),
+            'shortTermRent' => $line((float) $rent->where('kind', 'rental')->sum('amount'), (float) $rent->where('kind', 'rental')->sum('received')),
+            'propertyIncome' => $line((float) $incomes->sum('amount'), (float) $incomes->sum('amount')),
+        ];
+        $out = [
+            ...($withLandlord ? ['landlord' => $chequeLine($chequesOf(HeadLease::class))] : []),
+            'contracts' => $chequeLine($chequesOf(MaintenanceContract::class)),
+            'utilities' => $this->utilitiesExpected($property, $from, $to),
+            'bills' => $line((float) $bills->sum('amount'), (float) $bills->filter(fn (MaintenanceJob $job) => $job->isPaid())->sum('amount')),
+            'others' => $line((float) $expenses->sum('amount'), (float) $expenses->filter(fn (OtherPayment $payment) => $payment->isPaid())->sum('amount')),
+        ];
+        $side = fn (array $lines): array => [
+            'lines' => $lines,
+            'total' => round(array_sum(array_column($lines, 'amount')), 2),
+            'done' => round(array_sum(array_column($lines, 'done')), 2),
+            'left' => round(array_sum(array_column($lines, 'amount')) - array_sum(array_column($lines, 'done')), 2),
+        ];
+        $in = $side($in);
+        $out = $side($out);
+
+        return ['in' => $in, 'out' => $out, 'net' => $withLandlord ? round($in['total'] - $out['total'], 2) : null];
+    }
+
+    /**
+     * The cheques the company pays under the property's head leases (not
+     * drafts) and maintenance contracts that are dated in the period, for
+     * rent rather than a deposit. Those cancelled or handed back are no
+     * longer due, unless settled another way, and a bounced one replaced
+     * counts through its replacement.
+     *
+     * @return Collection<int, Cheque>
+     */
+    private function agreementChequesDue(Property $property, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        return Cheque::query()
+            ->where('company_id', $property->company_id)
+            ->where('direction', 'issued')
+            ->where('purpose', 'rent')
+            ->whereDate('cheque_date', '>=', $from)
+            ->whereDate('cheque_date', '<=', $to)
+            ->whereHasMorph('chequeable', [HeadLease::class, MaintenanceContract::class], fn (Builder $agreement, string $type) => $type === HeadLease::class
+                ? $agreement->where('property_id', $property->id)->where('status', '!=', 'draft')
+                : $agreement->where('property_id', $property->id))
+            ->where(fn (Builder $query) => $query->whereNotIn('status', ['cancelled', 'returned'])->orWhereNotNull('settled_by'))
+            ->whereDoesntHave('replacement')
+            ->get(['id', 'chequeable_type', 'chequeable_id', 'amount', 'status', 'settled_by']);
+    }
+
+    /**
+     * Each electricity and water meter's bill for every month of the
+     * period: the bill entered, or else the meter's last bill as a guess
+     * (`guessed` counts those), nothing for a meter never billed.
+     *
+     * @return array{amount: float, done: float, guessed: int}
+     */
+    private function utilitiesExpected(Property $property, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $meters = $property->utilityMeters()->get(['id']);
+        $months = collect();
+
+        for ($month = $from->startOfMonth(); $month->lte($to); $month = $month->addMonth()) {
+            $months->push($month->format('Y-m'));
+        }
+
+        if ($meters->isEmpty()) {
+            return ['amount' => 0.0, 'done' => 0.0, 'guessed' => 0];
+        }
+
+        $bills = OtherPayment::query()
+            ->whereIn('utility_meter_id', $meters->pluck('id'))
+            ->where('status', '!=', 'cancelled')
+            ->whereDate('billing_month', '<=', $to)
+            ->orderBy('billing_month')
+            ->get(['id', 'utility_meter_id', 'billing_month', 'amount', 'status'])
+            ->groupBy('utility_meter_id');
+        $amount = 0.0;
+        $done = 0.0;
+        $guessed = 0;
+
+        foreach ($meters as $meter) {
+            /** @var Collection<int, OtherPayment> $meterBills */
+            $meterBills = $bills->get($meter->id, collect());
+
+            foreach ($months as $month) {
+                $bill = $meterBills->first(fn (OtherPayment $bill) => $bill->billing_month->format('Y-m') === $month);
+                $last = $meterBills->last(fn (OtherPayment $bill) => $bill->billing_month->format('Y-m') < $month);
+
+                if ($bill !== null) {
+                    $amount += (float) $bill->amount;
+                    $done += $bill->isPaid() ? (float) $bill->amount : 0.0;
+                } elseif ($last !== null) {
+                    $amount += (float) $last->amount;
+                    $guessed++;
+                }
+            }
+        }
+
+        return ['amount' => round($amount, 2), 'done' => round($done, 2), 'guessed' => $guessed];
     }
 
     /**
@@ -394,7 +536,10 @@ trait ReadsPropertyPayments
      * in one handover: rent and property income taken, and bills and
      * expenses paid out of it.
      *
-     * @return array{receipts: list<array<string, mixed>>, incomes: list<array<string, mixed>>, bills: list<array<string, mixed>>, others: list<array<string, mixed>>}
+     * With them, what the camp boss kept from the last handover, due in
+     * this one.
+     *
+     * @return array{receipts: list<array<string, mixed>>, incomes: list<array<string, mixed>>, bills: list<array<string, mixed>>, others: list<array<string, mixed>>, kept: float}
      */
     protected function handoverItems(Property $property, CarbonImmutable $from, CarbonImmutable $to): array
     {
@@ -402,6 +547,7 @@ trait ReadsPropertyPayments
         [$cashBills] = $this->paidBillsByMethod($property, $from, $to);
 
         return [
+            'kept' => CashHandover::keptAt($property),
             'receipts' => $this->receiptDetails($this->campBossReceipts($cashReceipts)),
             'incomes' => $this->incomeDetails($this->incomesHere($property, $from, $to)),
             'bills' => $this->billDetails($cashBills),
@@ -697,15 +843,18 @@ trait ReadsPropertyPayments
      * The camp boss's cash over the period: what was collected (rent and
      * property income) and what was paid out of it, what was already settled with an admin, and what is
      * brought forward from before, still to settle. What is left to hand
-     * over is everything not settled yet, less what was spent; below
+     * over is everything not settled yet, less what was spent, with what the
+     * camp boss kept from the last handover (`kept`, on `keptOn`); below
      * nothing, the company owes the camp boss.
      *
      * @param  Collection<int, RentalPayment|PropertyIncome>  $receipts
      * @param  Collection<int, MaintenanceJob|OtherPayment>  $spent
-     * @return array{received: float, spent: float, settled: float, broughtForward: float, toHandOver: float}
+     * @return array{received: float, spent: float, settled: float, broughtForward: float, kept: float, keptOn: string|null, toHandOver: float}
      */
-    private function campBossCash(Collection $receipts, Collection $spent, CarbonImmutable $from): array
+    private function campBossCash(Property $property, Collection $receipts, Collection $spent, CarbonImmutable $from): array
     {
+        $lastHandover = CashHandover::latestAt($property);
+        $kept = (float) ($lastHandover?->kept ?? 0);
         $isEarlier = fn (RentalPayment|PropertyIncome|MaintenanceJob|OtherPayment $item) => self::paidOn($item)->lt($from);
         $total = fn (Collection $items) => (float) $items->sum('amount');
         [$receiptsBefore, $receiptsInPeriod] = $receipts->partition($isEarlier);
@@ -717,8 +866,30 @@ trait ReadsPropertyPayments
             'spent' => round($total($spentInPeriod), 2),
             'settled' => round($total($receiptsInPeriod->reject($waiting)) - $total($spentInPeriod->reject($waiting)), 2),
             'broughtForward' => round($total($receiptsBefore) - $total($spentBefore), 2),
-            'toHandOver' => round($total($receipts->filter($waiting)) - $total($spent->filter($waiting)), 2),
+            'kept' => $kept,
+            'keptOn' => $kept !== 0.0 ? $lastHandover->created_at?->toDateString() : null,
+            'toHandOver' => round($total($receipts->filter($waiting)) - $total($spent->filter($waiting)) + $kept, 2),
         ];
+    }
+
+    /**
+     * The camp boss's cash handovers at `$property` confirmed in the
+     * period, latest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function handoversIn(Property $property, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        return CashHandover::query()
+            ->where('company_id', $property->company_id)
+            ->where('property_id', $property->id)
+            ->whereDate('created_at', '>=', $from->toDateString())
+            ->whereDate('created_at', '<=', $to->toDateString())
+            ->with('receivedBy:id,name')
+            ->latest('id')
+            ->get()
+            ->map(fn (CashHandover $handover) => $handover->details())
+            ->all();
     }
 
     /**

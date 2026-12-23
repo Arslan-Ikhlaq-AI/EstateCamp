@@ -99,7 +99,7 @@ export default function Index({ company, filters, period, facets, summary, perio
 
             <PageHeader breadcrumbs={[{ label: t('nav.payments') }, { label: title }]} title={title} count={cheques?.total} description={t('leasing.cheques.description')} />
 
-            <FlashMessages errorKeys={['action', 'cheque_number', 'date']} />
+            <FlashMessages errorKeys={['action', 'cheque_number', 'date', 'invoice']} />
 
             {company === null ? (
                 <NoCompany icon={WalletCardsIcon} />

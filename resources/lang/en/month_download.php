@@ -207,6 +207,7 @@ return [
         'basic_salary' => 'Basic salary',
         'bill_month' => 'Bill for',
         'block' => 'Block',
+        'bonuses' => 'Bonuses',
         'bounce_reason' => 'Why it bounced',
         'bounced_on' => 'Bounced on',
         'check_in' => 'In',

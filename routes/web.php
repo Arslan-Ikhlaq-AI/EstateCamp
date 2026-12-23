@@ -155,6 +155,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::put('payroll/{salaryPayment}', [PayrollController::class, 'update'])->whereNumber('salaryPayment')->name('payroll.update');
     Route::post('payroll/{salaryPayment}/pay', [PayrollController::class, 'pay'])->whereNumber('salaryPayment')->name('payroll.pay');
     Route::post('payroll/{salaryPayment}/unpay', [PayrollController::class, 'unpay'])->whereNumber('salaryPayment')->name('payroll.unpay');
+    Route::delete('payroll/{salaryPayment}/payouts/{salaryPayout}/bonus', [PayrollController::class, 'removeBonus'])->whereNumber(['salaryPayment', 'salaryPayout'])->name('payroll.bonus.destroy');
 
     // Leave: staff requests to approve as paid or unpaid, and leave given without one.
     Route::controller(StaffLeaveController::class)->group(function () {
@@ -294,6 +295,7 @@ Route::middleware(['auth', 'verified', 'permission'])->group(function () {
     Route::get('cheques/{cheque}/settlement-proof', [ChequeController::class, 'settlementProof'])->name('cheques.settlement-proof');
     Route::post('cheques/{cheque}/reopen', [ChequeController::class, 'reopen'])->name('cheques.reopen');
     Route::post('cheques/{cheque}/replace', [ChequeController::class, 'replace'])->name('cheques.replace');
+    Route::get('cheques/{cheque}/invoice', [ChequeController::class, 'invoice'])->name('cheques.invoice');
     Route::get('cheques/{cheque}/images/pdf', [ChequeController::class, 'imagesPdf'])->name('cheques.images-pdf');
     Route::get('cheques/{cheque}/images/{side}', [ChequeController::class, 'image'])->whereIn('side', ['front', 'back'])->name('cheques.image');
 

@@ -108,6 +108,7 @@ return [
         'other_payments' => ['group' => 'expenses', 'dates' => ['payment_date', 'billing_month'], 'same' => ['property_id', 'title', 'amount'], 'number' => ['payment_number'], 'files' => ['receipt_path' => $private('other-payments')]],
         'payments' => ['group' => 'payments', 'dates' => ['received_on'], 'with' => ['contract_id'], 'same' => ['client_id', 'received_on', 'amount'], 'number' => ['payment_number']],
         'rental_payments' => ['group' => 'payments', 'dates' => ['paid_on', 'voided_on'], 'with' => ['room_rental_id'], 'same' => ['room_rental_id', 'paid_on', 'amount', 'purpose'], 'number' => ['receipt_number'], 'files' => ['proof_image_path' => $private('rental-payments')]],
+        'cash_handovers' => ['group' => 'payments', 'all' => true, 'same' => ['property_id', 'due', 'received']],
         'settlements' => ['group' => 'extra_payments', 'dates' => ['settled_on'], 'with' => ['settleable'], 'same' => ['settleable_type', 'settleable_id', 'type', 'amount'], 'files' => ['front_image_path' => $private('settlements'), 'back_image_path' => $private('settlements')]],
         'invoices' => ['group' => 'invoices', 'dates' => ['issue_date'], 'with' => ['contract_id', 'billable'], 'same' => ['client_id', 'kind', 'period_start', 'total'], 'number' => ['invoice_number']],
         'invoice_items' => ['with' => ['invoice_id'], 'set' => 'invoice_id', 'loose' => ['contract_line_id'], 'same' => ['invoice_id', 'description', 'amount']],

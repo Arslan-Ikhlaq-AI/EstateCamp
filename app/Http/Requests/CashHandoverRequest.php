@@ -16,7 +16,13 @@ use Illuminate\Support\Facades\Gate;
  * An admin settling the cash the camp boss handles at a property: the cash
  * collected (`receipts`, and property income in `incomes`) less the maintenance bills (`bills`) and one-off
  * payments (`others`) paid out of it, as on screen, so nothing taken or
- * spent since the page was opened is settled unseen.
+ * spent since the page was opened is settled unseen. With what the camp
+ * boss kept from the last handover, that is what is due; `received` is the
+ * cash the admin actually takes (or, when the company owes the camp boss,
+ * pays them), all of it when left out, and the rest stays with the camp
+ * boss. `kept_before` is what
+ * the screen showed as kept, so a handover confirmed meanwhile is not
+ * counted twice.
  */
 class CashHandoverRequest extends CompanyScopedRequest
 {
@@ -38,7 +44,7 @@ class CashHandoverRequest extends CompanyScopedRequest
     public function rules(): array
     {
         return [
-            'receipts' => ['required_without_all:incomes,bills,others', 'array'],
+            'receipts' => ['array'],
             'receipts.*' => ['integer', 'distinct'],
             'incomes' => ['array'],
             'incomes.*' => ['integer', 'distinct'],
@@ -46,6 +52,9 @@ class CashHandoverRequest extends CompanyScopedRequest
             'bills.*' => ['integer', 'distinct'],
             'others' => ['array'],
             'others.*' => ['integer', 'distinct'],
+            'kept_before' => ['nullable', 'numeric'],
+            'received' => ['nullable', 'numeric', 'min:0', 'max:9999999999'],
+            'note' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -132,6 +141,6 @@ class CashHandoverRequest extends CompanyScopedRequest
      */
     public function messages(): array
     {
-        return ['receipts.required_without_all' => 'Choose the cash to confirm.'];
+        return ['received.min' => 'The cash received cannot be below nothing.'];
     }
 }

@@ -3,17 +3,19 @@ import { SectionCard } from '@/Components/DetailCards';
 import FlashMessages from '@/Components/FlashMessages';
 import { InvoiceStatusBadge, PaymentStatusBadge } from '@/Components/LeasingBadges';
 import PageHeader from '@/Components/PageHeader';
+import PrintableDocument from '@/Components/PrintableDocument';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useCan } from '@/hooks/use-can';
 import { useLeasingFormat } from '@/hooks/use-leasing-format';
 import { useTranslation } from '@/hooks/use-translation';
+import { downloadDocumentPdf } from '@/lib/document-pdf';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { BanIcon, ReceiptIcon } from 'lucide-react';
-import { useState } from 'react';
+import { BanIcon, FileDownIcon, PrinterIcon, ReceiptIcon } from 'lucide-react';
+import { useRef, useState } from 'react';
 
 function VoidDialog({ invoice, open, onOpenChange }) {
     const { t } = useTranslation();
@@ -54,82 +56,100 @@ export default function Show({ invoice, items, allocations, company, currency })
     const isOpen = invoice.status !== 'void' && invoice.balance > 0;
     const isForContract = invoice.kind === 'contract';
     const billTo = invoice.client?.name ?? invoice.billTo;
+    const documentTitle = company.tax_registration_number && invoice.vatAmount > 0 ? t('leasing.invoices.show.taxDocumentTitle') : t('leasing.invoices.show.documentTitle');
+    const documentRef = useRef(null);
+    const [isDownloading, setIsDownloading] = useState(false);
+    const [downloadFailed, setDownloadFailed] = useState(false);
+
+    const download = async () => {
+        setIsDownloading(true);
+        setDownloadFailed(false);
+
+        try {
+            await downloadDocumentPdf(documentRef.current, { title: `${documentTitle} ${invoice.number}`, fileName: `${invoice.number}.pdf` });
+        } catch {
+            setDownloadFailed(true);
+        } finally {
+            setIsDownloading(false);
+        }
+    };
 
     return (
         <DashboardLayout>
             <Head title={invoice.number} />
 
-            <PageHeader
-                breadcrumbs={[{ label: t('nav.payments') }, { label: t('leasing.invoices.title'), href: route('invoices.index') }, { label: invoice.number }]}
-                title={invoice.number}
-                badge={<InvoiceStatusBadge status={invoice.status} isOverdue={invoice.isOverdue} />}
-                description={
-                    <span>
-                        {invoice.client ? (
-                            <Link href={route('clients.show', invoice.client.id)} className="underline-offset-4 hover:text-brand-ink hover:underline" dir="auto">
-                                {invoice.client.name}
-                            </Link>
-                        ) : (
-                            billTo && <span dir="auto">{billTo}</span>
-                        )}
-                        {billTo && ' · '}
-                        {t(`leasing.invoices.kinds.${invoice.kind}`)}
-                        {invoice.source && ' · '}
-                        {invoice.source?.href ? (
-                            <Link href={invoice.source.href} className="underline-offset-4 hover:text-brand-ink hover:underline">
-                                {invoice.source.number}
-                            </Link>
-                        ) : (
-                            invoice.source?.number
-                        )}
-                    </span>
-                }
-                actions={
-                    <>
-                        {invoice.canVoid && can('invoices.void') && (
-                            <Button variant="outline" onClick={() => setIsVoiding(true)}>
-                                <BanIcon data-icon="inline-start" />
-                                {t('leasing.invoices.void.button')}
+            <div className="print:hidden">
+                <PageHeader
+                    breadcrumbs={[{ label: t('nav.payments') }, { label: t('leasing.invoices.title'), href: route('invoices.index') }, { label: invoice.number }]}
+                    title={invoice.number}
+                    badge={<InvoiceStatusBadge status={invoice.status} isOverdue={invoice.isOverdue} />}
+                    description={
+                        <span>
+                            {invoice.client ? (
+                                <Link href={route('clients.show', invoice.client.id)} className="underline-offset-4 hover:text-brand-ink hover:underline" dir="auto">
+                                    {invoice.client.name}
+                                </Link>
+                            ) : (
+                                billTo && <span dir="auto">{billTo}</span>
+                            )}
+                            {billTo && ' · '}
+                            {t(`leasing.invoices.kinds.${invoice.kind}`)}
+                            {invoice.source && ' · '}
+                            {invoice.source?.href ? (
+                                <Link href={invoice.source.href} className="underline-offset-4 hover:text-brand-ink hover:underline">
+                                    {invoice.source.number}
+                                </Link>
+                            ) : (
+                                invoice.source?.number
+                            )}
+                        </span>
+                    }
+                    actions={
+                        <>
+                            {invoice.canVoid && can('invoices.void') && (
+                                <Button variant="outline" onClick={() => setIsVoiding(true)}>
+                                    <BanIcon data-icon="inline-start" />
+                                    {t('leasing.invoices.void.button')}
+                                </Button>
+                            )}
+                            {isForContract && isOpen && can('payments_received.create') && (
+                                <Button variant="outline" nativeButton={false} render={<Link href={route('payments.create', { client: invoice.client.id, invoice: invoice.id })} />}>
+                                    <ReceiptIcon data-icon="inline-start" />
+                                    {t('leasing.payments.add')}
+                                </Button>
+                            )}
+                            <Button variant="outline" onClick={download} disabled={isDownloading}>
+                                {isDownloading ? <Spinner data-icon="inline-start" /> : <FileDownIcon data-icon="inline-start" />}
+                                {isDownloading ? t('leasing.invoices.show.downloading') : t('leasing.invoices.show.download')}
                             </Button>
-                        )}
-                        {isForContract && isOpen && can('payments_received.create') && (
-                            <Button nativeButton={false} render={<Link href={route('payments.create', { client: invoice.client.id, invoice: invoice.id })} />}>
-                                <ReceiptIcon data-icon="inline-start" />
-                                {t('leasing.payments.add')}
+                            <Button onClick={() => window.print()}>
+                                <PrinterIcon data-icon="inline-start" />
+                                {t('finance.documents.print')}
                             </Button>
-                        )}
-                    </>
-                }
-            />
+                        </>
+                    }
+                />
+            </div>
 
-            <FlashMessages errorKeys={['invoice']} />
+            <div className="flex flex-col gap-6 print:hidden">
+                <FlashMessages errorKeys={['invoice']} />
+                {downloadFailed && <p className="max-w-4xl rounded-lg bg-destructive/[0.07] px-4 py-2.5 text-sm text-destructive ring-1 ring-destructive/20">{t('leasing.invoices.show.downloadFailed')}</p>}
+            </div>
 
-            <div className="flex max-w-4xl flex-col gap-6">
-                <Card>
-                    <CardContent className="flex flex-col gap-6">
-                        <div className="flex flex-col justify-between gap-6 sm:flex-row">
-                            <div className="flex flex-col gap-1 text-sm">
-                                {company.logo_url && <img src={company.logo_url} alt="" className="mb-2 h-10 w-auto self-start" />}
-                                <span className="font-semibold">{company.legal_name ?? company.name}</span>
-                                {[company.address_line_1, company.address_line_2, company.city].filter(Boolean).map((line) => (
-                                    <span key={line} className="text-muted-foreground">
-                                        {line}
-                                    </span>
-                                ))}
-                                {company.tax_registration_number && <span className="text-muted-foreground">{t('leasing.invoices.show.trn', { number: company.tax_registration_number })}</span>}
-                            </div>
-                            <div className="flex flex-col gap-1 text-sm sm:text-end">
-                                <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('leasing.invoices.show.billTo')}</span>
-                                <span className="font-semibold" dir="auto">{billTo ?? '—'}</span>
-                                {invoice.client?.address && <span className="text-muted-foreground">{invoice.client.address}</span>}
-                                {invoice.client?.email && <span className="text-muted-foreground">{invoice.client.email}</span>}
-                                {invoice.client?.tax_registration_number && (
-                                    <span className="text-muted-foreground">{t('leasing.invoices.show.trn', { number: invoice.client.tax_registration_number })}</span>
-                                )}
-                            </div>
+            <div className="flex max-w-4xl flex-col gap-6 print:max-w-none">
+                <div ref={documentRef}>
+                    <PrintableDocument company={company} title={documentTitle} number={invoice.number} date={formatDate(invoice.issueDate)} isVoid={invoice.status === 'void'}>
+                        <div className="flex flex-col gap-1 text-sm">
+                            <span className="text-xs tracking-wide text-muted-foreground uppercase">{t('leasing.invoices.show.billTo')}</span>
+                            <span className="text-base font-semibold" dir="auto">{billTo ?? '—'}</span>
+                            {invoice.client?.address && <span className="text-muted-foreground">{invoice.client.address}</span>}
+                            {invoice.client?.email && <span className="text-muted-foreground">{invoice.client.email}</span>}
+                            {invoice.client?.tax_registration_number && (
+                                <span className="text-muted-foreground">{t('leasing.invoices.show.trn', { number: invoice.client.tax_registration_number })}</span>
+                            )}
                         </div>
 
-                        <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted/50 p-4 text-sm sm:grid-cols-4">
+                        <dl className="grid grid-cols-2 gap-4 rounded-lg bg-muted/50 p-4 text-sm sm:grid-cols-4 print:bg-transparent print:p-0">
                             {[
                                 { label: t('leasing.invoices.show.issued'), value: formatDate(invoice.issueDate) },
                                 { label: t('leasing.invoices.columns.due'), value: formatDate(invoice.dueDate) },
@@ -179,13 +199,13 @@ export default function Show({ invoice, items, allocations, company, currency })
                                 { label: t('leasing.invoices.columns.balance'), value: formatExactMoney(invoice.balance, currency), strong: true },
                             ]}
                         />
-                    </CardContent>
-                </Card>
+                    </PrintableDocument>
+                </div>
 
-                {!isForContract && <p className="text-sm text-muted-foreground">{t('leasing.invoices.followsSource')}</p>}
+                {!isForContract && <p className="text-sm text-muted-foreground print:hidden">{t('leasing.invoices.followsSource')}</p>}
 
                 {isForContract && (
-                    <SectionCard title={t('leasing.invoices.show.payments')} description={t('leasing.invoices.show.paymentsDescription')}>
+                    <SectionCard className="print:hidden" title={t('leasing.invoices.show.payments')} description={t('leasing.invoices.show.paymentsDescription')}>
                         {allocations.length === 0 ? (
                             <p className="text-sm text-muted-foreground">{t('leasing.invoices.show.noPayments')}</p>
                         ) : (

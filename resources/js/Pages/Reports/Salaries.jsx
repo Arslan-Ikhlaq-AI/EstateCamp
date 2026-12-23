@@ -17,7 +17,7 @@ const NO_FILTERS = { period: '', workplace: '', view: '', min: '', max: '' };
 const DEFAULTS = { search: '', role: [], status: [], method: [], sort: 'month', order: 'desc', perPage: PAGE_SIZES[0], ...NO_FILTERS };
 const FACETS = ['role', 'status', 'method'];
 const RELOADED = ['prepared', 'period', 'facets', 'totals', 'months', 'byWorkplace', 'methods', 'rows'];
-const AMOUNTS = ['gross', 'unpaidLeave', 'deductions', 'additions', 'net', 'paid', 'left'];
+const AMOUNTS = ['gross', 'unpaidLeave', 'deductions', 'additions', 'bonuses', 'net', 'paid', 'left'];
 
 /**
  * The staff salaries report: each person's salary for each month (or added
@@ -69,7 +69,7 @@ function Report({ company, prepared, period, filters, workplaces, facets, totals
 
     const money = (id, className) => ({ id, header: header(id), align: 'end', cell: (row) => <Amount value={row[id]} className={className} /> });
     // What is taken off or added shows only when there is any.
-    const amounts = [money('gross'), ...['unpaidLeave', 'deductions', 'additions'].filter((id) => totals[id] !== 0).map((id) => money(id)), money('net', 'font-semibold'), money('paid', 'text-success'), money('left', 'font-semibold text-warning')];
+    const amounts = [money('gross'), ...['unpaidLeave', 'deductions', 'additions', 'bonuses'].filter((id) => totals[id] !== 0).map((id) => money(id)), money('net', 'font-semibold'), money('paid', 'text-success'), money('left', 'font-semibold text-warning')];
     // The list has room for one column of what was taken off; the others split it.
     const listAmounts = amounts.flatMap((column) =>
         column.id === 'deductions' || (column.id === 'unpaidLeave' && totals.deductions === 0)
@@ -138,6 +138,7 @@ function Report({ company, prepared, period, filters, workplaces, facets, totals
         { key: 'unpaidLeave', value: 0 - totals.unpaidLeave },
         { key: 'deductions', value: 0 - totals.deductions },
         { key: 'additions', value: totals.additions },
+        ...(totals.bonuses !== 0 ? [{ key: 'bonuses', value: totals.bonuses }] : []),
         { key: 'net', value: totals.net, isTotal: true },
         ...methods.map(({ method, amount: paid }) => ({ key: `paid-${method}`, method, label: t('reports.salaries.calculation.paidBy', { method: methodName(method) }), value: paid })),
         { key: 'paid', value: totals.paid, isTotal: true },
@@ -150,7 +151,7 @@ function Report({ company, prepared, period, filters, workplaces, facets, totals
     const load = async () => {
         const { data } = await axios.get(route('reports.salaries.download'), { params: route().params });
         const sums = (row) => AMOUNTS.map((id) => row[id]);
-        const extras = ['unpaidLeave', 'deductions', 'additions'];
+        const extras = ['unpaidLeave', 'deductions', 'additions', 'bonuses'];
         const hasExtras = extras.some((id) => totals[id] !== 0);
         const who = ({ staff }) => [staff.name, staff.number, staff.role ? roleName(staff.role) : '', workplaceName(staff.workplace)];
         const whoColumns = [

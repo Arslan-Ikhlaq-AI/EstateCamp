@@ -30,7 +30,7 @@ import { getInitials } from '@/lib/format';
 import { footerNavigation, isCurrentRoute, isLinkActive, navigation, useCanOpen } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Building2Icon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, ChevronUpIcon, LayoutGridIcon, SettingsIcon, Undo2Icon } from 'lucide-react';
+import { Building2Icon, CheckIcon, ChevronRightIcon, ChevronsUpDownIcon, ChevronUpIcon, CrownIcon, GiftIcon, LayoutGridIcon, SettingsIcon, Undo2Icon } from 'lucide-react';
 import { Fragment } from 'react';
 
 function NavLink({ item }) {
@@ -205,7 +205,8 @@ function NavSection({ item }) {
 
 /**
  * The top of the sidebar belongs to the signed-in company: its logo (or
- * initials), its name and the user's role there. Users without a company
+ * initials), its name, the user's role there and the company's plan, with
+ * its free month while that runs. Users without a company
  * see a neutral placeholder instead. For the parent super admin it opens
  * the company switcher: every company to work in, and the way back.
  */
@@ -225,6 +226,20 @@ function CompanyBrand() {
                     <span className="mt-0.5 truncate text-xs text-brand-sun">{t('permissions.switcher.elsewhere')}</span>
                 ) : (
                     company && role && <span className="mt-0.5 truncate text-xs text-sidebar-foreground">{role}</span>
+                )}
+                {company?.plan && (
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-sun px-2 py-0.5 text-[0.6875rem] leading-4 font-bold text-brand-navy">
+                            <CrownIcon aria-hidden="true" className="size-3" />
+                            {t('permissions.allowance.plan', { name: company.plan.name })}
+                        </span>
+                        {company.plan.freeUntil && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[0.6875rem] leading-4 font-semibold text-white">
+                                <GiftIcon aria-hidden="true" className="size-3" />
+                                {t('permissions.allowance.freeMonth')}
+                            </span>
+                        )}
+                    </span>
                 )}
             </span>
         </>

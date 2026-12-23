@@ -22,8 +22,9 @@ use Illuminate\Support\Facades\DB;
  * leave (a day marked unpaid leave on the attendance sheet without such
  * leave takes nothing off). Absences, half days, paid leave and days off
  * are paid. A day's pay is the monthly salary divided by the days in the
- * month. Anything else, such as a bonus, an advance or a fine, is added or
- * taken off by hand. Until any of it is paid the salary is worked out again
+ * month. Anything else, such as overtime, an advance or a fine, is added or
+ * taken off by hand. A bonus is given with a payment (see recordPayout()):
+ * `bonuses` adds up the bonuses of its payouts, on top of the net pay. Until any of it is paid the salary is worked out again
  * each time the payroll is prepared; once money is paid towards it, its
  * figures are kept as they are.
  *
@@ -60,6 +61,7 @@ class SalaryPayment extends Model
             'earned_salary' => 'decimal:2',
             'absence_deduction' => 'decimal:2',
             'additions' => 'decimal:2',
+            'bonuses' => 'decimal:2',
             'deductions' => 'decimal:2',
             'net_pay' => 'decimal:2',
             'amount_paid' => 'decimal:2',
@@ -175,6 +177,8 @@ class SalaryPayment extends Model
             'earned_salary' => $gross,
             'absence_deduction' => $unpaidPay,
             'additions' => $this->additions ?? 0,
+            // Bonuses come with payments, and a salary worked out again has none.
+            'bonuses' => 0,
             'deductions' => $this->deductions ?? 0,
             'amount_paid' => 0,
             'status' => 'pending',
@@ -183,11 +187,11 @@ class SalaryPayment extends Model
     }
 
     /**
-     * Pay earned, less unpaid leave and deductions, plus additions; never below zero.
+     * Pay earned, less unpaid leave and deductions, plus additions and bonuses; never below zero.
      */
     public function refreshNetPay(): void
     {
-        $this->net_pay = max(0, round((float) $this->earned_salary - (float) $this->absence_deduction + (float) $this->additions - (float) $this->deductions, 2));
+        $this->net_pay = max(0, round((float) $this->earned_salary - (float) $this->absence_deduction + (float) $this->additions + (float) $this->bonuses - (float) $this->deductions, 2));
     }
 
     /**
@@ -217,16 +221,24 @@ class SalaryPayment extends Model
      * optional proof file (see SalaryPayout::storeProof()). Paying what is
      * left makes it paid; less makes it partly paid.
      *
+     * A `$bonus` given with it, for `$bonusReason`, is paid on top of
+     * `$amount` in the same payout and added to the net pay, so it never
+     * leaves anything to pay. With an amount of nothing, the payout is the
+     * bonus alone, such as one given after the salary was paid in full.
+     *
      * @param  array{path: string, name: string}|null  $proof
      */
-    public function recordPayout(CarbonInterface $on, float $amount, ?string $method, ?string $reference = null, ?array $proof = null, ?User $by = null): SalaryPayout
+    public function recordPayout(CarbonInterface $on, float $amount, ?string $method, ?string $reference = null, ?array $proof = null, ?User $by = null, float $bonus = 0, ?string $bonusReason = null): SalaryPayout
     {
-        return DB::transaction(function () use ($on, $amount, $method, $reference, $proof, $by) {
+        return DB::transaction(function () use ($on, $amount, $method, $reference, $proof, $by, $bonus, $bonusReason) {
+            $bonus = max(0, round($bonus, 2));
             $payout = (new SalaryPayout)->forceFill([
                 'company_id' => $this->company_id,
                 'salary_payment_id' => $this->id,
                 'paid_on' => $on,
-                'amount' => round($amount, 2),
+                'amount' => round($amount + $bonus, 2),
+                'bonus' => $bonus,
+                'bonus_reason' => $bonus > 0 && filled($bonusReason) ? trim($bonusReason) : null,
                 'payment_method' => $method,
                 'reference' => filled($reference) ? trim($reference) : null,
                 'proof_path' => $proof['path'] ?? null,
@@ -241,8 +253,9 @@ class SalaryPayment extends Model
     }
 
     /**
-     * Add up the payouts again: the amount paid, the status, and the latest
-     * payout's day, method, reference and who recorded it.
+     * Add up the payouts again: the amount paid, the bonuses and the net pay
+     * with them, the status, and the latest payout's day, method, reference
+     * and who recorded it.
      */
     public function syncPayouts(): void
     {
@@ -250,19 +263,44 @@ class SalaryPayment extends Model
 
         $this->forceFill([
             'amount_paid' => round((float) $this->payouts()->sum('amount'), 2),
+            'bonuses' => round((float) $this->payouts()->sum('bonus'), 2),
             'paid_on' => $latest?->paid_on,
             'payment_method' => $latest?->payment_method,
             'reference' => $latest?->reference,
             'paid_by' => $latest?->paid_by,
         ]);
+        $this->refreshNetPay();
         $this->refreshStatus();
         $this->save();
         $this->unsetRelation('payouts');
     }
 
     /**
-     * Undo the payments recorded by mistake, so the salary is unpaid and can
-     * be changed and worked out again.
+     * Take back a bonus given by mistake with `$payout`: the payout keeps
+     * only the salary paid with it, or goes (with its proof, when nothing
+     * else uses it) when it was the bonus alone. The net pay drops by the
+     * bonus, so what is left to pay of the salary stays the same.
+     */
+    public function removeBonus(SalaryPayout $payout): void
+    {
+        $proof = $payout->proof_path;
+
+        DB::transaction(function () use ($payout) {
+            if ((float) $payout->amount - (float) $payout->bonus <= 0) {
+                $payout->delete();
+            } else {
+                $payout->forceFill(['amount' => round((float) $payout->amount - (float) $payout->bonus, 2), 'bonus' => 0, 'bonus_reason' => null])->save();
+            }
+
+            $this->syncPayouts();
+        });
+
+        SalaryPayout::removeUnusedProofs([$proof]);
+    }
+
+    /**
+     * Undo the payments recorded by mistake, with any bonuses given with
+     * them, so the salary is unpaid and can be changed and worked out again.
      */
     public function markUnpaid(): void
     {

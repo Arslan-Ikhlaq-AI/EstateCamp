@@ -207,6 +207,7 @@ return [
         'basic_salary' => 'الراتب الأساسي',
         'bill_month' => 'فاتورة شهر',
         'block' => 'المبنى',
+        'bonuses' => 'مكافآت',
         'bounce_reason' => 'سبب الارتجاع',
         'bounced_on' => 'تاريخ الارتجاع',
         'check_in' => 'الحضور',

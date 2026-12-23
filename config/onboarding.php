@@ -17,4 +17,21 @@ return [
 
     'require_email_code' => (bool) env('ONBOARDING_REQUIRE_EMAIL_CODE', true),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Introduction video
+    |--------------------------------------------------------------------------
+    |
+    | The video about how EstateCamp works, which "How it works" at the top
+    | of the sign-up page opens over it. A YouTube, Vimeo or Google Drive link plays in that site's own
+    | player; any other address is played as a video file (an .mp4). Leave
+    | the address empty to show no video. The minutes are shown with it.
+    |
+    */
+
+    'intro_video' => [
+        'url' => env('ONBOARDING_INTRO_VIDEO_URL'),
+        'minutes' => (int) env('ONBOARDING_INTRO_VIDEO_MINUTES', 7),
+    ],
+
 ];

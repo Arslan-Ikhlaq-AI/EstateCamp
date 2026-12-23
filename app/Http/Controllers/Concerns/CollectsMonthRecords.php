@@ -668,10 +668,10 @@ trait CollectsMonthRecords
     private function salariesSheet(Company $company, array $period): array
     {
         return [
-            'columns' => ['name' => 'text', 'basic_salary' => 'total', 'allowances' => 'total', 'taken_off' => 'total', 'additions' => 'total', 'deductions' => 'total', 'net_pay' => 'total', 'paid' => 'total', 'left_to_pay' => 'total', 'status' => 'text', 'paid_on' => 'date', 'notes' => 'text'],
+            'columns' => ['name' => 'text', 'basic_salary' => 'total', 'allowances' => 'total', 'taken_off' => 'total', 'additions' => 'total', 'bonuses' => 'total', 'deductions' => 'total', 'net_pay' => 'total', 'paid' => 'total', 'left_to_pay' => 'total', 'status' => 'text', 'paid_on' => 'date', 'notes' => 'text'],
             'rows' => $this->wherePeriod($company->salaryPayments(), 'period', $period)->get()
                 ->map(fn (SalaryPayment $salary) => [
-                    $this->names['staff']->get($salary->staff_member_id), (float) $salary->basic_salary, (float) $salary->allowances, (float) $salary->absence_deduction, (float) $salary->additions,
+                    $this->names['staff']->get($salary->staff_member_id), (float) $salary->basic_salary, (float) $salary->allowances, (float) $salary->absence_deduction, (float) $salary->additions, (float) $salary->bonuses,
                     (float) $salary->deductions, (float) $salary->net_pay, (float) $salary->amount_paid, $salary->remaining(), $this->word('salary_statuses', $salary->status),
                     $salary->paid_on?->toDateString(), $salary->note,
                 ])

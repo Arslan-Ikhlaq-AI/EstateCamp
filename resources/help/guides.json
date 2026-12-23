@@ -132,12 +132,22 @@
         "steps": [
             {
                 "title": {
+                    "en": "Ask ECScout",
+                    "ar": "اسأل ECScout"
+                },
+                "text": {
+                    "en": "Type a question here, such as which contracts end soon. ECScout answers from your own data.",
+                    "ar": "اكتب سؤالك هنا، مثل العقود التي تنتهي قريبا. يجيبك ECScout من بياناتك."
+                }
+            },
+            {
+                "title": {
                     "en": "Quick buttons",
                     "ar": "أزرار سريعة"
                 },
                 "text": {
-                    "en": "At the top, record a payment or start a new contract straight away.",
-                    "ar": "في الأعلى، سجل دفعة أو ابدأ عقدا جديدا مباشرة."
+                    "en": "These buttons open Properties, All cheques, Overall payments and the Payments report.",
+                    "ar": "تفتح هذه الأزرار العقارات وكل الشيكات والمدفوعات الإجمالية وتقرير المدفوعات."
                 }
             },
             {
@@ -156,18 +166,8 @@
                     "ar": "أربعة أرقام رئيسية"
                 },
                 "text": {
-                    "en": "These cards show how full your rooms are, the monthly rent, what you collected this month and what clients still owe.",
-                    "ar": "تعرض هذه البطاقات نسبة إشغال الغرف والإيجار الشهري وما حصلته هذا الشهر وما زال على العملاء."
-                }
-            },
-            {
-                "title": {
-                    "en": "Needs attention",
-                    "ar": "يحتاج إلى انتباه"
-                },
-                "text": {
-                    "en": "Cheques to collect and documents that are running out are listed here. Press a line to open it.",
-                    "ar": "تجد هنا الشيكات المطلوب تحصيلها والمستندات التي تقترب من الانتهاء. اضغط على أي سطر لفتحه."
+                    "en": "These cards show how full all your units are, the rent due this month, what you received and what is still to come.",
+                    "ar": "تعرض هذه البطاقات نسبة إشغال كل الوحدات، والإيجار المتوقع هذا الشهر، والمستلم، والمتبقي."
                 }
             },
             {
@@ -176,8 +176,48 @@
                     "ar": "الشيكات"
                 },
                 "text": {
+                    "en": "Needs attention has three columns. The first lists cheques that are late, bounced or due soon.",
+                    "ar": "في قسم يحتاج إلى متابعة ثلاثة أعمدة. الأول للشيكات المتأخرة أو المرتجعة أو القريبة."
+                }
+            },
+            {
+                "title": {
+                    "en": "Contracts ending",
+                    "ar": "عقود تنتهي"
+                },
+                "text": {
+                    "en": "The second shows contracts ending in the next hundred days. Press Renew now to renew one.",
+                    "ar": "الثاني للعقود التي تنتهي خلال مئة يوم. اضغط على جدّد الآن لتجديد العقد."
+                }
+            },
+            {
+                "title": {
+                    "en": "Documents, visits and more",
+                    "ar": "مستندات وزيارات وغيرها"
+                },
+                "text": {
+                    "en": "The third has papers running out, visits, leave and the rest. The red label tells you what to do first.",
+                    "ar": "الثالث للمستندات التي تنتهي والزيارات والإجازات وغيرها. الكلمة الحمراء تخبرك بما تفعله أولا."
+                }
+            },
+            {
+                "title": {
+                    "en": "Cheque forecast",
+                    "ar": "توقعات الشيكات"
+                },
+                "text": {
                     "en": "Below, see the cheques coming in and going out over the next twelve months.",
                     "ar": "في الأسفل، ترى الشيكات الواردة والصادرة خلال الاثني عشر شهرا القادمة."
+                }
+            },
+            {
+                "title": {
+                    "en": "Recent activity",
+                    "ar": "النشاط الأخير"
+                },
+                "text": {
+                    "en": "Beside them are the latest payments and contracts, and the clients who owe the most.",
+                    "ar": "بجانبها أحدث الدفعات والعقود، والعملاء الأعلى مستحقات."
                 }
             }
         ],
@@ -208,18 +248,28 @@
             ]
         },
         "summary": {
-            "en": "Analyze shows how much each property earns, where the money comes from and what is left after the expenses.",
-            "ar": "تعرض صفحة التحليل كم يكسب كل عقار ومن أين يأتي المال وما يتبقى بعد المصروفات."
+            "en": "Analyze shows how much your properties earn, what they cost and what is left, with a chart for each part of the business.",
+            "ar": "تعرض صفحة التحليل كم تكسب عقاراتك وكم تكلف وما يتبقى، مع رسم لكل جزء من العمل."
         },
         "steps": [
             {
                 "title": {
-                    "en": "Choose the dates",
-                    "ar": "اختر الفترة"
+                    "en": "Dates and properties",
+                    "ar": "الفترة والعقارات"
                 },
                 "text": {
-                    "en": "Choose the period first. You can also look at all properties or only one kind.",
-                    "ar": "اختر الفترة أولا. يمكنك أيضا عرض كل العقارات أو نوع واحد فقط."
+                    "en": "Choose the dates first, then the properties. Every chart on the page follows them.",
+                    "ar": "اختر الفترة أولا، ثم العقارات. كل الرسوم في الصفحة تتبع اختيارك."
+                }
+            },
+            {
+                "title": {
+                    "en": "Four main numbers",
+                    "ar": "أربعة أرقام رئيسية"
+                },
+                "text": {
+                    "en": "These cards show the revenue, the expenses, the net profit and the property that earned the most.",
+                    "ar": "تعرض هذه البطاقات الإيرادات والمصروفات وصافي الربح والعقار الأعلى إيرادا."
                 }
             },
             {
@@ -228,38 +278,78 @@
                     "ar": "إجمالي الإيرادات"
                 },
                 "text": {
-                    "en": "The big chart shows the revenue month by month, the average and your best month.",
-                    "ar": "يعرض الرسم الكبير الإيرادات شهرا بشهر والمتوسط وأفضل شهر."
+                    "en": "The big chart shows the revenue month by month. Each colour is a different kind of income.",
+                    "ar": "يعرض الرسم الكبير الإيرادات شهرا بشهر. كل لون نوع مختلف من الدخل."
                 }
             },
             {
                 "title": {
-                    "en": "Revenue, expenses and profit",
-                    "ar": "الإيرادات والمصروفات والربح"
+                    "en": "Each chart's own filter",
+                    "ar": "فلتر لكل رسم"
                 },
                 "text": {
-                    "en": "These cards compare the money that came in with the money that went out. What is left is your profit.",
-                    "ar": "تقارن هذه البطاقات المال الداخل بالمال الخارج. وما يتبقى هو ربحك."
+                    "en": "Each chart also has its own dates and property, when you want to look at one thing alone.",
+                    "ar": "لكل رسم أيضا فترته وعقاره، عندما تريد النظر إلى شيء وحده."
                 }
             },
             {
                 "title": {
-                    "en": "Property by property",
-                    "ar": "كل عقار على حدة"
+                    "en": "Standard revenue and expenses",
+                    "ar": "الإيرادات والمصروفات القياسية"
                 },
                 "text": {
-                    "en": "See which property earns the most. Each colour is a different kind of income.",
-                    "ar": "اعرف أي عقار يكسب أكثر. كل لون يمثل نوعا مختلفا من الدخل."
+                    "en": "These two charts divide each contract's rent over its months, even when it is paid all at once.",
+                    "ar": "يوزع هذان الرسمان إيجار كل عقد على أشهره، حتى لو دفع مرة واحدة."
+                }
+            },
+            {
+                "title": {
+                    "en": "Profit by month",
+                    "ar": "الربح شهريا"
+                },
+                "text": {
+                    "en": "Green columns are months with a profit. Red columns, below the line, are losses.",
+                    "ar": "الأعمدة الخضراء أشهر فيها ربح، والحمراء تحت الخط خسارة."
+                }
+            },
+            {
+                "title": {
+                    "en": "Where the money comes from and goes",
+                    "ar": "مصادر الأموال ووجهتها"
+                },
+                "text": {
+                    "en": "See where your revenue comes from and where the money is spent.",
+                    "ar": "اعرف من أين تأتي إيراداتك وأين تصرف الأموال."
+                }
+            },
+            {
+                "title": {
+                    "en": "Units, contracts and rent",
+                    "ar": "الوحدات والعقود والإيجار"
+                },
+                "text": {
+                    "en": "Then come occupancy, contracts, the rent charged and paid, and repairs.",
+                    "ar": "بعدها الإشغال والعقود والإيجار المطلوب والمدفوع والإصلاحات."
+                }
+            },
+            {
+                "title": {
+                    "en": "Staff",
+                    "ar": "الموظفون"
+                },
+                "text": {
+                    "en": "The staff charts show salaries, attendance and how many people work in each role.",
+                    "ar": "تعرض رسوم الموظفين الرواتب والحضور وعدد الموظفين في كل وظيفة."
                 }
             },
             {
                 "title": {
                     "en": "The ranking",
-                    "ar": "الترتيب"
+                    "ar": "ترتيب العقارات"
                 },
                 "text": {
-                    "en": "At the bottom, all your properties are put in order, side by side.",
-                    "ar": "في الأسفل، تجد كل عقاراتك مرتبة جنبا إلى جنب."
+                    "en": "At the bottom, put your properties in order by revenue, profit or occupancy.",
+                    "ar": "في الأسفل، رتب عقاراتك حسب الإيرادات أو الربح أو الإشغال."
                 }
             }
         ],
@@ -3599,17 +3689,17 @@
             "reports.summary"
         ],
         "title": {
-            "en": "Company summary",
-            "ar": "ملخص الشركة"
+            "en": "Overall summary",
+            "ar": "الملخص العام"
         },
         "menu": {
             "en": [
                 "Reports",
-                "Company summary"
+                "Overall summary"
             ],
             "ar": [
                 "التقارير",
-                "ملخص الشركة"
+                "الملخص العام"
             ]
         },
         "summary": {

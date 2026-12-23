@@ -90,6 +90,7 @@ class Company extends Model
             'extra_payments_in_revenue' => 'boolean',
             'has_team_chat' => 'boolean',
             'plan_ends_on' => 'immutable_date',
+            'plan_free_until' => 'immutable_date',
         ];
     }
 

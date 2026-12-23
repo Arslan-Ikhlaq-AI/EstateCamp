@@ -25,9 +25,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Payroll: each month's salaries, every staff member's fixed monthly
- * salary less any unpaid leave, adjusted by hand for bonuses and
+ * salary less any unpaid leave, adjusted by hand for overtime and
  * deductions, then paid in full or in parts, each payment with
- * its day, method and an optional proof.
+ * its day, method, an optional proof and an optional bonus.
  */
 class PayrollController extends Controller
 {
@@ -88,6 +88,7 @@ class PayrollController extends Controller
                 'earned' => $total($salaries, 'earned_salary'),
                 'deductions' => round($total($salaries, 'absence_deduction') + $total($salaries, 'deductions'), 2),
                 'additions' => $total($salaries, 'additions'),
+                'bonuses' => $total($salaries, 'bonuses'),
                 'net' => $total($salaries, 'net_pay'),
                 'paid' => ['count' => $paid->count(), 'amount' => $total($salaries, 'amount_paid')],
                 'remaining' => ['count' => $salaries->count() - $paid->count(), 'amount' => round($salaries->sum(fn (SalaryPayment $salary) => $salary->remaining()), 2)],
@@ -125,7 +126,7 @@ class PayrollController extends Controller
     }
 
     /**
-     * Add a bonus or a deduction to a salary not yet paid in full.
+     * Add overtime or a deduction to a salary not yet paid in full.
      */
     public function update(SalaryAdjustmentRequest $request, SalaryPayment $salaryPayment): RedirectResponse
     {
@@ -140,11 +141,13 @@ class PayrollController extends Controller
     /**
      * Record money paid towards one salary: all that is left makes it paid,
      * less makes it partly paid. Without a method, it is paid the way the
-     * staff member is usually paid.
+     * staff member is usually paid. A bonus given with it is paid on top.
      */
     public function pay(SalaryPaymentRequest $request, SalaryPayment $salaryPayment): RedirectResponse
     {
         $amount = round((float) $request->validated('amount'), 2);
+        $bonus = $request->bonus();
+        $wasPaid = $salaryPayment->isPaid();
         $proof = $request->hasFile('proof') ? SalaryPayout::storeProof($request->file('proof'), $salaryPayment->company_id) : null;
 
         $salaryPayment->recordPayout(
@@ -154,13 +157,39 @@ class PayrollController extends Controller
             $request->validated('reference'),
             $proof,
             $request->user(),
+            $bonus,
+            $request->validated('bonus_reason'),
         );
 
         $name = $salaryPayment->staffMember->full_name;
+        $withBonus = $bonus > 0 ? ' A bonus of '.number_format($bonus, 2).' was given with it.' : '';
 
-        return back()->with('success', $salaryPayment->isPaid()
-            ? "{$name}'s salary is paid in full."
-            : number_format($amount, 2)." paid towards {$name}'s salary. ".number_format($salaryPayment->remaining(), 2).' is still to pay.');
+        return back()->with('success', match (true) {
+            $wasPaid => 'A bonus of '.number_format($bonus, 2)." was given to {$name}.",
+            $salaryPayment->isPaid() => "{$name}'s salary is paid in full.{$withBonus}",
+            default => number_format($amount, 2)." paid towards {$name}'s salary. ".number_format($salaryPayment->remaining(), 2).' is still to pay.'.$withBonus,
+        });
+    }
+
+    /**
+     * Take back a bonus given by mistake with one payment of a salary. The
+     * salary paid with it stays; a payment that was the bonus alone goes.
+     *
+     * @throws ValidationException When the payment carries no bonus.
+     */
+    public function removeBonus(Request $request, SalaryPayment $salaryPayment, SalaryPayout $salaryPayout): RedirectResponse
+    {
+        $this->ensureSameCompany($request, $salaryPayment);
+        abort_unless($salaryPayout->salary_payment_id === $salaryPayment->id, 404);
+
+        if ((float) $salaryPayout->bonus <= 0) {
+            throw ValidationException::withMessages(['salary' => 'This payment has no bonus.']);
+        }
+
+        $bonus = (float) $salaryPayout->bonus;
+        $salaryPayment->removeBonus($salaryPayout);
+
+        return back()->with('success', 'The bonus of '.number_format($bonus, 2)." was taken off {$salaryPayment->staffMember->full_name}'s salary.");
     }
 
     /**
@@ -199,7 +228,8 @@ class PayrollController extends Controller
     }
 
     /**
-     * Mark a salary as unpaid again, removing the payments recorded by mistake.
+     * Mark a salary as unpaid again, removing the payments recorded by
+     * mistake and any bonuses given with them.
      *
      * @throws ValidationException When nothing was paid towards the salary.
      */
@@ -249,6 +279,7 @@ class PayrollController extends Controller
             'earned' => (float) $salary->earned_salary,
             'absenceDeduction' => (float) $salary->absence_deduction,
             'additions' => (float) $salary->additions,
+            'bonuses' => (float) $salary->bonuses,
             'deductions' => (float) $salary->deductions,
             'netPay' => (float) $salary->net_pay,
             'amountPaid' => (float) $salary->amount_paid,
@@ -267,6 +298,8 @@ class PayrollController extends Controller
                         'id' => $payout->id,
                         'paidOn' => $payout->paid_on->toDateString(),
                         'amount' => (float) $payout->amount,
+                        'bonus' => (float) $payout->bonus,
+                        'bonusReason' => $payout->bonus_reason,
                         'paymentMethod' => $payout->payment_method,
                         'reference' => $payout->reference,
                         'proofUrl' => $payout->proofUrl(),

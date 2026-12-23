@@ -195,11 +195,11 @@ class SalaryReportController extends Controller
      */
     private static function sums(): string
     {
-        return "count(*) as salaries, sum(gross_salary) as gross, sum(absence_deduction) as unpaid_leave, sum(deductions) as deductions, sum(additions) as additions, sum(net_pay) as net, sum(amount_paid) as paid, sum(case when status = 'paid' then 1 else 0 end) as settled, sum(case when status = 'paid' then 0 else net_pay - amount_paid end) as remaining";
+        return "count(*) as salaries, sum(gross_salary) as gross, sum(absence_deduction) as unpaid_leave, sum(deductions) as deductions, sum(additions) as additions, sum(bonuses) as bonuses, sum(net_pay) as net, sum(amount_paid) as paid, sum(case when status = 'paid' then 1 else 0 end) as settled, sum(case when status = 'paid' then 0 else net_pay - amount_paid end) as remaining";
     }
 
     /**
-     * @return array{salaries: int, settled: int, gross: float, unpaidLeave: float, deductions: float, additions: float, net: float, paid: float, left: float}
+     * @return array{salaries: int, settled: int, gross: float, unpaidLeave: float, deductions: float, additions: float, bonuses: float, net: float, paid: float, left: float}
      */
     private function sumsOf(object $sums): array
     {
@@ -212,6 +212,7 @@ class SalaryReportController extends Controller
             'unpaidLeave' => $amount('unpaid_leave'),
             'deductions' => $amount('deductions'),
             'additions' => $amount('additions'),
+            'bonuses' => $amount('bonuses'),
             'net' => $amount('net'),
             'paid' => $amount('paid'),
             'left' => $amount('remaining'),
@@ -231,6 +232,7 @@ class SalaryReportController extends Controller
             'unpaidLeave' => (float) $salary->absence_deduction,
             'deductions' => (float) $salary->deductions,
             'additions' => (float) $salary->additions,
+            'bonuses' => (float) $salary->bonuses,
             'net' => (float) $salary->net_pay,
             'paid' => (float) $salary->amount_paid,
             'left' => round($salary->remaining(), 2),

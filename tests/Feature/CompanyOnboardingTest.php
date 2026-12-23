@@ -7,6 +7,7 @@ use App\Models\Company;
 use App\Models\StaffMember;
 use App\Models\User;
 use App\Models\UserRole;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Foundation\Vite;
 use Illuminate\Http\UploadedFile;
@@ -90,6 +91,26 @@ test('shows the sign-up steps with the roles on offer', function () {
             ->missing('timezones')
         );
 });
+
+test('shows no introduction video until its address is set', function () {
+    config(['onboarding.intro_video.url' => null]);
+
+    $this->get(route('onboarding.create'))->assertInertia(fn (Assert $page) => $page->where('introVideo', null));
+});
+
+test('shows the introduction video in its own site’s player, with how long it is', function (string $url, ?string $embedUrl) {
+    config(['onboarding.intro_video' => ['url' => $url, 'minutes' => 7]]);
+
+    $this->get(route('onboarding.create'))->assertInertia(fn (Assert $page) => $page
+        ->where('introVideo', ['url' => $url, 'embedUrl' => $embedUrl, 'minutes' => 7])
+    );
+})->with([
+    'YouTube' => ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1'],
+    'a short YouTube link' => ['https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1'],
+    'Vimeo' => ['https://vimeo.com/76979871', 'https://player.vimeo.com/video/76979871'],
+    'Google Drive' => ['https://drive.google.com/file/d/1AbC-dEf_123/view?usp=sharing', 'https://drive.google.com/file/d/1AbC-dEf_123/preview'],
+    'a video file' => ['https://estatecamp.ae/videos/how-it-works.mp4', null],
+]);
 
 test('sets up a company from any country, with its own tax number format', function () {
     Mail::fake();
@@ -344,6 +365,19 @@ test('emails a user their workspace, role and password, encrypted while it waits
         ->assertSeeInHtml('Sent to their own email')
         ->assertDontSeeInHtml('Keep this email private')
         ->assertSeeInText($company->workspaceUrl());
+});
+
+test('the thank-you email shows the plan chosen, its price, its free month and the days it starts and ends', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-22 10:00', 'Asia/Dubai'));
+    $company = Company::factory()->create(['name' => 'Atlas Living', 'timezone' => 'Asia/Dubai']);
+    $company->startPlan('professional', 'yearly');
+
+    (new WorkspaceReady($company->fresh()))
+        ->assertSeeInOrderInHtml(['Company details', 'Your plan', 'Professional', 'Yearly', 'AED '.number_format($company->plan_price).' a year', 'Up to 3,000', 'Your first month is free', '21 Jan 2027', 'AED '.number_format($company->plan_price).' on 22 Jan 2027', '22 Dec 2026', '21 Jan 2028', 'Sign-in details'])
+        ->assertSeeInOrderInText(['YOUR PLAN', 'Selected plan: Professional (Yearly)', 'Starts on: 22 Dec 2026', 'Your first month is free: 22 Dec 2026 to 21 Jan 2027', 'First payment: AED', 'Ends on: 21 Jan 2028']);
+
+    // A company from before the plans has none to show.
+    (new WorkspaceReady(Company::factory()->create()))->assertDontSeeInHtml('Your plan');
 });
 
 test('the list of preloaded files stays within the 8 KB Apache accepts in a header line', function () {

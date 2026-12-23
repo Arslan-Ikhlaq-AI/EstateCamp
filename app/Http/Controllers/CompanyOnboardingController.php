@@ -75,6 +75,7 @@ class CompanyOnboardingController extends Controller
             'maxTeam' => CompanyOnboardingRequest::MAX_TEAM,
             'plans' => Company::plans(),
             'offer' => Company::planOffer(),
+            'freeMonths' => (int) config('plans.free_months'),
             // Chosen on the website's pricing page, and free to change here.
             'chosen' => [
                 'plan' => $this->chosen($request, 'plan', array_keys(config('plans.plans')), config('plans.default')),
@@ -82,7 +83,54 @@ class CompanyOnboardingController extends Controller
             ],
             'termsVersion' => Company::TERMS_VERSION,
             'requiresEmailCode' => config('onboarding.require_email_code'),
+            'introVideo' => self::introVideo(),
         ]);
+    }
+
+    /**
+     * The video about how EstateCamp works, shown over the sign-up page, or
+     * null when none is set. `embedUrl` is the address of YouTube's, Vimeo's
+     * or Google Drive's own player for a link to one of theirs, and null for
+     * any other address, which is played as a video file.
+     *
+     * @return array{url: string, embedUrl: ?string, minutes: int}|null
+     */
+    public static function introVideo(): ?array
+    {
+        $url = trim((string) config('onboarding.intro_video.url'));
+
+        if ($url === '') {
+            return null;
+        }
+
+        return [
+            'url' => $url,
+            'embedUrl' => self::embedUrlOf($url),
+            'minutes' => max(1, (int) config('onboarding.intro_video.minutes')),
+        ];
+    }
+
+    /**
+     * The address of the player for a YouTube, Vimeo or Google Drive link,
+     * or null when `$url` is not one of theirs.
+     */
+    private static function embedUrlOf(string $url): ?string
+    {
+        $players = [
+            '~^https?://(?:www\.|m\.)?youtube\.com/(?:watch\?(?:.*&)?v=|embed/|shorts/|live/)([\w-]{6,})~i' => 'https://www.youtube-nocookie.com/embed/%s?rel=0&modestbranding=1',
+            '~^https?://youtu\.be/([\w-]{6,})~i' => 'https://www.youtube-nocookie.com/embed/%s?rel=0&modestbranding=1',
+            '~^https?://(?:www\.)?youtube-nocookie\.com/embed/([\w-]{6,})~i' => 'https://www.youtube-nocookie.com/embed/%s?rel=0&modestbranding=1',
+            '~^https?://(?:www\.|player\.)?vimeo\.com/(?:video/)?(\d+)~i' => 'https://player.vimeo.com/video/%s',
+            '~^https?://drive\.google\.com/(?:file/d/|open\?id=)([\w-]+)~i' => 'https://drive.google.com/file/d/%s/preview',
+        ];
+
+        foreach ($players as $pattern => $player) {
+            if (preg_match($pattern, $url, $match) === 1) {
+                return sprintf($player, $match[1]);
+            }
+        }
+
+        return null;
     }
 
     /**

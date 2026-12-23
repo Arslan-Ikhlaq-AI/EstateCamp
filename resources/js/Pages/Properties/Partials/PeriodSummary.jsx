@@ -2,7 +2,17 @@ import Money, { MoneyText } from '@/Components/Money';
 import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
-import { ArrowDownLeftIcon, ArrowUpRightIcon, ChevronUpIcon, HandCoinsIcon, SigmaIcon, TrendingDownIcon, TrendingUpIcon } from 'lucide-react';
+import {
+    ArrowDownLeftIcon,
+    ArrowUpRightIcon,
+    CalendarClockIcon,
+    ChevronUpIcon,
+    HandCoinsIcon,
+    ScaleIcon,
+    SigmaIcon,
+    TrendingDownIcon,
+    TrendingUpIcon,
+} from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { InfoTip } from './PaymentSection';
 
@@ -88,16 +98,184 @@ function Statement({ tone, icon: Icon, title, lines, total, signed = false, curr
     );
 }
 
+// An estimate's four columns: the line, what is expected, how much of it is done, and what is left.
+const ESTIMATE_ROW = 'grid min-w-[30rem] grid-cols-[minmax(0,1fr)_repeat(3,7.25rem)]';
+
+/**
+ * One side's estimate as a small sheet: for each line what the period is
+ * expected to bring in (or take out), how much of it has been received (or
+ * paid) and what is still to come, with the share done by the title.
+ */
+function EstimateSheet({ tone, icon: Icon, title, columns, estimate, lines, totalLabel, currency }) {
+    const { t } = useTranslation();
+    const doneShare = estimate.total > 0 ? Math.round((estimate.done / estimate.total) * 100) : null;
+    const amountCell = (amount, className) => (
+        <span className={cn(AMOUNT_CELL, 'px-3', amount === 0 && 'text-muted-foreground', className)}>
+            <Money value={amount} currency={currency} />
+        </span>
+    );
+
+    return (
+        <div
+            style={{ '--statement-tint': STATEMENT_TONES[tone].tint }}
+            className="flex flex-col overflow-x-auto rounded-xl ring-1 ring-[color-mix(in_oklab,var(--statement-tint)_22%,var(--card))] ring-inset"
+        >
+            <div className={cn(ESTIMATE_ROW, 'bg-[color-mix(in_oklab,var(--statement-tint)_9%,var(--card))]')}>
+                <h4 className={cn(LABEL_CELL, 'h-12 gap-2.5 py-0 font-display text-base font-bold text-heading')}>
+                    <span aria-hidden="true" className={cn('flex size-7 shrink-0 items-center justify-center rounded-lg shadow-md', STATEMENT_TONES[tone].icon)}>
+                        <Icon className="size-4" strokeWidth={2.25} />
+                    </span>
+                    <span className="truncate">{title}</span>
+                    {doneShare !== null && (
+                        <span className="shrink-0 rounded-full bg-card px-2 py-0.5 text-xs font-bold text-[color-mix(in_oklab,var(--statement-tint)_75%,var(--foreground))] tabular-nums ring-1 ring-[color-mix(in_oklab,var(--statement-tint)_25%,var(--card))]">
+                            {t('propertyPayments.summary.estimates.doneShare', { percent: doneShare })}
+                        </span>
+                    )}
+                </h4>
+                {columns.map((column) => (
+                    <span
+                        key={column}
+                        className={cn(
+                            AMOUNT_CELL,
+                            'h-12 px-3 py-0 text-xs font-bold tracking-[0.05em] text-[color-mix(in_oklab,var(--statement-tint)_70%,var(--foreground))] uppercase',
+                        )}
+                    >
+                        {column}
+                    </span>
+                ))}
+            </div>
+            <dl className="flex flex-col">
+                {lines.map((line) => (
+                    <div key={line.key} className={cn(ESTIMATE_ROW, 'text-sm even:bg-[color-mix(in_oklab,var(--foreground)_2.2%,var(--card))]')}>
+                        <dt className={cn(LABEL_CELL, 'text-foreground/85')} title={line.detail ?? undefined}>
+                            <span className="truncate">{line.label}</span>
+                            {line.note && <span className="ms-2 shrink-0 text-xs font-medium text-gold-ink">{line.note}</span>}
+                        </dt>
+                        <dd className="contents">
+                            {amountCell(line.amount, 'font-semibold')}
+                            {amountCell(line.done, 'text-foreground/75')}
+                            {amountCell(Math.round((line.amount - line.done) * 100) / 100, line.amount - line.done > 0 && 'font-semibold text-gold-ink')}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+            <div aria-hidden="true" className="flex-1" />
+            <dl>
+                <div
+                    className={cn(
+                        ESTIMATE_ROW,
+                        'border-t border-[color-mix(in_oklab,var(--statement-tint)_20%,var(--card))] bg-[color-mix(in_oklab,var(--statement-tint)_10%,var(--card))] text-heading',
+                    )}
+                >
+                    <dt className={cn(LABEL_CELL, 'py-3 text-sm font-bold')}>{totalLabel}</dt>
+                    <dd className="contents">
+                        {amountCell(estimate.total, 'py-3 font-display text-[1.0625rem] font-extrabold tracking-[-0.01em]')}
+                        {amountCell(estimate.done, 'py-3 font-semibold')}
+                        {amountCell(estimate.left, cn('py-3 font-display font-extrabold', estimate.left > 0 ? 'text-gold-ink' : 'text-success'))}
+                    </dd>
+                </div>
+            </dl>
+        </div>
+    );
+}
+
+/**
+ * What the period is expected to bring in and take out, whenever it is
+ * paid, side by side, each with how much is done and still to come, and
+ * what the two are expected to leave (not for a camp boss, who sees none
+ * of the landlord's rent).
+ */
+function Estimates({ estimates, periodLabel, currency, className }) {
+    const { t } = useTranslation();
+    const words = (key, values) => t(`propertyPayments.summary.estimates.${key}`, values);
+    const line = (side, key, extra = {}) =>
+        estimates[side].lines[key] && {
+            key,
+            label: words(`${side}.${key}`),
+            detail: words(`${side}.${key}Detail`, { period: periodLabel }),
+            amount: estimates[side].lines[key].amount,
+            done: estimates[side].lines[key].done,
+            ...extra,
+        };
+    const { guessed } = estimates.out.lines.utilities;
+    const isShort = estimates.net !== null && estimates.net < 0;
+
+    return (
+        <div className={cn('flex flex-col gap-4', className)}>
+            <div className="flex items-center gap-2">
+                <CalendarClockIcon aria-hidden="true" className="size-5 text-brand-royal dark:text-brand-cyan" />
+                <h3 className="font-display text-base font-bold text-heading">{words('title', { period: periodLabel })}</h3>
+                <InfoTip text={words('description', { period: periodLabel })} />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+                <EstimateSheet
+                    tone="brand"
+                    icon={ArrowDownLeftIcon}
+                    title={words('in.title')}
+                    columns={[words('expected'), words('received'), words('toCome')]}
+                    estimate={estimates.in}
+                    lines={[line('in', 'contractRent'), line('in', 'shortTermRent'), line('in', 'propertyIncome')]}
+                    totalLabel={words('in.total')}
+                    currency={currency}
+                />
+                <EstimateSheet
+                    tone="gold"
+                    icon={ArrowUpRightIcon}
+                    title={words('out.title')}
+                    columns={[words('expected'), words('paid'), words('toPay')]}
+                    estimate={estimates.out}
+                    lines={[
+                        line('out', 'landlord'),
+                        line('out', 'contracts'),
+                        line('out', 'utilities', { note: guessed > 0 ? words('out.guessed', { count: guessed }) : null }),
+                        line('out', 'bills'),
+                        line('out', 'others'),
+                    ].filter(Boolean)}
+                    totalLabel={words('out.total')}
+                    currency={currency}
+                />
+            </div>
+            {estimates.net !== null && (
+                <div
+                    style={{ '--net-tint': isShort ? '#dc2626' : '#2554c7' }}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-[color-mix(in_oklab,var(--net-tint)_7%,var(--card))] px-4 py-3 ring-1 ring-[color-mix(in_oklab,var(--net-tint)_20%,var(--card))] ring-inset"
+                >
+                    <ScaleIcon aria-hidden="true" className={cn('size-5 shrink-0', isShort ? 'text-red-600' : 'text-brand-royal dark:text-brand-cyan')} />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="font-display text-base font-bold text-heading">{words(isShort ? 'short' : 'net', { period: periodLabel })}</span>
+                        <span className="text-[0.8125rem] text-slate-600 tabular-nums dark:text-muted-foreground">
+                            <MoneyText
+                                currency={currency}
+                                text={(money) => words('formula', { in: money(estimates.in.total), out: money(estimates.out.total) })}
+                            />
+                        </span>
+                    </div>
+                    <span
+                        className={cn(
+                            'font-display text-2xl font-extrabold tracking-[-0.02em] tabular-nums',
+                            isShort ? 'text-red-600 dark:text-red-300' : 'text-brand-royal dark:text-brand-cyan',
+                        )}
+                    >
+                        {isShort ? '−' : ''}
+                        <Money value={Math.abs(estimates.net)} currency={currency} />
+                    </span>
+                </div>
+            )}
+        </div>
+    );
+}
+
 /**
  * The period's three statements side by side: the camp boss's cash, what
  * was collected, less the bills paid out of it, less what was already
- * handed over, with anything from before brought forward, leaves what is
- * to hand over (or, below nothing, what the company owes back); the income
- * by cheque, transfer and cash, and the property's own income; and the
+ * handed over, with anything from before brought forward and what the
+ * camp boss kept at the last handover, leaves what is to hand over (or,
+ * below nothing, what the company owes back); the income by cheque,
+ * transfer and cash, and the property's own income; and the
  * expenses to the landlord, the contractors and on bills.
  */
 function Statements({ summary, periodLabel, currency, className }) {
-    const { t } = useTranslation();
+    const { t, formatDate } = useTranslation();
     const { campBoss, income, expenses } = summary;
     const words = (key, values) => t(`propertyPayments.summary.${key}`, values);
     const isOwed = campBoss.toHandOver < 0;
@@ -120,6 +298,13 @@ function Statements({ summary, periodLabel, currency, className }) {
                         amount: campBoss.broughtForward,
                     },
                     campBoss.settled !== 0 && { key: 'settled', label: words('campBoss.settled'), amount: -campBoss.settled },
+                    // Left with the camp boss at the last handover for the next expenses (or, below nothing, still owed to them): due again.
+                    campBoss.kept !== 0 && {
+                        key: 'kept',
+                        label: words(campBoss.kept > 0 ? 'campBoss.kept' : 'campBoss.keptOwed'),
+                        detail: campBoss.keptOn ? words('campBoss.keptDetail', { date: formatDate(campBoss.keptOn) }) : null,
+                        amount: campBoss.kept,
+                    },
                 ].filter(Boolean)}
                 total={{
                     label: words(`campBoss.${isOwed ? 'owed' : 'toHandOver'}`),
@@ -278,6 +463,14 @@ export default function PeriodSummary({ id, summary, periodLabel, currency, hand
                 {handover && <div className="flex shrink-0 items-center gap-2">{handover}</div>}
             </div>
 
+            {summary.estimates && <Estimates estimates={summary.estimates} periodLabel={periodLabel} currency={currency} className="px-4 pb-6 sm:px-6" />}
+
+            {summary.estimates && (
+                <div className="flex items-center gap-2 px-4 pb-4 sm:px-6">
+                    <SigmaIcon aria-hidden="true" className="size-5 text-emerald-600" />
+                    <h3 className="font-display text-base font-bold text-heading">{words('actualTitle', { period: periodLabel })}</h3>
+                </div>
+            )}
             <Statements summary={summary} periodLabel={periodLabel} currency={currency} className="px-4 pb-5 sm:px-6" />
 
             {summary.profit !== null && (

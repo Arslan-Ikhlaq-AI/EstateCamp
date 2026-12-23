@@ -317,6 +317,26 @@ test('needs this year\'s cheques with a photo to save an active head lease', fun
         ->and((float) $lease->cheques()->sum('amount'))->toBe(120000.0);
 });
 
+test('opens the invoice a rent cheque pays, raising its period\'s invoice once', function () {
+    $contract = activeChequeContract($this->superAdmin, $this->alNoor, $this->apartment);
+    $second = $contract->cheques()->where('purpose', 'rent')->where('sequence', 2)->sole();
+    $deposit = $contract->cheques()->where('purpose', 'security_deposit')->first();
+
+    $this->actingAs($this->superAdmin)->get(route('cheques.invoice', $second))->assertRedirect(route('invoices.show', $contract->invoices()->latest('period_start')->first()));
+    $this->actingAs($this->superAdmin)->get(route('cheques.invoice', $second));
+
+    $invoice = $contract->invoices()->latest('period_start')->first();
+
+    expect($contract->invoices()->count())->toBe(2)
+        ->and($invoice->period_start->toDateString())->toBe($second->period_start->toDateString());
+
+    $this->actingAs(User::factory()->create(['company_id' => Company::factory()->create()->id]))->get(route('cheques.invoice', $second))->assertNotFound();
+
+    if ($deposit !== null) {
+        $this->actingAs($this->superAdmin)->get(route('cheques.invoice', $deposit))->assertNotFound();
+    }
+});
+
 test('shows cheque photos only to the company\'s own users', function () {
     $this->actingAs($this->superAdmin)->post(route('contracts.store'), [
         ...chequeContractInput($this->alNoor, $this->apartment),

@@ -54,6 +54,7 @@ class CompanyProfileController extends Controller
             'plan' => $company->plan === null ? null : [
                 'name' => $company->planName(),
                 'endsOn' => $company->plan_ends_on?->toDateString(),
+                'freeUntil' => $company->isInFreeMonth() ? $company->plan_free_until->toDateString() : null,
                 'units' => ['used' => $company->unitCount(), 'limit' => $company->unit_limit],
                 'users' => ['used' => $company->managerCount(), 'limit' => $company->user_limit],
                 'aiQuestions' => AssistantQuestion::dailyLimit($company),

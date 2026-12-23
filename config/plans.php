@@ -33,6 +33,9 @@ return [
 
     'timezone' => 'Asia/Dubai',
 
+    // Every plan starts with this many months free; the paid month or year runs on after them.
+    'free_months' => 1,
+
     // How many months a year paid at once costs when no offer runs.
     'yearly_months' => 10,
 

@@ -256,6 +256,71 @@ test('pays a salary in parts with an optional proof, then marks it unpaid again'
     $this->actingAs($this->admin)->post(route('payroll.unpay', $salary))->assertSessionHasErrors('salary');
 });
 
+test('gives a bonus with a payment or on its own, and takes it back again', function () {
+    $member = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Ravi Kumar', 'joined_on' => '2025-01-01', 'basic_salary' => 3000]);
+    $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-09'])->assertSessionHasNoErrors();
+    $salary = SalaryPayment::where('staff_member_id', $member->id)->sole();
+    $pay = fn (array $input) => $this->actingAs($this->admin)->post(route('payroll.pay', $salary), ['paid_on' => '2026-10-01', 'payment_method' => 'cash', ...$input]);
+
+    $pay(['amount' => 3000, 'bonus' => 500])->assertSessionHasErrors('bonus_reason');
+    $pay(['amount' => 0, 'bonus' => 0])->assertSessionHasErrors('amount');
+
+    $pay(['amount' => 3000, 'bonus' => 500, 'bonus_reason' => 'Eid bonus'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Ravi Kumar\'s salary is paid in full. A bonus of 500.00 was given with it.');
+
+    $withSalary = SalaryPayout::sole();
+
+    expect($salary->refresh()->status)->toBe('paid')
+        ->and((float) $salary->bonuses)->toBe(500.0)
+        ->and((float) $salary->net_pay)->toBe(3500.0)
+        ->and((float) $salary->amount_paid)->toBe(3500.0)
+        ->and((float) $withSalary->amount)->toBe(3500.0)
+        ->and($withSalary->bonus_reason)->toBe('Eid bonus');
+
+    // Paid in full, it takes a bonus alone, but no more salary.
+    $pay(['amount' => 100])->assertSessionHasErrors('salary');
+    $pay(['amount' => 0, 'bonus' => 250, 'bonus_reason' => 'Good work'])->assertSessionHasNoErrors();
+
+    $alone = SalaryPayout::latest('id')->first();
+
+    expect($salary->refresh()->status)->toBe('paid')
+        ->and((float) $salary->bonuses)->toBe(750.0)
+        ->and((float) $salary->net_pay)->toBe(3750.0);
+
+    // The bonus goes out of the cash flow with the salary.
+    $this->actingAs($this->admin)
+        ->get(route('payments.overview', ['period' => '2026-10']))
+        ->assertInertia(fn (Assert $page) => $page->where('totals.salary', ['count' => 2, 'amount' => 3750]));
+
+    $this->actingAs($this->admin)
+        ->get(route('payroll.index', ['month' => '2026-09']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary.bonuses', 750)
+            ->where('salaries.0.payouts.0.bonus', 500)
+            ->where('salaries.0.payouts.0.bonusReason', 'Eid bonus')
+        );
+
+    // Taking back a bonus paid with the salary keeps the salary paid; a bonus paid alone goes with its payment.
+    $this->actingAs($this->admin)->delete(route('payroll.bonus.destroy', [$salary, $withSalary]))->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->delete(route('payroll.bonus.destroy', [$salary, $alone]))->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->delete(route('payroll.bonus.destroy', [$salary, $withSalary]))->assertSessionHasErrors('salary');
+
+    expect($salary->refresh()->status)->toBe('paid')
+        ->and((float) $salary->bonuses)->toBe(0.0)
+        ->and((float) $salary->net_pay)->toBe(3000.0)
+        ->and((float) $salary->amount_paid)->toBe(3000.0)
+        ->and(SalaryPayout::sole()->only(['id', 'bonus_reason']))->toBe(['id' => $withSalary->id, 'bonus_reason' => null]);
+
+    // Marking it unpaid takes any bonus with the payments.
+    $pay(['amount' => 0, 'bonus' => 100, 'bonus_reason' => 'Year end'])->assertSessionHasNoErrors();
+    $this->actingAs($this->admin)->post(route('payroll.unpay', $salary))->assertSessionHasNoErrors();
+
+    expect($salary->refresh()->status)->toBe('pending')
+        ->and((float) $salary->bonuses)->toBe(0.0)
+        ->and((float) $salary->net_pay)->toBe(3000.0);
+});
+
 test('pays what is left of every salary in a month at once, with one proof for all', function () {
     Storage::fake(SalaryPayout::PROOF_DISK);
     $partly = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000]);

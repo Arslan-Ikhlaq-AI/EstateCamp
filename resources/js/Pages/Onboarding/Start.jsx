@@ -10,6 +10,7 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { ArrowLeftIcon, ArrowRightIcon, CircleAlertIcon, RocketIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import CompanyStep from './Partials/CompanyStep';
+import IntroVideo, { IntroVideoButton } from './Partials/IntroVideo';
 import OnboardingAside from './Partials/OnboardingAside';
 import OnboardingComplete from './Partials/OnboardingComplete';
 import PlanStep, { planPrice } from './Partials/PlanStep';
@@ -102,7 +103,7 @@ function MobileProgress({ step }) {
  * then a review before it goes live. Each step is checked against the
  * server's rules before the next one opens.
  */
-export default function Start({ completed, roles, countries, maxTeam, plans, offer, chosen, termsVersion, requiresEmailCode }) {
+export default function Start({ completed, roles, countries, maxTeam, plans, offer, freeMonths, chosen, termsVersion, requiresEmailCode, introVideo }) {
     // The terms version shown here goes back with the sign-up, so the server records what was actually read.
     const form = useForm('post', route('onboarding.store'), () => ({
         ...INITIAL_DATA,
@@ -122,6 +123,7 @@ export default function Start({ completed, roles, countries, maxTeam, plans, off
     const [isChecking, setIsChecking] = useState(false);
     const [hasConnectionError, setHasConnectionError] = useState(false);
     const [logoInfo, setLogoInfo] = useState(null);
+    const [isIntroOpen, setIsIntroOpen] = useState(false);
     // When each email was last sent a code, and the emails proved with one; kept here so they outlive the step.
     const [emailCode, setEmailCode] = useState({ sentAt: {}, verified: [] });
 
@@ -315,6 +317,7 @@ export default function Start({ completed, roles, countries, maxTeam, plans, off
     return (
         <div className="auth-theme grid min-h-svh grid-rows-1 bg-canvas font-display text-foreground lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] 2xl:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
             <Head title={completed ? 'Workspace ready' : 'Set up your company'} />
+            {introVideo && <IntroVideo video={introVideo} open={isIntroOpen} onOpenChange={setIsIntroOpen} />}
 
             <OnboardingAside
                 step={step}
@@ -340,17 +343,19 @@ export default function Start({ completed, roles, countries, maxTeam, plans, off
                             </Link>
                         )}
                     </div>
+                    {!completed && introVideo && <IntroVideoButton video={introVideo} onOpen={() => setIsIntroOpen(true)} onDark className="self-start" />}
                     {!completed && <MobileProgress step={step} />}
                 </BrandPanel>
 
                 <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-7 max-lg:pt-7">
                     {!completed && (
-                        <p className="hidden items-center justify-end gap-3 text-sm text-slate-600 lg:flex">
+                        <div className="hidden items-center justify-end gap-3 text-sm text-slate-600 lg:flex">
+                            {introVideo && <IntroVideoButton video={introVideo} onOpen={() => setIsIntroOpen(true)} className="me-auto" />}
                             Already on EstateCamp?
                             <Button variant="outline" className="text-brand-royal" nativeButton={false} render={<Link href={route('login')} />}>
                                 Sign in
                             </Button>
-                        </p>
+                        </div>
                     )}
 
                     {completed ? (
@@ -380,7 +385,7 @@ export default function Start({ completed, roles, countries, maxTeam, plans, off
                                     direction === 'forward' ? 'motion-safe:slide-in-from-right-6 rtl:motion-safe:slide-in-from-left-6' : 'motion-safe:slide-in-from-left-6 rtl:motion-safe:slide-in-from-right-6',
                                 )}
                             >
-                                {current.key === 'plan' && <PlanStep form={form} plans={plans} offer={offer} />}
+                                {current.key === 'plan' && <PlanStep form={form} plans={plans} offer={offer} freeMonths={freeMonths} />}
                                 {current.key === 'company' && (
                                     <CompanyStep
                                         form={form}
@@ -395,7 +400,7 @@ export default function Start({ completed, roles, countries, maxTeam, plans, off
                                     />
                                 )}
                                 {current.key === 'team' && <TeamStep form={form} bind={bind} roles={roles} maxTeam={teamPlaces} plan={plan} onAddMember={addMember} onRemoveMember={removeMember} />}
-                                {current.key === 'review' && <ReviewStep form={form} plan={plan} roles={roles} logoPreview={logoPreview} termsVersion={termsVersion} onEdit={goTo} />}
+                                {current.key === 'review' && <ReviewStep form={form} plan={plan} freeMonths={freeMonths} roles={roles} logoPreview={logoPreview} termsVersion={termsVersion} onEdit={goTo} />}
                             </div>
 
                             {/* Left empty by people; bots that fill every field are turned away. */}

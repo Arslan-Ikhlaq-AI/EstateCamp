@@ -8,7 +8,7 @@
 
 @section('title', 'Thank you for registering')
 
-@section('preheader', "Welcome to ".config('app.name').". {$created} for {$company->name}.")
+@section('preheader', "Welcome to ".config('app.name').'.'.($plan ? " Your {$plan['name']} plan runs from {$plan['startsOn']} to {$plan['endsOn']}".($plan['freeUntil'] ? ", free until {$plan['freeUntil']}." : '.') : '')." {$created} for {$company->name}.")
 
 @section('eyebrow', 'Welcome to '.config('app.name'))
 
@@ -45,6 +45,73 @@
             </td>
         </tr>
     </table>
+
+    @if ($plan)
+        <h2 style="margin: 36px 0 12px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: #0b1238;">Your plan</h2>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; border: 1px solid #d5dbe8; border-radius: 16px; border-collapse: separate; overflow: hidden;">
+            <tr>
+                <td bgcolor="#000851" style="padding: 18px 24px; background-color: #000851; border-radius: 15px 15px 0 0;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                            <td valign="middle">
+                                <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #a9b4e6;">Selected plan</p>
+                                <p style="margin: 4px 0 0; font-size: 22px; font-weight: 700; line-height: 1.2; color: #ffffff;">{{ $plan['name'] }}</p>
+                            </td>
+                            <td align="right" valign="middle" style="padding-left: 8px; white-space: nowrap;">
+                                <span style="display: inline-block; padding: 5px 12px; border-radius: 999px; background-color: #f8e1a0; font-size: 12px; font-weight: 700; color: #6b4a00;">{{ $plan['billing'] }}</span>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+            <tr>
+                <td style="padding: 8px 24px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        @include('mail.partials.detail-row', ['first' => true, 'label' => 'Price', 'value' => $plan['price']])
+                        @include('mail.partials.detail-row', ['label' => 'Rooms, shops & apartments', 'value' => $plan['units']])
+                    </table>
+                </td>
+            </tr>
+            @if ($plan['freeUntil'])
+                <tr>
+                    <td style="padding: 0 24px 8px;">
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fdf3d6; border: 1px solid #f3d27a; border-radius: 12px; border-collapse: separate;">
+                            <tr>
+                                <td style="padding: 14px 16px;">
+                                    <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b4a00;">&#127873; Your first month is free</p>
+                                    <p style="margin: 4px 0 0; font-size: 15px; line-height: 1.5; color: #0b1238;">
+                                        Free from <strong>{{ $plan['startsOn'] }}</strong> to <strong>{{ $plan['freeUntil'] }}</strong>.<br>
+                                        First payment: <strong>{{ $plan['firstPayment'] }}</strong>.
+                                    </p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            @endif
+            <tr>
+                <td style="padding: 4px 24px 22px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                            <td width="48%" valign="top" style="width: 48%; padding: 14px 16px; background-color: #e9f8ef; border-radius: 12px;">
+                                <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #1d7a45;">Starts on</p>
+                                <p style="margin: 4px 0 0; font-size: 16px; font-weight: 700; color: #0b1238;">{{ $plan['startsOn'] }}</p>
+                            </td>
+                            <td width="4%" style="width: 4%; font-size: 0; line-height: 0;">&nbsp;</td>
+                            <td width="48%" valign="top" style="width: 48%; padding: 14px 16px; background-color: #fdeeee; border-radius: 12px;">
+                                <p style="margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #b42318;">Ends on</p>
+                                <p style="margin: 4px 0 0; font-size: 16px; font-weight: 700; color: #0b1238;">{{ $plan['endsOn'] }}</p>
+                            </td>
+                        </tr>
+                    </table>
+                    <p style="margin: 14px 0 0; font-size: 13px; line-height: 1.55; color: #5b6482;">
+                        Your plan includes {{ $plan['endsOn'] }}. To keep signing in after that day, renew it before then by writing to
+                        <a href="mailto:{{ config('services.support.email') }}" style="color: #0b72a8; text-decoration: none;">{{ config('services.support.email') }}</a>.
+                    </p>
+                </td>
+            </tr>
+        </table>
+    @endif
 
     <h2 style="margin: 36px 0 12px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: #0b1238;">Sign-in details</h2>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 16px; background-color: #e6f6fc; border-radius: 14px;">

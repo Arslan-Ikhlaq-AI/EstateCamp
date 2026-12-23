@@ -14,6 +14,9 @@ use Illuminate\Support\Str;
  * screenshot, receipt or invoice). A salary can be paid in parts, so it can
  * have several. Paying a whole month at once gives every payout the same
  * proof file, kept once.
+ *
+ * `amount` is all the money paid, including any `bonus` given with it for
+ * `bonus_reason`; the salary part is the amount less the bonus.
  */
 class SalaryPayout extends Model
 {
@@ -29,6 +32,7 @@ class SalaryPayout extends Model
         return [
             'paid_on' => 'date',
             'amount' => 'decimal:2',
+            'bonus' => 'decimal:2',
         ];
     }
 
@@ -58,6 +62,14 @@ class SalaryPayout extends Model
                 Storage::disk(self::PROOF_DISK)->delete($path);
             }
         }
+    }
+
+    /**
+     * What of the payout went towards the salary itself, without the bonus.
+     */
+    public function salaryPart(): float
+    {
+        return max(0, round((float) $this->amount - (float) $this->bonus, 2));
     }
 
     /**

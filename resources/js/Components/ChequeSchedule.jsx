@@ -1387,13 +1387,28 @@ export default function ChequeSchedule({
                         : undefined
                 }
                 actions={(cheque) => (
-                    <ChequeActions
-                        cheque={cheque}
-                        statuses={statusesFor(cheque)}
-                        canAct={mayMoveCheque(cheque)}
-                        onOpen={(type, statusId) => setDialog({ type: isCollectMove(cheque, statuses.find((status) => status.id === statusId) ?? {}) ? 'collect' : type, cheque, statusId })}
-                        size={isSheet ? 'icon-xs' : 'icon-sm'}
-                    />
+                    <div className="flex items-center justify-end gap-1">
+                        {cheque.invoiceUrl && can('invoices.view') && (
+                            <Button
+                                variant="outline"
+                                size="xs"
+                                nativeButton={false}
+                                render={<Link href={cheque.invoiceUrl} />}
+                                aria-label={t('leasing.cheques.actions.openInvoiceOf', { label: label(cheque) })}
+                                title={t('leasing.cheques.actions.openInvoice')}
+                            >
+                                <FileTextIcon data-icon="inline-start" />
+                                {t('leasing.cheques.actions.invoice')}
+                            </Button>
+                        )}
+                        <ChequeActions
+                            cheque={cheque}
+                            statuses={statusesFor(cheque)}
+                            canAct={mayMoveCheque(cheque)}
+                            onOpen={(type, statusId) => setDialog({ type: isCollectMove(cheque, statuses.find((status) => status.id === statusId) ?? {}) ? 'collect' : type, cheque, statusId })}
+                            size={isSheet ? 'icon-xs' : 'icon-sm'}
+                        />
+                    </div>
                 )}
             />
 

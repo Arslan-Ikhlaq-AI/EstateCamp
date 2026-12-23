@@ -79,7 +79,14 @@ class HandleInertiaRequests extends Middleware
                 'user' => $user,
                 // A staff member's sign-in shows their job.
                 'role' => $user?->role()->value('name') ?? $member?->role()->value('name'),
-                'company' => $company?->only(['id', 'name', 'short_name', 'logo_url']),
+                'company' => $company ? [
+                    ...$company->only(['id', 'name', 'short_name', 'logo_url']),
+                    // The plan it signed up for, shown under its name, and the last day of its free month while that runs.
+                    'plan' => $company->plan === null ? null : [
+                        'name' => $company->planName(),
+                        'freeUntil' => $company->isInFreeMonth() ? $company->plan_free_until->toDateString() : null,
+                    ],
+                ] : null,
                 // A staff member's sign-in: whether it reaches beyond the staff pages, its staff access, and their own page.
                 'access' => $user ? ['app' => $user->canUseApp(), 'staff' => $user->staffAccess(), 'self' => $member !== null] : null,
                 // Everything the user may do (see config/permissions.php), which decides what the menus and pages offer.

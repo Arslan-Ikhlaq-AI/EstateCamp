@@ -41,10 +41,7 @@ trait ReadsMonthlyRent
         $from = CarbonImmutable::today()->startOfMonth();
         $to = $from->endOfMonth();
         $cheques = $this->rentChequesOf($company, $propertyIds, $from, $to);
-        $due = $cheques
-            ->filter(fn (array $cheque) => $cheque['date']->betweenIncluded($from, $to))
-            ->concat($this->shortTermRentDue($company, $propertyIds, $from, $to))
-            ->groupBy('property');
+        $due = $this->dueAmong($cheques, $company, $propertyIds, $from, $to)->groupBy('property');
         $standard = $this->standardClientRent($company, $from, $to, count($propertyIds) === 1 ? $propertyIds[0] : null);
         $paidShares = $this->paidShares($cheques, $to);
 
@@ -66,6 +63,36 @@ trait ReadsMonthlyRent
                 'standardPaid' => round((float) $contracts->map(fn (float $rent, int $contract) => $rent * ($paidShares[$contract] ?? 0))->sum() + $shortTermPaid, 2),
             ]];
         })->all();
+    }
+
+    /**
+     * The rent falling due between `$from` and `$to`, as the estimated rent
+     * reads it: each contract cheque dated in between (each property's part
+     * of it) and the short-term rent charged in between, each with how much
+     * of it has come in.
+     *
+     * @param  list<int>  $propertyIds
+     * @return Collection<int, array{kind: string, property: int, amount: float, received: float}>
+     */
+    protected function rentDueBetween(Company $company, array $propertyIds, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        return $this->dueAmong($this->rentChequesOf($company, $propertyIds, $from, $to), $company, $propertyIds, $from, $to);
+    }
+
+    /**
+     * Of the contracts' rent cheques, those dated between `$from` and `$to`,
+     * with the short-term rent charged in between.
+     *
+     * @param  Collection<int, array<string, mixed>>  $cheques  from rentChequesOf()
+     * @param  list<int>  $propertyIds
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function dueAmong(Collection $cheques, Company $company, array $propertyIds, CarbonImmutable $from, CarbonImmutable $to): Collection
+    {
+        return $cheques
+            ->filter(fn (array $cheque) => $cheque['date']->betweenIncluded($from, $to))
+            ->concat($this->shortTermRentDue($company, $propertyIds, $from, $to))
+            ->values();
     }
 
     /**

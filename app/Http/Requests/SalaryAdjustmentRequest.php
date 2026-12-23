@@ -6,8 +6,9 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Validator;
 
 /**
- * A bonus, overtime or other addition, and a deduction such as an advance
- * or a fine, added by hand to a salary not yet paid in full. A salary paid
+ * Overtime or another addition, and a deduction such as an advance or a
+ * fine, added by hand to a salary not yet paid in full (a bonus is given
+ * with a payment instead, see SalaryPaymentRequest). A salary paid
  * in part cannot drop below what was already paid.
  */
 class SalaryAdjustmentRequest extends CompanyScopedRequest
@@ -54,7 +55,7 @@ class SalaryAdjustmentRequest extends CompanyScopedRequest
                     return;
                 }
 
-                $pay = (float) $salary->earned_salary - (float) $salary->absence_deduction + (float) $this->input('additions');
+                $pay = (float) $salary->earned_salary - (float) $salary->absence_deduction + (float) $this->input('additions') + (float) $salary->bonuses;
 
                 if ($validator->errors()->has('deductions')) {
                     return;

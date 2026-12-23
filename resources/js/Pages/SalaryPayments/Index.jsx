@@ -72,6 +72,9 @@ export default function Index({ company, filters, period, facets, summary, salar
                     <div className="flex flex-col items-end">
                         {total > 0 ? <span className="text-destructive tabular-nums">−{formatMoney(total, company.currency)}</span> : <span className="text-muted-foreground">—</span>}
                         {salary.additions > 0 && <span className="text-xs text-success tabular-nums">+{formatMoney(salary.additions, company.currency)}</span>}
+                        {salary.bonuses > 0 && (
+                            <span className="text-xs text-gold-ink tabular-nums">{t('staff.payroll.bonus.inNet', { amount: formatMoney(salary.bonuses, company.currency) })}</span>
+                        )}
                     </div>
                 );
             },
@@ -150,7 +153,11 @@ export default function Index({ company, filters, period, facets, summary, salar
                             tone="warning"
                             label={t('staff.payroll.stats.deductions')}
                             value={formatCurrency(summary.deductions, company.currency)}
-                            detail={t('staff.payroll.stats.deductionsDetail', { additions: formatCurrency(summary.additions, company.currency) })}
+                            detail={
+                                summary.bonuses > 0
+                                    ? t('staff.payroll.stats.deductionsDetailBonuses', { additions: formatCurrency(summary.additions, company.currency), bonuses: formatCurrency(summary.bonuses, company.currency) })
+                                    : t('staff.payroll.stats.deductionsDetail', { additions: formatCurrency(summary.additions, company.currency) })
+                            }
                         />
                     </section>
 

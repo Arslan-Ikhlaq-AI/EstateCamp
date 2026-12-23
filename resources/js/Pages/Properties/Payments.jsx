@@ -115,6 +115,7 @@ export default function Payments({
                 incomes={incoming.incomes}
                 bills={outgoing.cashBills}
                 others={[...outgoing.expenses, ...outgoing.utilityBills].filter((payment) => payment.status === 'paid' && payment.method === 'cash')}
+                kept={summary.campBoss.kept}
                 currency={currency}
                 propertyId={property.id}
                 size={size}
@@ -178,7 +179,7 @@ export default function Payments({
                     </div>
                 </PaymentsHeader>
 
-                <FlashMessages />
+                <FlashMessages errorKeys={['invoice']} />
 
                 <TabsContent value="in" className="flex flex-col gap-6">
                     <PaymentSection
@@ -236,6 +237,7 @@ export default function Payments({
                         <UnpaidCashBody
                             rentals={incoming.rentals}
                             cashReceipts={incoming.cashReceipts}
+                            handovers={incoming.handovers}
                             summary={summary.cash}
                             propertyId={property.id}
                             period={period}

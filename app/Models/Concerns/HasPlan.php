@@ -102,18 +102,23 @@ trait HasPlan
     }
 
     /**
-     * Put the company on `$plan` from today, for a month or a year at
-     * today's price, with the plan's limits and pages as its own.
+     * Put the company on `$plan` from today, with its free months first and
+     * then a month or a year at today's price, and the plan's limits and
+     * pages as its own.
      */
     public function startPlan(string $plan, string $billingCycle): void
     {
         $chosen = collect(self::plans())->firstWhere('key', $plan);
+        $today = $this->localNow();
+        $freeMonths = (int) config('plans.free_months');
+        $freeUntil = $freeMonths > 0 ? $today->addMonthsNoOverflow($freeMonths)->subDay() : null;
 
         $this->forceFill([
             'plan' => $plan,
             'billing_cycle' => $billingCycle,
             'plan_price' => $chosen[$billingCycle]['now'],
-            'plan_ends_on' => self::lastDayFrom($this->localNow(), $billingCycle),
+            'plan_free_until' => $freeUntil?->toDateString(),
+            'plan_ends_on' => self::lastDayFrom($freeUntil?->addDay() ?? $today, $billingCycle),
             'unit_limit' => $chosen['units'],
             'user_limit' => $chosen['users'],
             'has_team_chat' => $chosen['teamChat'],
@@ -130,6 +135,14 @@ trait HasPlan
     public static function monthlyQuestions(?int $daily): ?int
     {
         return $daily === null ? null : $daily * 31;
+    }
+
+    /**
+     * Whether today is still in the free months the plan started with.
+     */
+    public function isInFreeMonth(): bool
+    {
+        return $this->plan_free_until !== null && $this->localNow()->toDateString() <= $this->plan_free_until->toDateString();
     }
 
     public function planName(): ?string

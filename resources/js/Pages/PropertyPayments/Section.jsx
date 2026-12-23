@@ -178,6 +178,7 @@ export default function Section({
                     incomes={card.handover.incomes}
                     bills={card.handover.bills}
                     others={card.handover.others}
+                    kept={card.handover.kept}
                     currency={currency}
                     propertyId={card.property.id}
                     size="sm"
@@ -223,7 +224,7 @@ export default function Section({
                     }
                 />
 
-                <FlashMessages />
+                <FlashMessages errorKeys={['invoice']} />
 
                 {properties.length === 0 ? (
                     <Empty className="rounded-2xl border border-dashed bg-card py-14">
