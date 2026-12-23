@@ -59,7 +59,8 @@ describe('the overview', function () {
         $this->actingAs($this->admin)
             ->get(route('payments.overview', ['period' => 'all', 'direction' => ['in'], 'category' => ['rental_payment'], 'search' => 'Coastline']))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('transactions.total', 5)
+                // Its three cash payments; the two transfers wait for an admin to find them in the bank.
+                ->where('transactions.total', 3)
                 ->where('transactions.data.0.party', RoomRentalSeeder::PAST_TENANT)
                 ->where('transactions.data.0.direction', 'in')
                 ->where('transactions.data.0.amount', 1500)

@@ -9,6 +9,7 @@ use App\Models\OtherPayment;
 use App\Models\Property;
 use App\Models\Room;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -138,7 +139,7 @@ test('corrects a payment on its form, keeping it at its own property', function 
         ->and($payment->fresh()->status)->toBe('paid');
 });
 
-test('approves a collected client cheque in one step, recording the client’s payment', function () {
+test('approves a client cheque once it is submitted to the bank, recording the client’s payment', function () {
     $contract = Contract::factory()->active()->create([
         'client_id' => Client::factory()->create(['company_id' => $this->property->company_id])->id,
         'start_date' => '2026-10-01',
@@ -147,11 +148,13 @@ test('approves a collected client cheque in one step, recording the client’s p
     $room = Room::factory()->create(['property_id' => $this->property->id, 'capacity' => 4]);
     ContractLine::factory()->create(['contract_id' => $contract->id, 'property_id' => $this->property->id, 'unit_type' => 'room', 'room_id' => $room->id, 'monthly_rate' => 2000]);
     $cheque = Cheque::factory()->forAgreement($contract)->held()->create(['cheque_date' => '2026-10-01', 'amount' => 2000, 'period_start' => '2026-10-01', 'period_end' => '2026-10-31']);
-
-    $this->actingAs($this->user)
+    $approve = fn () => $this->actingAs($this->user)
         ->from(route('properties.payments', $this->property))
-        ->post(route('cheques.settle', $cheque), ['date' => '2026-10-15'])
-        ->assertSessionHasNoErrors();
+        ->post(route('cheques.settle', $cheque), ['date' => '2026-10-15']);
+
+    $approve()->assertSessionHasErrors('cheque');
+    $cheque->refresh()->deposit(CarbonImmutable::parse('2026-10-15'));
+    $approve()->assertSessionHasNoErrors();
 
     $cheque->refresh();
 

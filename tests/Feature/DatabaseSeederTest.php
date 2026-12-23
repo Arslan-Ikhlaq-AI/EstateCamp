@@ -105,8 +105,12 @@ it('can be run again without duplicating records', function () {
 it('fills every column except those that do not apply', function () {
     $this->seed(DatabaseSeeder::class);
 
-    // Every page is on for a company until the platform switches one off.
-    expect(blankColumns(Company::sole()))->toBe(['disabled_features'])
+    // Every page is on for a company until the platform switches one off; the demo company has
+    // no plan, so no limits, and follows the platform's assistant allowances.
+    expect(blankColumns(Company::sole()))->toEqualCanonicalizing([
+        'disabled_features', 'business_type', 'assistant_monthly_questions', 'assistant_daily_questions',
+        'plan', 'billing_cycle', 'plan_price', 'plan_ends_on', 'plan_free_until', 'unit_limit', 'user_limit',
+    ])
         ->and(blankColumns(Room::first()))->toBe([])
         ->and(blankColumns(RoomAttachment::first()))->toBe([]);
 
@@ -118,10 +122,12 @@ it('fills every column except those that do not apply', function () {
     // and a user's permissions follow their role until someone chooses them.
     User::all()->each(fn (User $user) => expect(blankColumns($user))->toEqualCanonicalizing($user->staffMember ? ['remember_token', 'user_role_id', 'permissions'] : ['remember_token', 'permissions']));
 
-    // Landlord and lease details do not apply to a property the company owns.
+    // Landlord and lease details do not apply to a property the company owns. The demo
+    // properties have no regional office, nor their shared rooms counted.
+    $notCounted = ['regional_office_id', 'kitchens', 'washrooms', 'supervisor_rooms', 'medical_rooms'];
     expect(blankColumns(Property::where('code', PropertySeeder::AL_QUOZ)->sole()))
-        ->toEqualCanonicalizing(['landlord_id', 'lease_start_date', 'lease_end_date'])
-        ->and(blankColumns(Property::where('code', PropertySeeder::JEBEL_ALI)->sole()))->toBe([]);
+        ->toEqualCanonicalizing([...$notCounted, 'landlord_id', 'lease_start_date', 'lease_end_date'])
+        ->and(blankColumns(Property::where('code', PropertySeeder::JEBEL_ALI)->sole()))->toEqualCanonicalizing($notCounted);
 
     // A title deed does not expire, and an owned property's documents are not filed under a lease.
     PropertyDocument::with('property')->get()->each(fn (PropertyDocument $document) => expect(blankColumns($document))

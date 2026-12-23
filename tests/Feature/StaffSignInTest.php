@@ -203,7 +203,8 @@ test('shows a staff member their own month of attendance and only their own sala
             ->where('attendance.counts.absent', 1)
             ->has('salaries', 1)
             ->where('salaries.0.status', 'paid')
-            ->where('salaries.0.netPay', 2900)
+            // An absence without approved unpaid leave takes nothing off.
+            ->where('salaries.0.netPay', 3000)
         );
 
     // A month before they joined opens on the month they joined.

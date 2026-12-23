@@ -191,7 +191,7 @@ test('takes no more than pays the agreement to its end, leaving nothing behind',
     ($this->collect)('contract', $contract->id, 4000.01)->assertSessionHasErrors('amount');
     ($this->collect)('rental', $rental->id, 10)->assertSessionHasErrors(['amount' => 'Nothing is left to pay up to the end of the agreement.']);
 
-    expect(Invoice::query()->count())->toBe(0)
+    expect(Invoice::query()->ofContracts()->count())->toBe(0)
         ->and(Payment::query()->count())->toBe(0)
         ->and(RentalPayment::query()->count())->toBe(1);
 });

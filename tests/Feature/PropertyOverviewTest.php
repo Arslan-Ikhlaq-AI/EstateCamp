@@ -105,6 +105,7 @@ test('cashes a client cheque from the property page and comes back to it', funct
         ->whereHasMorph('chequeable', Contract::class, fn ($contract) => $contract->whereHas('lines', fn ($lines) => $lines->where('property_id', $this->jebelAli->id)))
         ->orderBy('cheque_date')
         ->firstOrFail();
+    $cheque->deposit(today());
 
     $this->actingAs($this->superAdmin)
         ->from(route('properties.show', $this->jebelAli))
@@ -132,9 +133,10 @@ test('shows the money in and out over the last twelve months', function () {
             ->has('money.months', 12)
             ->where('money.months.0.month', '2025-11')
             ->where('money.months.11', ['month' => '2026-10', 'income' => 5300, 'expenses' => 195180])
-            ->where('money.income', ['contract_rent' => 168840, 'short_term' => 12000, 'property_income' => 0])
-            ->where('money.expenses', ['landlord' => 780000, 'contracts' => 0, 'bills' => 2580, 'others' => 0])
-            ->where('money.months', fn ($months) => $months->sum('income') === 180840 && $months->sum('expenses') === 782580)
+            // Bank transfers no admin has found in the account yet are not income.
+            ->where('money.income', ['contract_rent' => 168840, 'short_term' => 7500, 'property_income' => 0])
+            ->where('money.expenses', ['landlord' => 780000, 'contracts' => 0, 'bills' => 2580, 'utilities' => 0, 'others' => 0])
+            ->where('money.months', fn ($months) => $months->sum('income') === 176340 && $months->sum('expenses') === 782580)
         );
 });
 

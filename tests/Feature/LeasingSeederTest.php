@@ -64,9 +64,9 @@ it('keeps apartment and shop statuses in step with the contracts', function () {
 it('leaves this month\'s invoices in the states the demo describes', function () {
     $this->seed(DatabaseSeeder::class);
 
-    expect(Invoice::where('status', 'paid')->count())->toBe(45)
-        ->and(Invoice::where('status', 'issued')->count())->toBe(4)
-        ->and(Invoice::where('status', 'partially_paid')->count())->toBe(1)
+    expect(Invoice::ofContracts()->where('status', 'paid')->count())->toBe(45)
+        ->and(Invoice::ofContracts()->where('status', 'issued')->count())->toBe(4)
+        ->and(Invoice::ofContracts()->where('status', 'partially_paid')->count())->toBe(1)
         ->and(Payment::where('status', 'pending')->count())->toBe(1)
         ->and(Payment::where('status', 'bounced')->count())->toBe(1);
 

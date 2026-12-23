@@ -53,9 +53,9 @@ describe('invoices', function () {
 
         $this->actingAs($this->superAdmin)
             ->post(route('contracts.invoices.store', $contract))
-            ->assertRedirect(route('invoices.show', Invoice::where('invoice_number', 'INV-2026-0051')->sole()));
+            ->assertRedirect(route('invoices.show', $contract->invoices()->latest('id')->firstOrFail()));
 
-        $invoice = Invoice::where('invoice_number', 'INV-2026-0051')->sole();
+        $invoice = $contract->invoices()->latest('id')->firstOrFail();
 
         expect($invoice->period_start->toDateString())->toBe('2026-11-01')
             ->and($invoice->period_end->toDateString())->toBe('2026-11-30')

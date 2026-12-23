@@ -132,7 +132,7 @@ describe('renting rooms short-term', function () {
             ->assertSessionHasErrors('payment_method');
     });
 
-    test('records the first month paid in cash as a receipt the camp boss still has to hand over, and the deposit on its own', function () {
+    test('records the first month an admin takes in cash as a receipt handed over at once, and the deposit on its own', function () {
         $this->actingAs($this->admin)
             ->post(route('rentals.store'), rentalInput(['first_payment' => 'now', 'payment_method' => 'cash', 'deposit_payment' => 'cash', ...proofPhotos('deposit'), ...proofPhotos('payment')]))
             ->assertSessionHasNoErrors()
@@ -142,7 +142,8 @@ describe('renting rooms short-term', function () {
 
         expect($receipts->pluck('purpose')->all())->toBe(['rent'])
             ->and($receipts->pluck('method')->unique()->all())->toBe(['cash'])
-            ->and($receipts->every(fn (RentalPayment $receipt) => $receipt->awaitsHandover()))->toBeTrue()
+            ->and($receipts->every(fn (RentalPayment $receipt) => $receipt->awaitsHandover()))->toBeFalse()
+            ->and($receipts->map->only(['cash_holder', 'handed_over_to'])->all())->toBe([['cash_holder' => 'admin', 'handed_over_to' => $this->admin->id]])
             ->and(Cheque::count())->toBe(0)
             ->and(RoomRental::sole()->rentStanding()['nextDue']->toDateString())->toBe('2026-11-01');
     });

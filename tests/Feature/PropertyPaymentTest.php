@@ -564,7 +564,7 @@ test('sums up the camp boss\'s cash to hand over and the income, expenses and pr
     ExtraIncome::factory()->cancelled()->create(['property_id' => $this->property->id, 'amount' => 900, 'received_on' => '2026-10-09']);
 
     ($this->page)()->assertInertia(fn (Assert $page) => $page
-        ->where('summary.campBoss', ['received' => 1200, 'spent' => 300, 'settled' => 300, 'broughtForward' => 200, 'toHandOver' => 800])
+        ->where('summary.campBoss', ['received' => 1200, 'spent' => 300, 'settled' => 300, 'broughtForward' => 200, 'kept' => 0, 'keptOn' => null, 'toHandOver' => 800])
         ->where('summary.income', ['contractCheques' => 5000, 'chequesSettled' => 0, 'rentalCheques' => 0, 'transfers' => 1000, 'cash' => 1200, 'propertyIncome' => 0, 'total' => 7200, 'notVerified' => 700])
         ->where('summary.expenses', ['landlord' => 2500, 'contracts' => 600, 'bills' => 250, 'utilities' => 0, 'others' => 50, 'total' => 3400])
         ->where('summary.profit', 3800)

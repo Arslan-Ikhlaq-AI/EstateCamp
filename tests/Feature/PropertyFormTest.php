@@ -407,7 +407,7 @@ describe('for the seeded demo company', function () {
                 'removed_units' => ['rooms' => [$rooms['201']->id]],
             ]))
             ->assertSessionHasErrors([
-                'removed_units.rooms' => "Room 201 can't be removed: it has contracts, stays or maintenance on record.",
+                'removed_units.rooms' => "Room 201 can't be removed: it has contracts, rentals or maintenance on record.",
                 "unit_edits.rooms.{$rooms['101']->id}.number" => 'Room 102 already exists in this property.',
             ]);
 

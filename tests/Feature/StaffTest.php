@@ -167,7 +167,7 @@ test('the staff list shows who is on approved leave today and who is working', f
         ->get(route('staff.index', ['search' => 'today']))
         ->viewData('page')['props']['staff']['data'];
 
-    expect(collect($leaveToday)->pluck('leaveToday', 'name')->all())->toBe([
+    expect(collect($leaveToday)->pluck('leaveToday', 'name')->sortKeys()->all())->toBe([
         'Away today' => ['id' => StaffLeave::where('type', 'sick')->sole()->id, 'type' => 'sick', 'isPaid' => false, 'endsOn' => '2026-10-24'],
         'Working today' => null,
     ]);

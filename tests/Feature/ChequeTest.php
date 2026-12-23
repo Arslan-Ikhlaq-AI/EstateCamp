@@ -521,25 +521,39 @@ test('updates several cheques at once, leaving those that cannot take the move',
         ->assertSessionHasErrors('cheque_status_id');
 });
 
-test('approves a cheque not collected yet, recording the payment', function () {
+test('approves a client\'s cheque only once it is submitted to the bank, recording the payment', function () {
     $contract = activeChequeContract($this->superAdmin, $this->alNoor, $this->apartment);
     $cheque = $contract->cheques()->where('purpose', 'rent')->where('status', 'pending')->orderBy('sequence')->firstOrFail();
+    $settle = fn (Cheque $cheque) => $this->actingAs($this->officeAdmin)->post(route('cheques.settle', $cheque), ['date' => '2026-10-17']);
 
-    $this->actingAs($this->officeAdmin)->post(route('cheques.settle', $cheque), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
+    $settle($cheque)->assertSessionHasErrors('cheque');
+    expect($cheque->refresh()->status)->toBe('pending');
+
+    $cheque = $contract->cheques()->where('purpose', 'rent')->where('sequence', 1)->sole();
+    $settle($cheque)->assertSessionHasErrors('cheque');
+    expect($cheque->refresh()->status)->toBe('received')
+        ->and($cheque->payment)->toBeNull();
+
+    $this->actingAs($this->superAdmin)->post(route('cheques.status', $cheque), ['cheque_status_id' => chequeStatusId('submitted'), 'date' => '2026-10-17'])->assertSessionHasNoErrors();
+    $settle($cheque)->assertSessionHasNoErrors();
 
     expect($cheque->refresh()->status)->toBe('cleared')
         ->and($cheque->cleared_on->toDateString())->toBe('2026-10-17')
         ->and($cheque->payment->status)->toBe('cleared')
         ->and((float) $cheque->payment->amount)->toBe((float) $cheque->amount)
         ->and($cheque->updates()->with(['status', 'previousStatus'])->get()->map(fn ($update) => "{$update->previousStatus?->slug}>{$update->status->slug}")->all())
-        ->toBe(['pending>approved']);
+        ->toBe(['pending>created', 'created>submitted', 'submitted>approved']);
 });
 
-test('bounces a collected cheque that never went to the bank', function () {
+test('bounces a client\'s cheque only once it is submitted to the bank', function () {
     $contract = activeChequeContract($this->superAdmin, $this->alNoor, $this->apartment);
     $cheque = $contract->cheques()->where('purpose', 'rent')->where('sequence', 1)->sole();
     $bounce = ['cheque_status_id' => chequeStatusId('bounced'), 'date' => '2026-10-17', 'reason' => 'Account closed'];
 
+    $this->actingAs($this->officeAdmin)->post(route('cheques.status', $cheque), $bounce)->assertSessionHasErrors('cheque_status_id');
+    expect($cheque->refresh()->status)->toBe('received');
+
+    $this->actingAs($this->superAdmin)->post(route('cheques.status', $cheque), ['cheque_status_id' => chequeStatusId('submitted'), 'date' => '2026-10-17'])->assertSessionHasNoErrors();
     $this->actingAs($this->officeAdmin)->post(route('cheques.status', $cheque), $bounce)->assertSessionHasNoErrors();
 
     expect($cheque->refresh()->status)->toBe('bounced')
@@ -552,6 +566,7 @@ test('bounces a collected cheque that never went to the bank', function () {
 test('lets a super admin mark a cashed cheque unpaid again, taking its payment off the invoice', function () {
     $contract = activeChequeContract($this->superAdmin, $this->alNoor, $this->apartment);
     $cheque = $contract->cheques()->where('purpose', 'rent')->where('sequence', 1)->sole();
+    $this->actingAs($this->superAdmin)->post(route('cheques.status', $cheque), ['cheque_status_id' => chequeStatusId('submitted'), 'date' => '2026-10-17'])->assertSessionHasNoErrors();
     $this->actingAs($this->superAdmin)->post(route('cheques.settle', $cheque), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
     $paymentId = $cheque->refresh()->payment->id;
 
@@ -569,6 +584,7 @@ test('lets a super admin mark a cashed cheque unpaid again, taking its payment o
         ->and((float) $contract->invoices()->sole()->amount_paid)->toBe(0.0)
         ->and($cheque->updates()->latest('id')->first()->note)->toBe('Marked cashed by mistake');
 
+    $this->actingAs($this->superAdmin)->post(route('cheques.status', $cheque), ['cheque_status_id' => chequeStatusId('submitted'), 'date' => '2026-10-17'])->assertSessionHasNoErrors();
     $this->actingAs($this->superAdmin)->post(route('cheques.settle', $cheque), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
 
     expect($cheque->refresh()->status)->toBe('cleared')
@@ -588,6 +604,7 @@ test('marks a tenant\'s cashed cheque unpaid, voiding its receipt', function () 
         'cheque_number' => '402611',
         'bank_name' => 'Mashreq',
     ]);
+    $this->actingAs($this->superAdmin)->post(route('cheques.status', $cheque), ['cheque_status_id' => chequeStatusId('submitted'), 'date' => '2026-10-17'])->assertSessionHasNoErrors();
     $this->actingAs($this->superAdmin)->post(route('cheques.settle', $cheque), ['date' => '2026-10-17'])->assertSessionHasNoErrors();
     $receipt = $cheque->refresh()->rentalPayment;
 

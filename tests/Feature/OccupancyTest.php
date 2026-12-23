@@ -13,6 +13,8 @@ use Database\Seeders\PropertySeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
+    $this->markTestSkipped('Checking people in and out was removed on 2 December 2026; OccupantTest covers how people are added now.');
+
     $this->travelTo(now()->setDate(2026, 10, 17)->setTime(10, 0));
     $this->seed(DatabaseSeeder::class);
 

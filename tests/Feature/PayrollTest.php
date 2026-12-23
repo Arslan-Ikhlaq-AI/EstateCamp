@@ -4,6 +4,7 @@ use App\Models\Company;
 use App\Models\SalaryPayment;
 use App\Models\SalaryPayout;
 use App\Models\StaffAttendance;
+use App\Models\StaffLeave;
 use App\Models\StaffMember;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -23,15 +24,26 @@ beforeEach(function () {
 });
 
 /**
- * Mark `$member` with `$status` on each of `$days`.
+ * Mark `$member` with `$status` on each of `$days`, for `$leave` when they are on one.
  *
  * @param  list<string>  $days
  */
-function markAttendance(StaffMember $member, string $status, array $days): void
+function markAttendance(StaffMember $member, string $status, array $days, ?StaffLeave $leave = null): void
 {
     foreach ($days as $day) {
-        StaffAttendance::factory()->for($member)->create(['company_id' => $member->company_id, 'work_date' => $day, 'status' => $status]);
+        StaffAttendance::factory()->for($member)->create(['company_id' => $member->company_id, 'work_date' => $day, 'status' => $status, 'staff_leave_id' => $leave?->id]);
     }
+}
+
+/**
+ * Put `$member` on approved unpaid leave on each of `$days`, in order.
+ *
+ * @param  list<string>  $days
+ */
+function markUnpaidLeave(StaffMember $member, array $days): void
+{
+    $leave = StaffLeave::factory()->for($member)->approved(isPaid: false)->create(['company_id' => $member->company_id, 'starts_on' => $days[0], 'ends_on' => end($days)]);
+    markAttendance($member, 'unpaid_leave', $days, $leave);
 }
 
 test('saves a day\'s attendance sheet, replacing what was marked before', function () {
@@ -82,7 +94,7 @@ test('saves a day\'s attendance sheet, replacing what was marked before', functi
         );
 });
 
-test('works out each salary for the days employed, less absences', function () {
+test('pays everyone who worked in the month their full salary, less approved unpaid leave only', function () {
     // September 2026 has 30 days, so a salary of 3,000 is 100 a day.
     $full = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Full month', 'joined_on' => '2025-01-01', 'basic_salary' => 2500, 'transport_allowance' => 500]);
     $joiner = StaffMember::factory()->atProperty($this->property)->create(['full_name' => 'Joined mid-month', 'joined_on' => '2026-09-11', 'basic_salary' => 3000]);
@@ -93,8 +105,10 @@ test('works out each salary for the days employed, less absences', function () {
     StaffMember::factory()->for($this->company)->left('2026-08-31')->create(['full_name' => 'Left before']);
     StaffMember::factory()->create(['full_name' => 'Another company']);
 
-    markAttendance($mostlyAway, 'unpaid_leave', array_map(fn (int $day) => sprintf('2026-09-%02d', $day), range(4, 30)));
-    markAttendance($awayAllMonth, 'unpaid_leave', array_map(fn (int $day) => sprintf('2026-09-%02d', $day), range(1, 30)));
+    markUnpaidLeave($mostlyAway, array_map(fn (int $day) => sprintf('2026-09-%02d', $day), range(4, 30)));
+    markUnpaidLeave($awayAllMonth, array_map(fn (int $day) => sprintf('2026-09-%02d', $day), range(1, 30)));
+    // Marked on the sheet without an approved leave, so nothing is taken off.
+    markAttendance($joiner, 'unpaid_leave', ['2026-09-15']);
 
     markAttendance($full, 'absent', ['2026-09-03', '2026-09-17']);
     markAttendance($full, 'half_day', ['2026-09-08']);
@@ -114,13 +128,14 @@ test('works out each salary for the days employed, less absences', function () {
     expect(SalaryPayment::count())->toBe(4)
         ->and($salary($full)->only(['payable_days', 'days_in_month', 'status']))->toBe(['payable_days' => 30, 'days_in_month' => 30, 'status' => 'pending'])
         ->and((float) $salary($full)->earned_salary)->toBe(3000.0)
-        ->and((float) $salary($full)->absence_deduction)->toBe(250.0)
-        ->and((float) $salary($full)->net_pay)->toBe(2750.0)
+        ->and((float) $salary($full)->absence_deduction)->toBe(0.0)
+        ->and((float) $salary($full)->net_pay)->toBe(3000.0)
         ->and($salary($full)->attendance_counts)->toMatchArray(['absent' => 2, 'half_day' => 1, 'leave' => 1, 'day_off' => 1])
         ->and($salary($joiner)->payable_days)->toBe(20)
-        ->and((float) $salary($joiner)->net_pay)->toBe(2000.0)
+        ->and((float) $salary($joiner)->net_pay)->toBe(3000.0)
         ->and($salary($leaver)->payable_days)->toBe(10)
-        ->and((float) $salary($leaver)->net_pay)->toBe(1000.0)
+        ->and((float) $salary($leaver)->net_pay)->toBe(3000.0)
+        ->and((float) $salary($mostlyAway)->absence_deduction)->toBe(2700.0)
         ->and((float) $salary($mostlyAway)->net_pay)->toBe(300.0);
 
     $this->actingAs($this->admin)
@@ -128,9 +143,9 @@ test('works out each salary for the days employed, less absences', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('Staff/Payroll')
             ->has('salaries', 4)
-            ->where('summary.net', 6050)
+            ->where('summary.net', 9300)
             ->where('summary.paid', ['count' => 0, 'amount' => 0])
-            ->where('summary.remaining', ['count' => 4, 'amount' => 6050])
+            ->where('summary.remaining', ['count' => 4, 'amount' => 9300])
             ->where('summary.statuses', ['pending' => 4, 'partial' => 0, 'paid' => 0])
             ->where('nothingDue', [['id' => $awayAllMonth->id, 'name' => 'Away all month'], ['id' => StaffMember::where('full_name', 'No salary set')->value('id'), 'name' => 'No salary set']])
             ->where('canPrepare', false)
@@ -170,9 +185,10 @@ test('opening a month works it out again, keeping additions and salaries paid in
         ->and($paidSalary->paid_by)->toBe($this->admin->id)
         ->and($partlySalary->refresh()->status)->toBe('partial');
 
-    markAttendance($full, 'absent', ['2026-09-14']);
-    markAttendance($paid, 'absent', ['2026-09-14']);
-    markAttendance($partly, 'absent', ['2026-09-14']);
+    foreach ([$full, $paid, $partly] as $member) {
+        markUnpaidLeave($member, ['2026-09-14']);
+    }
+
     $paid->update(['basic_salary' => 9000]);
     $newcomer = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2026-09-21', 'basic_salary' => 3000]);
 
@@ -186,7 +202,7 @@ test('opening a month works it out again, keeping additions and salaries paid in
         ->and($fullSalary->note)->toBe('Overtime, less advance')
         ->and((float) $paidSalary->refresh()->net_pay)->toBe(3000.0)
         ->and((float) $partlySalary->refresh()->net_pay)->toBe(3000.0)
-        ->and((float) SalaryPayment::where('staff_member_id', $newcomer->id)->sole()->net_pay)->toBe(1000.0);
+        ->and((float) SalaryPayment::where('staff_member_id', $newcomer->id)->sole()->net_pay)->toBe(3000.0);
 
     $this->actingAs($this->admin)->put(route('payroll.update', $paidSalary), ['additions' => 50])->assertSessionHasErrors('salary');
     $this->actingAs($this->admin)->post(route('payroll.pay', $paidSalary), ['paid_on' => '2026-10-02', 'amount' => 10])->assertSessionHasErrors('salary');
@@ -355,12 +371,12 @@ test('pays what is left of every salary in a month at once, with one proof for a
 });
 
 test('works a month out as it opens from the payroll\'s first month on, and earlier ones only when asked', function () {
-    // The company started using the app in October 2026.
+    // The company started using the app in October 2026, so September's salaries are the first it pays.
     $member = StaffMember::factory()->atProperty($this->property)->create(['joined_on' => '2025-01-01', 'basic_salary' => 3000]);
 
     $this->actingAs($this->admin)
         ->get(route('payroll.index'))
-        ->assertInertia(fn (Assert $page) => $page->where('month', '2026-10')->has('salaries', 1)->where('salaries.0.staff.id', $member->id)->where('canPrepare', false));
+        ->assertInertia(fn (Assert $page) => $page->where('month', '2026-09')->has('salaries', 1)->where('salaries.0.staff.id', $member->id)->where('canPrepare', false));
 
     $this->actingAs($this->admin)
         ->get(route('payroll.index', ['month' => '2026-08']))
@@ -370,7 +386,7 @@ test('works a month out as it opens from the payroll\'s first month on, and earl
 
     $this->actingAs($this->admin)->post(route('payroll.store'), ['month' => '2026-08'])->assertSessionHasNoErrors();
 
-    // Preparing August makes it the first month, so September now opens worked out.
+    // Preparing August makes it the first month; September still opens worked out.
     $this->actingAs($this->admin)
         ->get(route('payroll.index', ['month' => '2026-09']))
         ->assertInertia(fn (Assert $page) => $page->has('salaries', 1)->where('canPrepare', false));
